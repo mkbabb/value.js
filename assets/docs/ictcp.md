@@ -14,5 +14,5 @@ I is intensity, the lightness-like axis; Ct is the blue-yellow (tritan) axis and
 
 ### What to watch for
 
-- It's absolute: the numbers depend on how bright white is taken to be. A tool that puts white at 100 cd/m² gives other numbers for the same colour.
-- CSS has no ICtCp; the code above writes the same colour as `oklch()`.
+- It's absolute: the numbers depend on how bright white is taken to be. A tool that puts white at 100 cd/m² gives other numbers for the same color.
+- CSS has no ICtCp; the code above writes the same color as `oklch()`.

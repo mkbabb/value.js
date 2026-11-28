@@ -8,4 +8,4 @@ The same X, Y and Z as XYZ D65, measured against a warmer white. value.js turns 
 
 ### What to watch for
 
-- XYZ D50 and XYZ D65 numbers for one colour differ, and mixing them up tints everything. value.js keeps them as two spaces for that reason.
+- XYZ D50 and XYZ D65 numbers for one color differ, and mixing them up tints everything. value.js keeps them as two spaces for that reason.

@@ -16,5 +16,5 @@ The short forms double each digit: `#f80` is `#ff8800`, and `#f808` is `#ff88008
 
 ### What to watch for
 
-- Hex is always 8 bits a channel, so it can't hold a colour between two bytes or outside sRGB. value.js's `toHex` clips to sRGB and rounds half to even: 127.5 becomes 128, and so does 128.5.
+- Hex is always 8 bits a channel, so it can't hold a color between two bytes or outside sRGB. value.js's `toHex` clips to sRGB and rounds half to even: 127.5 becomes 128, and so does 128.5.
 - Equal steps in hex are no more even to the eye than equal steps in sRGB, for the same reason.

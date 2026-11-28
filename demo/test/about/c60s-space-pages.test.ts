@@ -314,3 +314,23 @@ describe("c60s · 5 · every number a guide quotes is value.js's", () => {
         expect(anchors).toMatch(/case "oklch": return channels\[1\]! <= 0\.000004;/);
     });
 });
+
+describe("c60s · 6 · About spells color the way its title does", () => {
+    // The title reads "About the color spaces" and the selector "Select color
+    // space"; the page's own words keep that one spelling.
+    const words = (value: unknown): string => JSON.stringify(value);
+    it("the facts, the guides and the code's sentences say color, never colour", () => {
+        for (const space of SPACES) {
+            const { info, label } = SPACE_CATALOG[space];
+            expect(words({ info, label }), `${space}: facts`).not.toMatch(/colour/i);
+            const guide = readFileSync(resolve(ROOT, "assets/docs", `${space}.md`), "utf8").replace(/^<script[\s\S]*?<\/script>\s*/, "");
+            expect(guide, `${space}.md`).not.toMatch(/colour/i);
+            const held = resolveColorSpace(space);
+            const inSpace = into(BATTERY[0]!.color, held);
+            for (const block of spaceBlocks(space, inSpace, label, partnerFor("opposite", inSpace), "shorter")) {
+                expect(block.lead, `${space} · ${block.id}`).not.toMatch(/colour/i);
+                expect(block.code, `${space} · ${block.id}`).not.toMatch(/colour/i);
+            }
+        }
+    });
+});

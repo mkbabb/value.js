@@ -12,7 +12,7 @@ Value is the largest of the three channels, and saturation is how much of it the
 
 <Katex expression="V = \max(R, G, B),\qquad S = \frac{V - \min(R, G, B)}{V}" />
 
-So V of 100% with S of 0 is white, and any colour with V of 0 is black. To pale a colour toward white you lower S; to darken it you lower V.
+So V of 100% with S of 0 is white, and any color with V of 0 is black. To pale a color toward white you lower S; to darken it you lower V.
 
 ### What to watch for
 

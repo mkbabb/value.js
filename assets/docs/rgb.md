@@ -1,6 +1,6 @@
 ### Where it came from
 
-In 1996 Hewlett-Packard and Microsoft proposed one default colour space for the young web, so that a number sent from one machine would mean roughly the same colour on another. They took the primaries of HDTV (ITU-R BT.709), the D65 daylight white, and a transfer curve close to the 2.2 gamma of the monitors of the day. The IEC published it in 1999 as IEC 61966-2-1, and CSS has spoken it ever since.
+In 1996 Hewlett-Packard and Microsoft proposed one default color space for the young web, so that a number sent from one machine would mean roughly the same color on another. They took the primaries of HDTV (ITU-R BT.709), the D65 daylight white, and a transfer curve close to the 2.2 gamma of the monitors of the day. The IEC published it in 1999 as IEC 61966-2-1, and CSS has spoken it ever since.
 
 ### How to read it
 
@@ -8,6 +8,6 @@ The three numbers aren't amounts of light. They're encoded: each went through a 
 
 ### What to watch for
 
-- Averaging encoded numbers darkens a blend. Halfway from red to green in sRGB is a muddy olive, `rgb(128 128 0)`; the same mix in linear light is a brighter yellow, `rgb(188 188 0)`. The mixing figure shows the difference for your colour.
-- `rgb()` clamps to 0 through 255 when it's parsed. A colour outside sRGB is written `color(srgb …)` instead, with numbers below 0 or above 1, and that's how value.js serializes one.
+- Averaging encoded numbers darkens a blend. Halfway from red to green in sRGB is a muddy olive, `rgb(128 128 0)`; the same mix in linear light is a brighter yellow, `rgb(188 188 0)`. The mixing figure shows the difference for your color.
+- `rgb()` clamps to 0 through 255 when it's parsed. A color outside sRGB is written `color(srgb …)` instead, with numbers below 0 or above 1, and that's how value.js serializes one.
 - Equal steps in R, G or B aren't equal steps to the eye. For ramps and palettes, step in OKLCh.

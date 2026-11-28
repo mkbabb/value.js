@@ -1,6 +1,6 @@
 ### Where it came from
 
-Muhammad Safdar, Guihua Cui, Youn Jin Kim and Ming Ronnier Luo published Jzazbz in Optics Express in 2017, fitted to colour-difference and hue data across HDR brightness and wide gamuts.
+Muhammad Safdar, Guihua Cui, Youn Jin Kim and Ming Ronnier Luo published Jzazbz in Optics Express in 2017, fitted to color-difference and hue data across HDR brightness and wide gamuts.
 
 ### How to read it
 

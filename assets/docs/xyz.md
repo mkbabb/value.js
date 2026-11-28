@@ -4,7 +4,7 @@ import { Katex } from "../../demo/scenes/about/katex";
 
 ### Where it came from
 
-In 1931 the CIE turned the colour-matching experiments of William David Wright and John Guild into a standard observer: three curves saying how much of three imaginary primaries matches each wavelength. The primaries were chosen so that no colour needs a negative amount, and so that Y alone would be luminance.
+In 1931 the CIE turned the color-matching experiments of William David Wright and John Guild into a standard observer: three curves saying how much of three imaginary primaries matches each wavelength. The primaries were chosen so that no color needs a negative amount, and so that Y alone would be luminance.
 
 ### How to read it
 

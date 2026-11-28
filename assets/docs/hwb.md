@@ -16,5 +16,5 @@ So `hwb(0 0% 0%)` is pure red, `hwb(0 50% 0%)` a pink and `hwb(0 0% 50%)` a maro
 
 ### What to watch for
 
-- When whiteness and blackness add to 100% or more, the colour is the grey W / (W + B), whatever the hue says, and value.js marks the hue `none`.
+- When whiteness and blackness add to 100% or more, the color is the grey W / (W + B), whatever the hue says, and value.js marks the hue `none`.
 - It shares HSL's flaw: equal steps aren't equal to the eye.

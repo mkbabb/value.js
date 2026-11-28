@@ -104,7 +104,7 @@ export const SPACE_CATALOG = {
         info: {
             name: "sRGB",
             definition:
-                "The web's own space: red, green and blue light, each from 0 to 255, gamma-encoded so the 256 steps fall where the eye can tell them apart. Every rgb(), every hex code and every named colour in CSS lands here.",
+                "The web's own space: red, green and blue light, each from 0 to 255, gamma-encoded so the 256 steps fall where the eye can tell them apart. Every rgb(), every hex code and every named color in CSS lands here.",
             created: "1996, by HP and Microsoft",
             whitePoint: "D65",
             gamut: "sRGB; about 35% of the xy diagram",
@@ -140,7 +140,7 @@ export const SPACE_CATALOG = {
         info: {
             name: "HSV (hue, saturation, value)",
             definition:
-                "sRGB re-cut as a cone with its point at black: a hue, then how pure, then how bright. It's the square and strip of most colour pickers, this one's included, and some apps call it HSB.",
+                "sRGB re-cut as a cone with its point at black: a hue, then how pure, then how bright. It's the square and strip of most color pickers, this one's included, and some apps call it HSB.",
             created: "1978, by Alvy Ray Smith",
             whitePoint: "D65 (it's sRGB)",
             gamut: "sRGB",
@@ -179,7 +179,7 @@ export const SPACE_CATALOG = {
                 "The CIE's 1976 attempt at a space where distance is difference: L is lightness, a runs from green to red, b from blue to yellow. CSS measures lab() against D50, the white of print.",
             created: "1976, by the CIE",
             whitePoint: "D50 (Bradford to D65)",
-            gamut: "Unbounded; every visible colour and more",
+            gamut: "Unbounded; every visible color and more",
             components: ["L (Lightness)", "a (green to red)", "b (blue to yellow)"],
             css: "lab(L a b)",
         },
@@ -197,7 +197,7 @@ export const SPACE_CATALOG = {
                 "Lab in polar form: the same lightness, with a and b turned into chroma, the distance from grey, and hue, the angle round it. Its blues drift toward purple as they lighten, the flaw OKLCh was made to fix.",
             created: "1976, by the CIE (with Lab)",
             whitePoint: "D50 (Bradford to D65)",
-            gamut: "Unbounded; every visible colour and more",
+            gamut: "Unbounded; every visible color and more",
             components: ["L (Lightness)", "C (Chroma)", "h (hue)"],
             css: "lch(L C h)",
         },
@@ -212,10 +212,10 @@ export const SPACE_CATALOG = {
         info: {
             name: "Oklab",
             definition:
-                "Björn Ottosson's 2020 remake of Lab: two matrices and a cube root, fitted so equal steps look equal and hues hold as they lighten. CSS Color 4 makes it the default space for interpolation, and value.js measures colour difference in it.",
+                "Björn Ottosson's 2020 remake of Lab: two matrices and a cube root, fitted so equal steps look equal and hues hold as they lighten. CSS Color 4 makes it the default space for interpolation, and value.js measures color difference in it.",
             created: "2020, by Björn Ottosson",
             whitePoint: "D65",
-            gamut: "Unbounded; every visible colour and more",
+            gamut: "Unbounded; every visible color and more",
             components: ["L (Lightness)", "a (green to red)", "b (blue to yellow)"],
             css: "oklab(L a b)",
         },
@@ -230,10 +230,10 @@ export const SPACE_CATALOG = {
         info: {
             name: "OKLCh",
             definition:
-                "Oklab in polar form: lightness, chroma and hue, on the even hue circle Lab promised and didn't quite give. It's the kindest space for choosing colours by hand, and the one this picker opens in.",
+                "Oklab in polar form: lightness, chroma and hue, on the even hue circle Lab promised and didn't quite give. It's the kindest space for choosing colors by hand, and the one this picker opens in.",
             created: "2020, by Björn Ottosson",
             whitePoint: "D65",
-            gamut: "Unbounded; every visible colour and more",
+            gamut: "Unbounded; every visible color and more",
             components: ["L (Lightness)", "C (Chroma)", "h (hue)"],
             css: "oklch(L C h)",
         },
@@ -248,7 +248,7 @@ export const SPACE_CATALOG = {
         info: {
             name: "CIE XYZ (D65)",
             definition:
-                "The CIE's 1931 measure of colour, built from the standard observer's three colour-matching functions; Y is luminance. Every other space here has one road to and from it: value.js converts through XYZ at D65.",
+                "The CIE's 1931 measure of color, built from the standard observer's three color-matching functions; Y is luminance. Every other space here has one road to and from it: value.js converts through XYZ at D65.",
             created: "1931, by the CIE",
             whitePoint: "D65 (CSS's xyz is xyz-d65)",
             gamut: "Unbounded; holds the whole visible horseshoe",
@@ -264,9 +264,9 @@ export const SPACE_CATALOG = {
         doc: doc(() => import("../../assets/docs/kelvin.md")),
         interpolatable: false,
         info: {
-            name: "Colour temperature (kelvin)",
+            name: "Color temperature (kelvin)",
             definition:
-                "One number for the colour of a glowing body: candlelight near 1900 K, noon near 5500 K, shade past 9000 K. value.js draws it with Tanner Helland's fit to the black-body curve, in sRGB, so it's a good lamp and a rough spectrometer.",
+                "One number for the color of a glowing body: candlelight near 1900 K, noon near 5500 K, shade past 9000 K. value.js draws it with Tanner Helland's fit to the black-body curve, in sRGB, so it's a good lamp and a rough spectrometer.",
             created: "Planck's law, 1900; Helland's fit, 2012",
             whitePoint: "None of its own; 6500 K sits near D65",
             gamut: "One curve: the black-body locus in sRGB",
@@ -379,7 +379,7 @@ export const SPACE_CATALOG = {
                 "Kodak's space for raw photographs, so wide that two of its primaries lie outside human vision. It's referred to D50 and wants 16 bits a channel; at 8, its steps are coarse enough to band.",
             created: "2000, by Kodak (ISO 22028-2)",
             whitePoint: "D50",
-            gamut: "Very wide; part of it is no colour at all",
+            gamut: "Very wide; part of it is no color at all",
             components: ["Red", "Green", "Blue"],
             css: "color(prophoto-rgb R G B)",
         },
@@ -448,7 +448,7 @@ export const SPACE_CATALOG = {
         info: {
             name: "Hex (#rrggbb)",
             definition:
-                "sRGB in base 16: two digits a channel, 00 to ff, and two more for alpha if you want them. It's the colour people paste most, and every value in it is a whole byte.",
+                "sRGB in base 16: two digits a channel, 00 to ff, and two more for alpha if you want them. It's the color people paste most, and every value in it is a whole byte.",
             created: "1996, in CSS1",
             whitePoint: "D65 (it's sRGB)",
             gamut: "sRGB",

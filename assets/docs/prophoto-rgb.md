@@ -9,4 +9,4 @@ Its primaries are so far out that the green and blue lie beyond the spectral loc
 ### What to watch for
 
 - At 8 bits a channel its steps are wide enough to band in a smooth sky. Use 16 bits, or floats.
-- A good part of its volume is no colour at all, so a ProPhoto triple picked at random may be nothing a person can see.
+- A good part of its volume is no color at all, so a ProPhoto triple picked at random may be nothing a person can see.

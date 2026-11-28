@@ -302,7 +302,7 @@ export function spaceBlocks(
         blocks.push(
             jsBlock(
                 "make",
-                `Make the colour in ${label}, carry it to ${neighbourLabel}, and write it as hex.`,
+                `Make the color in ${label}, carry it to ${neighbourLabel}, and write it as hex.`,
                 [factory, "convertColor", "toHex"],
                 [`const { value: color } = ${factory}(${r.args});`],
                 [
@@ -363,7 +363,7 @@ export function spaceBlocks(
         blocks.push({
             id: "css",
             lang: "css",
-            lead: `In CSS, the colour itself, a mix and a gradient, both worked in ${label}.`,
+            lead: `In CSS, the color itself, a mix and a gradient, both worked in ${label}.`,
             code: [
                 ".swatch {",
                 `    background-color: ${css};`,
@@ -376,7 +376,7 @@ export function spaceBlocks(
         blocks.push({
             id: "css",
             lang: "css",
-            lead: "In CSS, the colour in its own predefined space.",
+            lead: "In CSS, the color in its own predefined space.",
             code: [".swatch {", `    background-color: ${cssOf(made)};`, "}"].join("\n"),
         });
     } else {
@@ -387,8 +387,8 @@ export function spaceBlocks(
             space === "hsv"
                 ? "CSS has no hsv(); hwb() is the same cylinder, cut by whiteness and blackness."
                 : space === "kelvin"
-                  ? "CSS has no colour temperature; this is the temperature's sRGB."
-                  : `CSS has no ${label} function; this is the same colour in oklch().`;
+                  ? "CSS has no color temperature; this is the temperature's sRGB."
+                  : `CSS has no ${label} function; this is the same color in oklch().`;
         blocks.push({
             id: "css",
             lang: "css",
