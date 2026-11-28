@@ -53,6 +53,9 @@
                         class="color-input flex-1 min-w-0 ps-3 pe-1 focus-visible:outline-none font-mono text-ellipsis text-center"
                         @keydown="onInputKeydown"
                         @input="onInputInput"
+                        @pointerdown="onInputPointerdown"
+                        @pointerup="onInputPointerup"
+                        @pointercancel="onInputPointercancel"
                         @focus="onInputFocus"
                         @blur="onInputBlur"
                     />
@@ -236,16 +239,53 @@ const badgeAnchor = computed(() => ({
     "--anchor-bottom": `${fieldRect.bottom.value}px`,
 }));
 
+// While the field is open it carries the colour being edited (`--field-pick`):
+// the border, and the selection's tint (see `.color-input::selection`).
 const inputStyle = computed(() => {
-    if (!proposeMode && parseError.value) return { borderColor: "var(--destructive)" };
-    if (inputIsFocused.value) return { borderColor: cssColor.value };
-    return undefined;
+    if (!inputIsFocused.value && (proposeMode || !parseError.value)) return undefined;
+    const pick = { "--field-pick": cssColor.value };
+    if (!proposeMode && parseError.value) return { ...pick, borderColor: "var(--destructive)" };
+    return { ...pick, borderColor: cssColor.value };
 });
 
-// The whole value is selected when the field takes focus, so a typed colour
-// replaces the old one. WebKit drops a selection made inside the focus event
-// on a touch focus (the tap then places the caret), so it is made in the next
-// frame, and only while the field still holds focus.
+// The whole value is selected when the field opens, so a typed colour replaces
+// the old one, and the first press on the open field takes the whole value
+// too (an address bar's rule: the first tap replaces, the next places the
+// caret). Opening selects in the next frame. A press then lets the engine
+// place its caret, and WebKit does that just after the press's click
+// (Playwright WebKit, 390 touch and 1440), so a selection made at focus or at
+// the click was lost and the typed colour landed inside the old one. The
+// first press's caret is therefore answered where it lands: a collapse that
+// follows that press's release takes the whole value back. A drag that
+// chooses part of the value never collapses, so it keeps its choice; a
+// keystroke or a second press is the person editing.
+const WHOLE_VALUE_PRESS_MS = 400;
+let wholeValueArmed = false;
+let pressTakesWhole = false;
+let pressReleasedAt = 0;
+const onInputPointerdown = () => {
+    const opening = document.activeElement !== inputColorRef.value;
+    pressTakesWhole = wholeValueArmed || opening;
+    wholeValueArmed = false;
+    pressReleasedAt = 0;
+};
+const onInputPointerup = () => {
+    if (pressTakesWhole) pressReleasedAt = performance.now();
+};
+const onInputPointercancel = () => {
+    pressTakesWhole = false;
+};
+const onSelectionChange = () => {
+    const target = inputColorRef.value;
+    if (!pressTakesWhole || !pressReleasedAt || !target || document.activeElement !== target) return;
+    if (performance.now() - pressReleasedAt > WHOLE_VALUE_PRESS_MS) {
+        pressTakesWhole = false;
+        return;
+    }
+    if (target.selectionStart !== target.selectionEnd) return;
+    pressTakesWhole = false;
+    target.setSelectionRange(0, target.value.length);
+};
 const selectAll = () => {
     requestAnimationFrame(() => {
         const target = inputColorRef.value;
@@ -256,10 +296,14 @@ const selectAll = () => {
 
 const onInputFocus = () => {
     inputIsFocused.value = true;
+    // A press that opened the field is its first press already.
+    wholeValueArmed = !pressTakesWhole;
     selectAll();
 };
 const onInputBlur = () => {
     inputIsFocused.value = false;
+    wholeValueArmed = false;
+    pressTakesWhole = false;
     // U9: repaint the canonical current colour on blur so uncommitted/invalid
     // typed text never lingers. A dock-triggered reset blurs the field first, so
     // this is the path that makes the contenteditable repaint unconditionally to
@@ -275,6 +319,8 @@ const onInputBlur = () => {
     }
 };
 const onInputInput = (e: Event) => {
+    wholeValueArmed = false;
+    pressTakesWhole = false;
     const text = (e.target as HTMLInputElement).value;
     if (proposeMode) {
         proposedName.value = text;
@@ -378,12 +424,14 @@ watch(formattedCurrentColor, () => {
 });
 onBeforeUnmount(() => {
     if (captionFrame !== null) cancelAnimationFrame(captionFrame);
+    document.removeEventListener("selectionchange", onSelectionChange);
 });
 
 onMounted(() => {
     if (inputColorRef.value) {
         inputColorRef.value.value = formatCssCaption(formattedCurrentColor.value);
     }
+    document.addEventListener("selectionchange", onSelectionChange);
 });
 
 defineExpose({
@@ -476,12 +524,21 @@ defineExpose({
 }
 
 /* O60 E: the field selects its whole value when it opens, so the selection
- * must stay legible. The app's selection ink is the scheme foreground, which
- * the dock re-seats to its band ink (light on a dark band): painted on this
- * field's own paper (`bg-background`) it was white on white in light mode.
- * The selected text keeps the field's own ink; the tint stays the app's. */
+ * must show, and stay legible. The app's selection is certified for the
+ * plates (its ink the scheme foreground, which the dock re-seats to its band
+ * ink; its tint the live accent, which on a dark plate is near white), and on
+ * this field's own paper (`bg-background`, near white in light mode) both
+ * vanished: white ink on white, then a white tint on white. The selected text
+ * keeps the field's own ink, and the tint is the colour being edited at a
+ * lightness its paper shows in each scheme: a mid tone over the light paper,
+ * a lighter one over the dark, its chroma held so a vivid colour stays a
+ * tint. */
 .color-input::selection {
     color: currentColor;
+    background: light-dark(
+        oklch(from var(--field-pick, var(--accent-live)) 0.6 min(c, 0.15) h / 0.32),
+        oklch(from var(--field-pick, var(--accent-live)) 0.72 min(c, 0.15) h / 0.42)
+    );
 }
 .color-input::placeholder {
     color: var(--muted-foreground);
