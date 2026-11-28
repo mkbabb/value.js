@@ -224,8 +224,9 @@
  * W3-7 mechanism decision retires it: the per-view tokens are resolved
  * JS-side (library gamut-map + contrast guard, useViewAccents) and SNAP on
  * the root; the sweep survives where the accent actually paints. PRM: the
- * global reduced-motion guard (animations.css) neutralises the scoped
- * transition like any other. */
+ * sweep is a colour fade and moves nothing, so it keeps its clock under
+ * reduce (glass's guard, since 11.1.1, stills only glass's own and utility
+ * motion). */
 @property --accent-view {
     syntax: "<color>";
     inherits: true;

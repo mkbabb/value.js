@@ -344,18 +344,10 @@ watch(
     },
 );
 
-// Reduced motion is a fade, never a cut. glass's guard zeroes every CSS
-// transition under `reduce` (DESIGN.md 5.7 G4), so the lens's and the pick
-// ring's fades run through the Web Animations API there.
+// Reduced motion is a fade, never a cut: the lens and the pick ring keep
+// their CSS opacity transitions and drop their scale and travel (the
+// `reduce` block in the style). glass 11.1.1's guard no longer stills them.
 const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-function fade(selector: string, on: boolean) {
-    if (!reduceMotion.value) return;
-    viewportRef.value
-        ?.querySelector<HTMLElement>(selector)
-        ?.animate([{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: 120, easing: "ease-out" });
-}
-watch(lensOn, (on) => fade(".lens", on), { flush: "sync" });
-watch(held, (on) => fade(".pick-ring", on), { flush: "sync" });
 
 function onStageLeave(e: PointerEvent) {
     // A hovering mouse that leaves takes its unheld lens with it.
@@ -632,10 +624,18 @@ watch(() => imageUrl, () => { loadAndFit(); });
 }
 
 @media (prefers-reduced-motion: reduce) {
-    /* A fade, never a cut and never travel or scale. */
+    /* A fade, never a cut and never travel or scale: the opacity legs keep
+       their clocks; a lens carried to a new touch, and the photo under a
+       zoom or a pan, take their new place at once. */
     .lens,
     .pick-ring {
         scale: 1;
+    }
+    .lens[data-state="on"][data-glide] {
+        transition: opacity var(--duration-control) var(--ease-standard);
+    }
+    .eyedropper-canvas {
+        transition: none;
     }
 }
 </style>

@@ -80,8 +80,8 @@
  *                  spring entrance, quick retire. Geometry:
  *                  --vj-celebrate-x/-y/-scale (+ collapse/expanded).
  *
- * Under reduced motion glass's layered guard (`a11y-overrides.css`) zeroes
- * their durations (DESIGN.md §5.6).
+ * Under reduced motion each family is its fade alone (the block after Family
+ * 3; DESIGN.md §5.6).
  * ----------------------------------------------------------------------- */
 
 /* ── Family 1 · enter/exit ── */
@@ -149,7 +149,13 @@
  * strength in `--duration-instant` and is gone; the new, hidden until then,
  * grows out of that point at the same strength over the next
  * `--duration-instant`. One glyph shows at every moment, never under half
- * strength; done by 200 ms. Under reduced motion glass's guard zeroes both. */
+ * strength; done by 200 ms. Under reduced motion the two keep their clock and
+ * fade without the scale (the block after Family 3). */
+.vj-morph-handover {
+    /* its own name, so a seat's inline `--vj-morph-scale` cannot outrank the
+     * reduced-motion 1 below */
+    --vj-handover-scale: var(--vj-morph-scale, 0.97);
+}
 .vj-morph-handover.vj-morph-enter-active,
 .vj-morph-handover.vj-morph-leave-active {
     transition: none;
@@ -168,22 +174,22 @@
     }
     99.9% {
         opacity: 0.55;
-        transform: scale(var(--vj-morph-scale, 0.97));
+        transform: scale(var(--vj-handover-scale));
     }
     to {
         opacity: 0;
-        transform: scale(var(--vj-morph-scale, 0.97));
+        transform: scale(var(--vj-handover-scale));
     }
 }
 @keyframes vj-handover-in {
     from,
     49.9% {
         opacity: 0;
-        transform: scale(var(--vj-morph-scale, 0.97));
+        transform: scale(var(--vj-handover-scale));
     }
     50% {
         opacity: 0.55;
-        transform: scale(var(--vj-morph-scale, 0.97));
+        transform: scale(var(--vj-handover-scale));
         animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
     }
     to {
@@ -223,6 +229,45 @@
     max-height: var(--vj-celebrate-expanded, none);
 }
 
+/* ── Reduced motion: each family is its fade (DESIGN.md §5.6, Law R-1) ──
+ * Since glass 11.1.1 its reduced-motion guard sits in its own cascade layer
+ * and stills only glass's own and utility motion, so these unlayered
+ * families keep their clocks under `reduce`. They keep the opacity leg (the
+ * first in every list, so it keeps its own duration and curve) and drop the
+ * travel and the height morph: the surface is in its place and at its size
+ * from the first frame, and a reorder does not travel. The hand-over's
+ * keyframes read their scale from `--vj-handover-scale`, so at 1 they fade. */
+@media (prefers-reduced-motion: reduce) {
+    .vj-enter-enter-active,
+    .vj-enter-leave-active,
+    .vj-morph-enter-active,
+    .vj-morph-leave-active,
+    .vj-celebrate-enter-active,
+    .vj-celebrate-leave-active {
+        transition-property: opacity;
+    }
+    .vj-enter-enter-from,
+    .vj-enter-leave-to,
+    .vj-morph-enter-from,
+    .vj-morph-leave-to,
+    .vj-morph-enter-to,
+    .vj-morph-leave-from,
+    .vj-celebrate-enter-from,
+    .vj-celebrate-leave-to,
+    .vj-celebrate-enter-to,
+    .vj-celebrate-leave-from {
+        transform: none;
+        max-height: none;
+    }
+    .vj-enter-move,
+    .vj-morph-move {
+        transition: none;
+    }
+    .vj-morph-handover {
+        --vj-handover-scale: 1;
+    }
+}
+
 /* --- The dock's element micro-animations (X.W12.e, moved from the dock SFCs) ---
  * Glass owns the dock's LAYER motion (DockLayerGroup → DockCrossfade on the one
  * dock spring); what stays value.js's is element-level feedback inside a face:
@@ -239,6 +284,11 @@
     0%   { transform: rotate(0deg) scale(1.3); }
     100% { transform: rotate(-360deg) scale(1); }
 }
+/* the press flash's reduced-motion form: the stroke alone (ActionButton.vue) */
+@keyframes action-tone {
+    0%, 50% { stroke: var(--flash-color, currentColor); }
+    100%    { stroke: currentColor; }
+}
 @keyframes input-mode-flash {
     0% { transform: scaleX(0.97); opacity: 0.6; }
     100% { transform: scaleX(1); opacity: 1; }
@@ -249,6 +299,11 @@
     70%  { color: var(--ink-gold-glyph); transform: scale(0.95) rotate(-2deg); }
     100% { color: var(--ink-gold-glyph); transform: scale(1) rotate(0deg); }
 }
+/* A reduced-motion entrance: opacity alone, from `--vj-fade-from` to the
+ * element's own (ColorInput.vue's flash and crown). */
+@keyframes vj-fade-in {
+    from { opacity: var(--vj-fade-from, 0); }
+}
 @keyframes lamp-dot-pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.35; }
@@ -256,17 +311,17 @@
 
 /* -----------------------------------------------------------------------
  * Reduced motion — no global kill here (X.W10.d · CC-099 · demo/DESIGN.md
- * §5.6). glass ships the app-wide guard inside `@layer components`
- * (`utilities/a11y-overrides.css`); for `!important` a layered declaration
- * outranks an unlayered one, so the unlayered `*` block that stood here
- * duplicated that guard and lost the cascade to it (measured: under reduce a
- * plain element reads glass's `transition-duration: 0s`, not this file's
- * 0.01ms). New motion follows Law R-1 instead: declared inside
- * `@media (prefers-reduced-motion: no-preference)`, as the stagger utility
- * above is. The `@layer base` overlay-fade carve-out went with the guard: an
- * overlay's state reads instantly under reduce, and the exemption's home is
- * glass's guard (DESIGN.md §5.6). WebGL RAF loops (the hero blob, the
- * aurora) fence on the query in their own drivers.
+ * §5.6). Since glass 11.1.1 its app-wide guard is a plain declaration in its
+ * own last cascade layer, `reduced-motion` (`utilities/a11y-overrides.css`):
+ * it stills glass's own motion and every utility class, and loses to any
+ * unlayered or inline rule. So the site's own motion is the site's to
+ * bound: every transform transition and keyframe follows Law R-1 (declared
+ * inside `@media (prefers-reduced-motion: no-preference)`, as the stagger
+ * utility above is) or carries its own `reduce` rule that keeps the fade and
+ * drops the travel, never a cut. Glass's own surfaces (popovers, menus,
+ * selects, tooltips, dialogs, sheets) fade under reduce by themselves. WebGL
+ * RAF loops (the hero blob, the aurora) fence on the query in their own
+ * drivers.
  * ----------------------------------------------------------------------- */
 
 /* -----------------------------------------------------------------------
@@ -303,10 +358,10 @@
  *
  * Each card runs transform and opacity and nothing else: no height, no
  * width, no filter. At rest only the arriving card is on screen. Under
- * reduced motion the swap is a fade with no travel: glass's guard zeroes
- * every CSS transition under `reduce`, so PaneSlot runs that fade through the
- * Web Animations API, never a cut. Direct-child (`>`) on purpose: an in-pane
- * `vj-enter` keeps the base family above.
+ * reduced motion the swap is a fade with no travel, never a cut: the root's
+ * transitions stay `none` here and PaneSlot runs the two fades in turn on the
+ * Web Animations API (DESIGN.md §5.7 G4). Direct-child (`>`) on purpose: an
+ * in-pane `vj-enter` keeps the base family above.
  * ----------------------------------------------------------------------- */
 .pane-wrapper {
     position: relative;

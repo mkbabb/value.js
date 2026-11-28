@@ -585,8 +585,14 @@ onUnmounted(() => {
        clock (census, before: `div.pane-shell transition(transform) 0+350`).
        The landing is now a keyframe (overture.css), which a transition can
        neither outrank nor be triggered by; the slot's vj-enter region rules
-       own every swap. */
-    transition: transform var(--spring-present-duration) var(--transition-liquid-spatial);
+       own every swap.
+       Law R-1: the travel is declared under no-preference only (glass's guard
+       no longer stills an unlayered transition under reduce, glass 11.1.1). */
+}
+@media (prefers-reduced-motion: no-preference) {
+    .pane-shell {
+        transition: transform var(--spring-present-duration) var(--transition-liquid-spatial);
+    }
 }
 
 /* X·§0hr.2 (4) D-19 — IN A SHORT LANDSCAPE THE PLATE IS BOUNDED BY THE SCENE

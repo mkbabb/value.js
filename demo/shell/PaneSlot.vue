@@ -404,10 +404,12 @@ watch(
 
 // ── Reduced motion: a fade, never a cut (DESIGN.md §5.7 G4) ────────────────
 //
-// Under `reduce` the swap keeps its fade and drops its travel. glass's guard
-// zeroes every CSS transition under `reduce` (`transition-duration: 0s
-// !important`), which would make the swap a cut, so the two fades run through
-// the Web Animations API, which the guard does not reach. The two-argument
+// Under `reduce` the swap keeps its fade and drops its travel. The root's CSS
+// transitions stay `none` there (animations.css) and the two fades run in
+// turn through the Web Animations API, timed here: the dealt card waits for
+// its leaver. (They were written here while glass's guard, until 11.1.0,
+// cut every site transition under `reduce`; route-swap-reduced reads them off
+// the animations.) The two-argument
 // hooks are bound only under `reduce`: a hook that takes `done` tells Vue to
 // wait for it instead of for the CSS transition, which is right for this
 // branch alone. Otherwise the one hook is the arriving text's, which takes

@@ -310,8 +310,9 @@ function isDisplayColorSpace(value: string | number): value is DisplayColorSpace
  * rotation is producer-owned (glass-ui SelectTrigger chevron — spring clock,
  * PRM re-aliased). All glass belongs to the SelectContent.
  *
- * Reduced motion: the global PRM guard (animations.css) neutralises these
- * transition durations; states still land instantly as ink.
+ * Reduced motion: these are ink fades and move nothing, so they keep their
+ * clocks (glass's guard, since 11.1.1, stills only glass's own and utility
+ * motion).
  */
 .space-trigger {
     /* X-W7L (glass 8.0.0+, `7df2ec26`/`49c38506`): SelectTrigger's

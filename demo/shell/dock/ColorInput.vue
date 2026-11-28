@@ -56,11 +56,8 @@
                             <TooltipTrigger as-child>
                                 <Crown
                                     :key="crownKey"
-                                    class="shrink-0 w-[0.75em] h-[0.75em] gold-ink hover:scale-110 transition-transform cursor-help"
+                                    class="color-input-crown shrink-0 w-[0.75em] h-[0.75em] gold-ink hover:scale-110 transition-transform cursor-help"
                                     :stroke-width="1.75"
-                                    style="
-                                        animation: crown-appear var(--duration-panel) var(--ease-decelerate) forwards;
-                                    "
                                 />
                             </TooltipTrigger>
                             <TooltipContent class="text-mono-small max-w-tooltip">
@@ -451,10 +448,28 @@ defineExpose({
 }
 
 /* X.W12.e: input-mode-flash and crown-appear live in styles/animations.css
- * (moved, never deleted). crown-appear is bound from an INLINE style, which
- * a scoped (hash-renamed) keyframe could never match — global is its home. */
+ * (moved, never deleted). The crown's entrance was an inline style, which
+ * glass's guard stilled under reduced motion until 11.1.1; it is a rule here
+ * now so reduced motion can give it its fade. */
 .color-input-mode-flash {
     animation: input-mode-flash var(--duration-slow) var(--ease-decelerate);
+}
+.color-input-crown {
+    animation: crown-appear var(--duration-panel) var(--ease-decelerate) forwards;
+}
+/* Under reduced motion the flash and the crown fade in their place: no
+ * stretch, no swell, no turn, on their own clocks. */
+@media (prefers-reduced-motion: reduce) {
+    .color-input-mode-flash {
+        --vj-fade-from: 0.6;
+        animation: vj-fade-in var(--duration-slow) var(--ease-decelerate);
+    }
+    .color-input-crown {
+        animation: vj-fade-in var(--duration-fast) var(--ease-decelerate);
+    }
+    .color-input-crown:hover {
+        scale: none;
+    }
 }
 
 .color-input:empty[data-placeholder]::before {

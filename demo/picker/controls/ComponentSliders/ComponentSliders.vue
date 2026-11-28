@@ -396,6 +396,16 @@ useSliderAnnouncements({
         background-color var(--duration-fast) var(--ease-standard),
         border-color var(--duration-fast) var(--ease-standard);
 }
+/* Under reduced motion the press lands at once, as glass's own thumb rule
+   has it, and the ring and fills still fade: this rule outranks glass's
+   reduce rule, and glass's guard no longer stills it (glass 11.1.1). */
+@media (prefers-reduced-motion: reduce) {
+    .channel-slider .slider-thumb {
+        transition: box-shadow var(--duration-fast) var(--ease-standard),
+            background-color var(--duration-fast) var(--ease-standard),
+            border-color var(--duration-fast) var(--ease-standard);
+    }
+}
 .channel-slider .slider-track {
     cursor: grab;
 }

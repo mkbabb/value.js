@@ -358,4 +358,21 @@ async function copyJSON() {
     border-color: rgba(60, 140, 255, 0.4);
     color: #88bbff;
 }
+/* Under reduced motion the overlay is still (glass 11.1.1's guard no longer
+   stills these unlayered rules): no blink, the chevron turns at once, a
+   press answers by its brightness alone. */
+@media (prefers-reduced-motion: reduce) {
+    .debug-frozen {
+        animation: none;
+    }
+    .debug-toggle {
+        transition: none;
+    }
+    .debug-btn {
+        transition: filter var(--duration-instant) var(--ease-standard);
+    }
+    .debug-btn:active {
+        transform: none;
+    }
+}
 </style>
