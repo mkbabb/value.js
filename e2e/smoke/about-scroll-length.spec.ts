@@ -15,7 +15,11 @@ test("the About scroller's length holds while it is scrolled", async ({ page }) 
     await page.goto("/", { waitUntil: "load" });
     const scroller = page.locator("main .pane-scroll-fade").first();
     await scroller.waitFor({ state: "visible", timeout: 60_000 });
-    await expect(scroller.locator(".markdown-body > *").nth(20)).toBeAttached({ timeout: 30_000 });
+    // The guide is one compiled component: its last block attached is the
+    // whole guide in. (c60s: the guides are shorter than twenty-one blocks
+    // now; the road, the figure and the code above them are in by then.)
+    await expect(scroller.locator(".markdown-body > *:last-child")).toBeAttached({ timeout: 30_000 });
+    await expect(scroller.locator("[data-code] pre").first()).toBeAttached();
     // The guide lays itself out whole once, when the browser is first idle
     // (its formulas typeset together), then begins skipping off-screen
     // sections (`data-sized`). The wait is bounded, so a guide that never
