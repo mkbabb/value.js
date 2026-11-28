@@ -5,8 +5,8 @@
  * through the scoped slot. It keeps the selection model, the ONE removal owner (Delete and the inspector's
  * Remove both land in `requestRemove`) and the polite channel. `band`: the seat band's strip (rail-band.css).
  */
-import { ref, computed, watch, watchEffect, useTemplateRef } from "vue";
-import { useElementSize } from "@vueuse/core";
+import { ref, computed, watch, watchEffect, useTemplateRef, onBeforeUnmount } from "vue";
+import { useResizeObserver } from "@vueuse/core";
 import { clamp, scale } from "@mkbabb/value.js/math";
 import type { HueInterpolationMethod } from "@mkbabb/value.js/color";
 import type { PickerSpace } from "../../../color-session/picker-color";
@@ -77,8 +77,22 @@ const selectedId = defineModel<string | null>("selectedId", { default: null });
 
 const barRef = useTemplateRef<HTMLDivElement>("barRef");
 // The rail's laid-out width: the seat fan below is a function of how many
-// ordinal units a seat covers, which is a function of this.
-const { width: barWidth } = useElementSize(barRef);
+// ordinal units a seat covers, which is a function of this. It is taken from
+// the observer and applied on the next frame: a width change can change the
+// lanes the seats fan into and so the rail's height, and applied inside the
+// observer's own delivery that resize reached the pane's pixel snap
+// (useDevicePixelSnap) in the same loop, which the browser reports as a
+// ResizeObserver loop error (12 stops, 1440 -> 390, since the seats grew).
+const barWidth = ref(0);
+let barWidthFrame = 0;
+useResizeObserver(barRef, (entries) => {
+    const width = entries[0]?.contentRect.width ?? 0;
+    cancelAnimationFrame(barWidthFrame);
+    barWidthFrame = requestAnimationFrame(() => {
+        barWidth.value = width;
+    });
+});
+onBeforeUnmount(() => cancelAnimationFrame(barWidthFrame));
 const draggingId = ref<string | null>(null);
 // S.W4 / W4-3: hover state for the handle scale — the inline `transform`
 // shadows any `hover:` class utility, so hover must be modeled here and

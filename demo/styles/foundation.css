@@ -467,8 +467,11 @@
  * interim for the discrete form): where the track is taller than the band, the
  * band is the track. */
 [data-slot="slider"]:is([data-size="sm"], [data-size="md"], [data-size="lg"]) {
-    --scalar-slider-band: max(1.5rem, var(--slider-track-height, 0px));
+    --scalar-slider-band: 1.5rem;
     min-block-size: var(--scalar-slider-band);
+}
+[data-slot="slider"][data-size="lg"] {
+    --scalar-slider-band: max(1.5rem, var(--slider-track-height-lg));
 }
 
 /* THE SCALAR SLIDERS' TOUCH TARGET (glass's `--slider-touch-target`, theming
