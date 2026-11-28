@@ -65,6 +65,25 @@ function rectIn(el: Element, host: DOMRect): PaintTarget {
     };
 }
 
+/**
+ * How much of the well its clipping ancestors leave in view (0 to 1). A pool
+ * poured into a well its scroll port has hidden would paint over whatever the
+ * port gave its room to (at 844x390 the port has none, and the drops pooled
+ * over the controls), so a hidden well settles at once.
+ */
+function shownShare(el: Element, stage: Element): number {
+    const b = el.getBoundingClientRect();
+    if (b.width <= 0 || b.height <= 0) return 0;
+    let [x0, y0, x1, y1] = [b.left, b.top, b.right, b.bottom];
+    for (let p = el.parentElement; p && p !== stage; p = p.parentElement) {
+        const style = getComputedStyle(p);
+        if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+        const r = p.getBoundingClientRect();
+        [x0, y0, x1, y1] = [Math.max(x0, r.left), Math.max(y0, r.top), Math.min(x1, r.right), Math.min(y1, r.bottom)];
+    }
+    return (Math.max(0, x1 - x0) * Math.max(0, y1 - y0)) / (b.width * b.height);
+}
+
 /** The pigments a source element carries: one chip, or a palette's first few. */
 function pigmentsOf(el: HTMLElement): string[] {
     if (el.dataset.mixColor) return [el.dataset.mixColor];
@@ -188,7 +207,10 @@ export function useMixingAnimation(
             });
         }
         measureWell(host, hostBox);
-        if (!resultLab || sources.length === 0 || !lastTarget) {
+        const well = host.parentElement.querySelector("[data-mix-target]");
+        if (!resultLab || sources.length === 0 || !lastTarget || !well || shownShare(well, host.parentElement) < 0.5) {
+            lastTarget = null;
+            lastRoom = undefined;
             settle();
             return;
         }
