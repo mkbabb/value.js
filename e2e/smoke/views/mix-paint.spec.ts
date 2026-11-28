@@ -21,6 +21,8 @@ import { mainPane } from "../fixtures/dock";
 const BROWN = [165, 42, 42];
 // oklch(85% 0.16 95), clipped to sRGB bytes.
 const GOLD_CSS = "oklch(85% 0.16 95)";
+/** The narration's time, as a share of the wall clock (see the first test). */
+const SLOW = 0.2;
 
 async function openMix(page: Page) {
     await page.goto(`/#/mix?mc=brown%7C${encodeURIComponent(GOLD_CSS)}`);
@@ -110,9 +112,26 @@ test("the mix pours as paint: two paints fold in the pool, then the canvas is go
         { brown: BROWN, gold },
     );
 
+    // The narration's clock is the sum of its rAF timestamps' deltas (glass's
+    // useRAFLoop reads `requestAnimationFrame` at each frame), so slowing the
+    // timestamps a callback is handed slows the narration's time, and nothing
+    // else about it: every frame it draws is the frame of that moment. A
+    // software renderer on a busy runner draws a frame in hundreds of ms, which
+    // at full speed can step clean over the fold's ~400 ms window; at a fifth
+    // of the speed the fold is drawn in several frames.
+    await page.evaluate((slow) => {
+        const native = window.requestAnimationFrame.bind(window);
+        let base: number | null = null;
+        window.requestAnimationFrame = (cb) =>
+            native((t) => {
+                base ??= t;
+                cb(base + (t - base) * slow);
+            });
+    }, SLOW);
+
     await main.getByRole("button", { name: "Mix", exact: true }).click();
     await expect(main.locator("[data-mix-target]")).toBeVisible({ timeout: 2000 });
-    await page.waitForTimeout(2200);
+    await page.waitForTimeout(1900 / SLOW);
 
     const paint = await page.evaluate(
         () =>
@@ -126,7 +145,7 @@ test("the mix pours as paint: two paints fold in the pool, then the canvas is go
 
     // The plate inks in on the clock's settle; the paint's canvas is gone after.
     await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: 3000 });
-    await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 3000 });
+    await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 3000 / SLOW });
     expect(consoleErrors).toEqual([]);
 });
 

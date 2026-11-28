@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Copy, Check, Save, RotateCcw } from "@lucide/vue";
 import { DockControl, DockSeparator } from "@mkbabb/glass-ui/dock";
-import { computed } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import { useClipboard } from "@mkbabb/glass-ui/dom";
 import { WatercolorDot } from "../../shared/ui/watercolor-dot";
 import { CompactPalette, stopsToGradient } from "../../shared/ui/color-chips";
@@ -42,6 +42,40 @@ const wellColor = computed(() =>
         : result.colors?.[0]?.css ?? "var(--muted-foreground)",
 );
 
+// The plate grows to its inked height on a tween (FIFTY-THIRD L; nothing
+// changes instantly): the awaiting well is one dot tall and the inked plate
+// adds its caption and actions, so without this every control under the plate
+// jumps down in the settle's frame. Web Animations, so glass's reduced-motion
+// guard (which zeroes CSS transitions) leaves it a short tween, never a cut.
+const plate = useTemplateRef<HTMLElement>("plate");
+let heightBefore = 0;
+watch(
+    () => ghost,
+    () => {
+        heightBefore = plate.value?.offsetHeight ?? 0;
+    },
+    { flush: "pre" },
+);
+watch(
+    () => ghost,
+    () => {
+        const el = plate.value;
+        if (!el || !heightBefore || typeof el.animate !== "function") return;
+        const after = el.offsetHeight;
+        if (Math.abs(after - heightBefore) < 1) return;
+        el.style.overflow = "clip";
+        const grow = el.animate([{ height: `${heightBefore}px` }, { height: `${after}px` }], {
+            duration: 240,
+            easing: "cubic-bezier(0.2, 0, 0, 1)",
+        });
+        const done = () => {
+            el.style.overflow = "";
+        };
+        grow.finished.then(done, done);
+    },
+    { flush: "post" },
+);
+
 async function onCopy() {
     const text = result.type === "color"
         ? result.css ?? ""
@@ -55,6 +89,7 @@ async function onCopy() {
          glass (heavier than its host, the RC-2 inversion) drops to the
          opaque well tone-step. -->
     <div
+        ref="plate"
         class="mix-plate flex flex-col gap-3 p-4 rounded-xl bg-well"
         :class="{ 'mix-plate--ghost': ghost }"
     >
@@ -88,7 +123,7 @@ async function onCopy() {
                 </span>
             </div>
 
-            <div v-else key="content" class="flex flex-col gap-3">
+            <div v-else key="content" class="mix-plate__inked flex flex-col gap-3">
                 <!-- Single color result -->
                 <div v-if="result.type === 'color' && result.css" class="flex items-center gap-3">
                     <WatercolorDot
@@ -178,6 +213,13 @@ async function onCopy() {
 }
 .mix-plate--ghost {
     opacity: 0.55;
+}
+/* The inked content comes in where it stands, by its fade alone: the paint's
+ * pool has contracted onto the dot's own place and lifts off it, so a morph's
+ * rise and scale would show the dot sliding out from under the paint. */
+.mix-plate__inked {
+    --vj-morph-y: 0px;
+    --vj-morph-scale: 1;
 }
 /* The mixed colour's dot: the pool settles into it (FIFTY-THIRD L), so it is
  * large enough for the landing to read. */
