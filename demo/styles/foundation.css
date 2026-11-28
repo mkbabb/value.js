@@ -767,11 +767,19 @@
      * grey. The ground (`--saved-bg`), not the accent: in dark the accent is
      * a text ink certified light on the plate, nearly achromatic (C 0.03), so
      * a fifth of it left the slab grey. The root ground is written when the
-     * colour settles, never per drag frame, as the accent is. */
+     * colour settles, never per drag frame, as the accent is.
+     *
+     * O60 (glass O-436, the owner's order of 27 Nov): ONE LEVEL. WebKit aborts
+     * the page on a color-mix whose two arms each hold a color-mix, and glass's
+     * hero Blob mixes this token with itself, so the mid-tone is written out:
+     * `oklab(0.4109 0.0017 0.0033)` is glass's dark ink (hsl(30 14% 90%)) at
+     * 34% into its dark paper (hsl(24 9% 4%)), mixed in oklab, the same value
+     * the nested mix resolved to. demo/test/shell/dark-shadow-flat.test.ts
+     * holds it to glass's two tokens. */
     --shadow-color: color-mix(
         in oklab,
         var(--saved-bg, var(--accent-live)) 20%,
-        color-mix(in oklab, var(--foreground) 34%, var(--background))
+        oklab(0.4109 0.0017 0.0033)
     );
 
     /* The dark cartoon stamp, opaque; --shadow-card resolves through it via
