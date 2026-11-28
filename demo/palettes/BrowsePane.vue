@@ -373,6 +373,17 @@ useUrlState(["browse"], [
 /** X.W12U.s2 · UIA-V-324: the revert in flight (the drawer holds its buttons). */
 const revertPending = ref(false);
 
+/**
+ * A revert made in the open drawer says so on the card once the drawer has
+ * gone (glass 11.1.1). The drawer marks the new current row at once; the
+ * card's chip runs its 2.5 s clock from when it shows, and shown under the
+ * modal it spent that clock where it could not be read: glass's exit runs on
+ * frames, at most one 60 Hz step a frame, so on a slow device the drawer
+ * takes over a second to leave and the chip was gone by the time the card
+ * came back.
+ */
+let revertVerdict: string | null = null;
+
 async function onRevert(hash: string) {
     if (!versionPalette.value || revertPending.value) return;
     const slug = versionPalette.value.slug;
@@ -387,7 +398,8 @@ async function onRevert(hash: string) {
     const idx = pm.remotePalettes.value.findIndex((p) => p.slug === updated.slug);
     if (idx >= 0) pm.remotePalettes.value[idx] = updated;
     versionPalette.value = updated;
-    showVerdict(slug, "Reverted", true);
+    if (versionDrawerOpen.value) revertVerdict = slug;
+    else showVerdict(slug, "Reverted", true);
 }
 
 // X.W7.z1 (COHESION §0bt.1): a failed version-page load is said on the
@@ -408,7 +420,10 @@ function onVersionsOpenChange(open: boolean) {
 
 /** The drawer's leave has finished (a reopen in the meantime keeps it). */
 function onVersionsClosed() {
-    if (!versionDrawerOpen.value) versionPalette.value = null;
+    if (versionDrawerOpen.value) return;
+    versionPalette.value = null;
+    if (revertVerdict) showVerdict(revertVerdict, "Reverted", true);
+    revertVerdict = null;
 }
 
 // --- Flag / Report ---
