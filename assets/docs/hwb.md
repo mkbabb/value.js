@@ -8,7 +8,7 @@ Alvy Ray Smith proposed HWB in 1996, eighteen years after HSV, as the more intui
 
 ### How to read it
 
-Start from a pure hue, then add white and black as a painter would. Whiteness is the smallest channel and blackness is one less the largest:
+Start from a pure hue, then add white and black as a painter would. Whiteness is the smallest channel and blackness is one minus the largest:
 
 <Katex expression="W = \min(R, G, B),\qquad B = 1 - \max(R, G, B)" />
 

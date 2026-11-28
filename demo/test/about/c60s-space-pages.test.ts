@@ -18,7 +18,10 @@
  *       lands, and its screen leg on `toRgba8`'s bytes, for a battery of
  *       colours inside and outside sRGB;
  *   4 · code: every value.js block, run as printed, returns what its `// →`
- *       lines say.
+ *       lines say;
+ *   5 · the guides' numbers: every figure a guide quotes (a midpoint, a
+ *       lightness, a hue angle, a white's coordinates, an axis's sign) is
+ *       what value.js computes, and each quote is still in its guide.
  */
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
@@ -26,6 +29,8 @@ import { resolve } from "node:path";
 import {
     convertColor,
     parseCssColor,
+    sampleColorRamp,
+    toHex,
     toRgba8,
     type AnyColor,
     type HueInterpolationMethod,
@@ -216,4 +221,96 @@ describe("c60s · 4 · every value.js block returns what it prints", async () =>
             });
         });
     }
+});
+
+describe("c60s · 5 · every number a guide quotes is value.js's", () => {
+    const doc = (space: string) => readFileSync(resolve(ROOT, "assets/docs", `${space}.md`), "utf8");
+    const color = (text: string) => (parseCssColor(text) as { ok: true; value: AnyColor }).value;
+    const channels = (text: string, space: SpaceId) => into(color(text), space).channels as readonly number[];
+    const midpoint = (a: string, b: string, space: SpaceId) => {
+        const ramp = sampleColorRamp(color(a), color(b), 3, { space });
+        if (!ramp.ok) throw new Error(space);
+        return ramp.value[1] as AnyColor;
+    };
+    const hex = (c: AnyColor) => (toHex(c, { gamut: "clip" }) as { ok: true; value: string }).value;
+    const bytes = (c: AnyColor) => (toRgba8(c, { gamut: "clip" }) as { ok: true; value: readonly number[] }).value.slice(0, 3);
+
+    it("rgb.md: red to green halves to rgb(128 128 0) encoded, rgb(188 188 0) in linear light; 128 decodes to 22%", () => {
+        const text = doc("rgb");
+        expect(text).toContain("`rgb(128 128 0)`");
+        expect(text).toContain("`rgb(188 188 0)`");
+        expect(text).toContain("about 22% of the light");
+        expect(bytes(midpoint("rgb(255 0 0)", "rgb(0 255 0)", "rgb"))).toEqual([128, 128, 0]);
+        expect(bytes(midpoint("rgb(255 0 0)", "rgb(0 255 0)", "srgb-linear"))).toEqual([188, 188, 0]);
+        expect(Math.round(channels("rgb(128 128 128)", "srgb-linear")[0]! * 100)).toBe(22);
+    });
+    it("srgb-linear.md: linear 0.5 encodes to 0.735, byte 188", () => {
+        expect(doc("srgb-linear")).toMatch(/encodes to about 0\.735, or 188/);
+        const encoded = channels("color(srgb-linear 0.5 0.5 0.5)", "rgb")[0]! / 255;
+        expect(encoded.toFixed(3)).toBe("0.735");
+        expect(Math.round(encoded * 255)).toBe(188);
+    });
+    it("lab.md: blue to white halves to #af89ff in Lab, #74a3ff in Oklab", () => {
+        const text = doc("lab");
+        expect(text).toContain("`#af89ff`");
+        expect(text).toContain("`#74a3ff`");
+        expect(hex(midpoint("#0000ff", "white", "lab"))).toBe("#af89ff");
+        expect(hex(midpoint("#0000ff", "white", "oklab"))).toBe("#74a3ff");
+    });
+    it("hsl.md: yellow and blue at L 50% have Oklab lightness 0.968 and 0.452", () => {
+        expect(doc("hsl")).toContain("0.968 and 0.452");
+        expect(channels("hsl(60 100% 50%)", "oklab")[0]!.toFixed(3)).toBe("0.968");
+        expect(channels("hsl(240 100% 50%)", "oklab")[0]!.toFixed(3)).toBe("0.452");
+    });
+    it("oklch.md: sRGB's red, yellow, green and blue sit near 29°, 110°, 142° and 264°; its chroma tops out near 0.32", () => {
+        expect(doc("oklch")).toContain("red sits near 29°, yellow near 110°, green near 142° and blue near 264°");
+        const hues = ["red", "yellow", "lime", "blue"].map((c) => Math.round(channels(c, "oklch")[2]!));
+        expect(hues).toEqual([29, 110, 142, 264]);
+        const top = Math.max(...["red", "lime", "blue", "magenta", "cyan", "yellow"].map((c) => channels(c, "oklch")[1]!));
+        expect(top.toFixed(2)).toBe("0.32");
+    });
+    it("display-p3.md: P3's pure red is rgb(279 -58 -38) in sRGB's terms", () => {
+        expect(doc("display-p3")).toContain("`rgb(279 -58 -38)`");
+        expect(channels("color(display-p3 1 0 0)", "rgb").map(Math.round)).toEqual([279, -58, -38]);
+    });
+    it("ictcp.md: a 203 cd/m² white reads an I of about 0.58", () => {
+        expect(doc("ictcp")).toContain("an I of about 0.58");
+        expect(channels("white", "ictcp")[0]!.toFixed(2)).toBe("0.58");
+    });
+    it("jzazbz.md: white's Jz is about 0.222, and it sits about 0.0002 off the grey axis", () => {
+        const text = doc("jzazbz");
+        expect(text).toContain("about 0.222 for a 203 cd/m² white");
+        expect(text).toContain("about 0.0002 off");
+        const [jz, az, bz] = channels("white", "jzazbz");
+        expect(jz!.toFixed(3)).toBe("0.222");
+        expect(Math.hypot(az!, bz!).toFixed(4)).toBe("0.0002");
+    });
+    it("each opponent axis is named from its negative end to its positive one", () => {
+        // Lab and Oklab: a from green to red, b from blue to yellow.
+        for (const space of ["lab", "oklab"] as const) {
+            expect(SPACE_CATALOG[space].info.components).toEqual(["L (Lightness)", "a (green to red)", "b (blue to yellow)"]);
+            expect(channels("red", space)[1]).toBeGreaterThan(0);
+            expect(channels("lime", space)[1]).toBeLessThan(0);
+            expect(channels("yellow", space)[2]).toBeGreaterThan(0);
+            expect(channels("blue", space)[2]).toBeLessThan(0);
+        }
+        expect(SPACE_CATALOG.jzazbz.info.components.slice(1)).toEqual(["az (green to red)", "bz (blue to yellow)"]);
+        expect(channels("red", "jzazbz")[1]).toBeGreaterThan(0);
+        expect(channels("lime", "jzazbz")[1]).toBeLessThan(0);
+        expect(channels("yellow", "jzazbz")[2]).toBeGreaterThan(0);
+        expect(channels("blue", "jzazbz")[2]).toBeLessThan(0);
+        // ICtCp: Ct from yellow to blue, Cp from green to red.
+        expect(SPACE_CATALOG.ictcp.info.components.slice(1)).toEqual(["Ct (yellow to blue)", "Cp (green to red)"]);
+        expect(channels("blue", "ictcp")[1]).toBeGreaterThan(0);
+        expect(channels("yellow", "ictcp")[1]).toBeLessThan(0);
+        expect(channels("red", "ictcp")[2]).toBeGreaterThan(0);
+        expect(channels("lime", "ictcp")[2]).toBeLessThan(0);
+    });
+    it("lch.md and oklch.md: the powerless-hue thresholds are anchors.ts's", () => {
+        expect(doc("lch")).toContain("a chroma of 0.0015 or less as none");
+        expect(doc("oklch")).toContain("a chroma of 0.000004 or less as none");
+        const anchors = readFileSync(resolve(ROOT, "src/color/anchors.ts"), "utf8");
+        expect(anchors).toMatch(/case "lch": return channels\[1\]! <= 0\.0015;/);
+        expect(anchors).toMatch(/case "oklch": return channels\[1\]! <= 0\.000004;/);
+    });
 });

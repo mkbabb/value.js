@@ -4,7 +4,7 @@ Muhammad Safdar, Guihua Cui, Youn Jin Kim and Ming Ronnier Luo published Jzazbz 
 
 ### How to read it
 
-Jz is lightness, about 0.222 for a 203 cd/m² white here; az runs red to green and bz yellow to blue, as Lab's a and b do. Its curve is PQ's with a steeper exponent, 1.7 × 2523/32, and a last step that sharpens the darks.
+Jz is lightness, about 0.222 for a 203 cd/m² white here; az runs from green to red and bz from blue to yellow, as Lab's a and b do. Its curve is PQ's with a steeper exponent, 1.7 × 2523/32, and a last step that sharpens the darks.
 
 ### What to watch for
 

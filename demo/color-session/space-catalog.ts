@@ -416,7 +416,7 @@ export const SPACE_CATALOG = {
             created: "2016, by Dolby (ITU-R BT.2100)",
             whitePoint: "D65",
             gamut: "Unbounded; HDR up to 10,000 cd/m²",
-            components: ["I (intensity)", "Ct (blue to yellow)", "Cp (red to green)"],
+            components: ["I (intensity)", "Ct (yellow to blue)", "Cp (green to red)"],
             css: "none; written as oklch()",
         },
     },
@@ -430,11 +430,11 @@ export const SPACE_CATALOG = {
         info: {
             name: "Jzazbz",
             definition:
-                "A uniform space for HDR and wide gamut, on the same PQ-style curve as ICtCp: Jz is lightness, az and bz the red-green and yellow-blue axes. It keeps hue straighter than CIELAB across a far wider range of brightness.",
+                "A uniform space for HDR and wide gamut, on the same PQ-style curve as ICtCp: Jz is lightness, az and bz the green-red and blue-yellow axes. It keeps hue straighter than CIELAB across a far wider range of brightness.",
             created: "2017, by Safdar, Cui, Kim and Luo",
             whitePoint: "D65",
             gamut: "Unbounded; made for HDR and wide gamut",
-            components: ["Jz (lightness)", "az (red to green)", "bz (yellow to blue)"],
+            components: ["Jz (lightness)", "az (green to red)", "bz (blue to yellow)"],
             css: "none; written as oklch()",
         },
     },

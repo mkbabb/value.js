@@ -8,6 +8,6 @@ L runs from 0 to 1 (CSS writes it as a percentage). a and b are the same opponen
 
 ### What to watch for
 
-- CSS Color 4 makes Oklab the default space for interpolation, but colours written in the legacy sRGB forms (hex, `rgb()`, `hsl()`) still mix in sRGB unless you say otherwise. Write `in oklab` to be sure.
+- CSS Color 4 makes Oklab the default space for interpolation, but a gradient whose colours are all in the legacy sRGB forms (hex, named colours, `rgb()`, `hsl()`, `hwb()`) still blends in sRGB. Write `in oklab` to be sure.
 - It's fitted to ordinary, SDR brightness. For HDR, ICtCp and Jzazbz are made for the job.
 - To fit a colour onto a screen, value.js holds its OKLCh lightness and hue and halves its way down the chroma until every channel fits (`mapColorToGamut`); it doesn't use Ottosson's analytic cusp method.

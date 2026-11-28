@@ -9,4 +9,4 @@ sRGB's red and blue primaries, a greener green, the D65 white, and a single powe
 ### What to watch for
 
 - An Adobe RGB picture read as if it were sRGB looks dull, because its numbers land on smaller primaries.
-- For screens, Display P3 is the closer match; Adobe RGB's extra reach is mostly in green and cyan, P3's in red.
+- The two wide gamuts are the same size but not the same shape: Adobe RGB reaches further into green and cyan, Display P3 further into red. For screens, P3 is the one to target.
