@@ -23,8 +23,8 @@
                     </dl>
                 </div>
             </li>
-            <li v-for="(stage, i) in walk.road" :key="`road-${space}-${i}`" class="road-row">
-                <Katex :expression="stage.tex!" />
+            <li v-for="(stage, i) in walk.road" :key="`road-${space}-${i}`" class="road-row" :data-reserve="reserve(stage.tex!)">
+                <Katex :expression="stage.tex!" defer />
                 <div class="road-stage">
                     <span class="road-node" data-o18="graph-node"><bdi>{{ stage.to }}</bdi></span>
                     <dl class="road-values">
@@ -39,8 +39,8 @@
         <template v-if="walk.screen.length">
             <h3 class="about-subhead font-display">On to the screen</h3>
             <ol class="road-list" role="list">
-                <li v-for="(stage, i) in walk.screen" :key="`screen-${i}`" class="road-row">
-                    <Katex :expression="stage.tex!" />
+                <li v-for="(stage, i) in walk.screen" :key="`screen-${i}`" class="road-row" :data-reserve="reserve(stage.tex!)">
+                    <Katex :expression="stage.tex!" defer />
                     <div class="road-stage">
                         <span class="road-node" data-o18="graph-node">
                             <span
@@ -85,6 +85,19 @@ const { space, color, label, cssColor } = defineProps<{
 }>();
 
 const headId = useId();
+
+/**
+ * The height a step will typeset at, held before it does (the formulas wait
+ * for an idle moment): a matrix stands three rows tall, a piecewise or
+ * aligned step two to six, anything else one. The row then settles by a few
+ * pixels, not by a formula's height.
+ */
+function reserve(tex: string): "matrix" | "cases" | "line" {
+    if (tex.includes("aligned")) return "cases";
+    if (tex.includes("bmatrix")) return "matrix";
+    if (tex.includes("cases")) return "cases";
+    return "line";
+}
 const walk = computed(() => walkRoad(space, color));
 
 /** The start reads the channel as held: a missing hue says so. */
@@ -135,8 +148,24 @@ const inkStyle = computed(() => (mounted.value && accent ? { "--about-accent": a
 .road-row :deep(.katex-row) {
     display: block;
     box-sizing: border-box;
-    min-block-size: 1.5rem;
+    min-block-size: 2.5rem;
     padding-block: var(--phi-0);
+}
+.road-row[data-reserve="matrix"] :deep(.katex-row) {
+    min-block-size: 5rem;
+}
+.road-row[data-reserve="cases"] :deep(.katex-row) {
+    min-block-size: 4rem;
+}
+/* A formula arrives by a short fade, never a cut (it typesets in an idle
+   moment after the pane has landed). */
+.road-row :deep(.katex) {
+    animation: road-formula-in var(--duration-normal, 200ms) var(--ease-standard, ease) both;
+}
+@keyframes road-formula-in {
+    from {
+        opacity: 0;
+    }
 }
 .road-stage {
     display: flex;

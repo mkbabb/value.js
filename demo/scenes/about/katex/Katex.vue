@@ -40,10 +40,24 @@ import { FadingScroll } from "@mkbabb/glass-ui/fading-scroll";
 // once instead of growing formula by formula as it is scrolled.
 import { katexEngine, loadKatex } from "./engine";
 
-const { expression, displayMode = true } = defineProps<{
+const { expression, displayMode = true, defer = false } = defineProps<{
     expression: string;
     displayMode?: boolean;
+    /**
+     * c60s: the About road's formulas sit near the top of the pane, in view
+     * as it arrives. Deferred, a formula asks for the engine only when the
+     * browser is idle and typesets in an idle slice of its own, so the
+     * pane's entrance never shares a frame with the engine's parse or a
+     * burst of typesetting. The guide's formulas stay as they were: they
+     * typeset together, so its length settles once (Markdown.vue).
+     */
+    defer?: boolean;
 }>();
+
+const idle = (run: () => void) => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 1500 });
+    else setTimeout(run, 200);
+};
 
 const katexElement = useTemplateRef<HTMLElement>("katexElement");
 
@@ -86,7 +100,8 @@ let observer: IntersectionObserver | null = null;
 onMounted(() => {
     void katexEngine.then(() => {
         engineIn = true;
-        void renderKatex();
+        if (defer) idle(() => void renderKatex());
+        else void renderKatex();
     });
     const el = katexElement.value;
     if (!el) return;
@@ -95,7 +110,8 @@ onMounted(() => {
             if (!entries.some((e) => e.isIntersecting)) return;
             observer?.disconnect();
             observer = null;
-            void loadKatex();
+            if (defer) idle(() => void loadKatex());
+            else void loadKatex();
         },
         { rootMargin: "100% 0px" },
     );
