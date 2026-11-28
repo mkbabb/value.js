@@ -19,8 +19,11 @@ import { CSS_COLOR_KEY } from "../../color-session/keys";
 import type { MixSceneTarget } from "../../color-session/keys";
 import { writeClipboard } from "@mkbabb/glass-ui/dom";
 import type { PaletteColor } from "../../palettes";
+import { useReducedFade } from "../../shell/reducedFade";
 
 const cssColorOpaque = inject(CSS_COLOR_KEY)!;
+// Under reduced motion the result plate fades in and out (never a cut).
+const { fadeHooks } = useReducedFade();
 const pm = inject(LIBRARY_PORT_KEY)!;
 
 const {
@@ -116,17 +119,15 @@ defineExpose({ clearSelection, startMix, copyResult } satisfies MixSceneTarget);
              port (no rest veil), and the mixing controls with the page's one
              verb sit in the shell's footer seat, below the port: when the
              sources outgrow the row they scroll, and Mix never does. -->
-        <!-- The mix convergence overlay (S.W3-6 / Q10): drops from the
-             selected chips arc to the result plate's awaiting well. Its rAF
-             timeline is the ONE clock; @settled is the phase machine's only
-             forward edge. It is a plate-level overlay, outside the scroll
-             owner. -->
+        <!-- The mix as paint (FIFTY-THIRD L): the chips' paints pour into
+             the result plate's well, fold into each other and settle into
+             the result. Its rAF timeline is the ONE clock; @settled is the
+             phase machine's only forward edge. A plate-level overlay,
+             outside the scroll owner. -->
         <template #overlay>
             <MixAnimationCanvas
                 :phase="animationPhase"
                 :result="mixResult"
-                :space="colorSpace"
-                :hue-method="hueMethod"
                 @settled="settleMix"
             />
         </template>
@@ -148,7 +149,7 @@ defineExpose({ clearSelection, startMix, copyResult } satisfies MixSceneTarget);
                      (the announced destination the convergence lands on);
                      inks in on the canvas clock's settle. No spinner row:
                      the animation IS the progress (Q10). -->
-                <Transition name="vj-morph" mode="out-in">
+                <Transition name="vj-morph" mode="out-in" v-bind="fadeHooks">
                     <MixResultDisplay
                         v-if="mixResult"
                         :result="mixResult"

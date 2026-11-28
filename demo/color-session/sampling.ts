@@ -10,10 +10,11 @@
  * Before this module the same act was written four times, each with its own
  * failure text: the preview chips (`color-chips/sample.ts`), the gradient ramp
  * (`workbenches/gradient/model/sample.ts`), the palette mixer
- * (`workbenches/mix/mix.ts`) and the Mix canvas pigment ramp (`mixStage.ts`).
- * Each of those keeps what is its own — the chip's k-sample walk and stamp,
- * the gradient's easing curve and codomain guard, the mixer's weights, the
- * canvas's byte projection — and reads the colour itself from here.
+ * (`workbenches/mix/mix.ts`) and the Mix canvas pigment ramp (the old
+ * `mixStage.ts`; the paint narration now mixes in OKLab toward the result the
+ * mixer computed, `paintStage.ts`). Each of those keeps what is its own — the
+ * chip's k-sample walk and stamp, the gradient's easing curve and codomain
+ * guard, the mixer's weights — and reads the colour itself from here.
  *
  * (`color-session/ink.ts` also calls `mixColors`, for a different job: an
  * alpha composite of a tint over a ground in sRGB. That is not a sample of a

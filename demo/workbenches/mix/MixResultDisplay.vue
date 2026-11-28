@@ -71,11 +71,12 @@ async function onCopy() {
             <div v-if="ghost" key="well" class="flex items-center gap-3">
                 <!-- X.W12.u2: glass 7.0.0's WatercolorDot forwards only
                      class/style, so `data-mix-target` rides a host span the
-                     dot fills — the convergence stage (mixStage.ts) reads it. -->
+                     dot fills: the paint's pool (useMixingAnimation) lands
+                     on it. -->
                 <span
                     data-mix-target
                     class="inline-flex shrink-0"
-                    :class="result.type === 'color' ? 'w-14 h-14' : 'w-10 h-10'"
+                    :class="result.type === 'color' ? 'mix-result__dot' : 'w-10 h-10'"
                     aria-hidden="true"
                 >
                     <WatercolorDot
@@ -92,7 +93,7 @@ async function onCopy() {
                 <div v-if="result.type === 'color' && result.css" class="flex items-center gap-3">
                     <WatercolorDot
                         :color="result.css"
-                        class="w-14 h-14 shrink-0"
+                        class="mix-result__dot shrink-0"
                         seed="mix-result"
                     />
                     <span class="text-mono-small text-foreground select-all break-all">
@@ -165,7 +166,7 @@ async function onCopy() {
 
 <style scoped>
 /* X·§0ht (d) — THE WELL HAS NO LEAVE BEAT. The canvas pool dissolves over it
- * (MIX_EPILOGUE_MS), so the leaving well leaves the plate at once and the
+ * (the paint's epilogue), so the leaving well leaves the plate at once and the
  * inked content morphs in in its place: the plate never holds both. */
 .mix-plate > .vj-morph-leave-active {
     display: none;
@@ -177,6 +178,12 @@ async function onCopy() {
 }
 .mix-plate--ghost {
     opacity: 0.55;
+}
+/* The mixed colour's dot: the pool settles into it (FIFTY-THIRD L), so it is
+ * large enough for the landing to read. */
+.mix-result__dot {
+    inline-size: 4.5rem;
+    block-size: 4.5rem;
 }
 /* The result's seats: 40 px dots on the 8 px row gap the wrap used. */
 .mix-result__swatches {

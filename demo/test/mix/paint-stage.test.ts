@@ -1,0 +1,182 @@
+/**
+ * The mix as paint (FIFTY-THIRD L) — the pure model's shape, beat by beat.
+ * Born red at 561137225, whose narration was soft discs ramped toward the
+ * result in flight (no goo, no pool that held two paints, no fold).
+ */
+import { describe, expect, it } from "vitest";
+import {
+    ANTICIPATE_MS,
+    ARRIVE_MS,
+    END_MS,
+    FOLD_END_MS,
+    FOLD_TURN,
+    LIFT_MS,
+    POOL_SWELL,
+    SETTLE_MS,
+    poolCentre,
+    alphaAt,
+    departAt,
+    fieldAt,
+    frameAt,
+    oklabToSrgbBytes,
+    paintAt,
+    poolRadiusAt,
+    srgbBytesToOklab,
+    type PaintStage,
+    type PaintTarget,
+} from "../../workbenches/mix/MixAnimationCanvas/composables/paintStage";
+
+const BROWN = srgbBytesToOklab([165, 42, 42]);
+const GOLD = srgbBytesToOklab([232, 196, 64]);
+const RESULT = srgbBytesToOklab([200, 120, 52]);
+
+// Two chips 54 px apart (glass's large icon seat plus the row gap), the well below.
+const stage: PaintStage = {
+    sources: [
+        { x: 60, y: 80, r: 20, lab: BROWN },
+        { x: 114, y: 80, r: 20, lab: GOLD },
+    ],
+    result: RESULT,
+};
+const well: PaintTarget = { x: 96, y: 420, r: 36 };
+
+const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+
+describe("the paint's colours", () => {
+    it("OKLab carries sRGB bytes there and back exactly", () => {
+        for (const rgb of [
+            [165, 42, 42],
+            [232, 196, 64],
+            [0, 0, 0],
+            [255, 255, 255],
+            [12, 140, 220],
+        ] as const) {
+            expect(oklabToSrgbBytes(srgbBytesToOklab(rgb))).toEqual([...rgb]);
+        }
+    });
+});
+
+describe("anticipation and the pour", () => {
+    it("at the press each chip's own paint covers it, in its own colour", () => {
+        const f = frameAt(stage, well, 0);
+        for (const [i, s] of stage.sources.entries()) {
+            expect(fieldAt(f, s.x, s.y)).toBeGreaterThanOrEqual(1);
+            expect(dist(paintAt(f, stage, s.x, s.y), stage.sources[i]!.lab)).toBeLessThan(1e-6);
+        }
+    });
+
+    it("two chips side by side never bridge, even bulging", () => {
+        const f = frameAt(stage, well, ANTICIPATE_MS);
+        expect(fieldAt(f, 87, 80)).toBeLessThan(1);
+    });
+
+    it("a drop leaves its chip on a neck, which then snaps", () => {
+        const s = stage.sources[0]!;
+        const depart = departAt(0, 2);
+        const along = (t: number) => {
+            const f = frameAt(stage, well, t);
+            const moving = f.blobs.filter((b) => b.group === 0 && (b.x !== s.x || b.y !== s.y));
+            const head = moving.reduce((a, b) => (b.r > a.r ? b : a));
+            // Walk the straight line from the chip to the drop's head.
+            const samples = Array.from({ length: 21 }, (_, k) => k / 20).map((k) =>
+                fieldAt(f, s.x + (head.x - s.x) * k, s.y + (head.y - s.y) * k),
+            );
+            return { gap: Math.hypot(head.x - s.x, head.y - s.y), r: head.r, min: Math.min(...samples) };
+        };
+        // Some moment of the pull has the drop a body-length clear of its chip
+        // and still joined to it: a stretched neck, not two discs.
+        const pulls = Array.from({ length: 24 }, (_, k) => along(depart + 10 + k * 10));
+        const necked = pulls.filter((p) => p.gap > 1.2 * p.r && p.min >= 1);
+        expect(necked.length, JSON.stringify(pulls.map((p) => [Math.round(p.gap), Math.round(p.r), +p.min.toFixed(2)]))).toBeGreaterThan(0);
+        const late = along(depart + 260);
+        expect(late.min, "the neck has snapped").toBeLessThan(1);
+    });
+
+    it("in flight a drop is its own pure paint, stretched along its path", () => {
+        const t = (departAt(1, 2) + ARRIVE_MS) / 2;
+        const f = frameAt(stage, well, t);
+        const drop = f.blobs.filter((b) => b.group === 1);
+        expect(drop.length, "a head and its tail").toBeGreaterThanOrEqual(2);
+        const head = drop.reduce((a, b) => (b.r > a.r ? b : a));
+        expect(dist(paintAt(f, stage, head.x, head.y), GOLD)).toBeLessThan(0.02);
+        expect(f.mix).toBe(0);
+    });
+});
+
+describe("the fold", () => {
+    it("the pool swells past the well and holds both paints at once, turning", () => {
+        const t = ARRIVE_MS + 220;
+        const f = frameAt(stage, well, t);
+        expect(poolRadiusAt(t, well.r)).toBeGreaterThan(well.r * 1.3);
+        expect(f.swirl).toBeGreaterThan(0);
+        expect(f.swirl).toBeLessThan(FOLD_TURN);
+        // Read a ring inside the pool: some of it is brown, some gold.
+        const ring = Array.from({ length: 48 }, (_, k) => (2 * Math.PI * k) / 48).map((a) =>
+            paintAt(f, stage, well.x + Math.cos(a) * well.r * 0.7, well.y + Math.sin(a) * well.r * 0.7),
+        );
+        const nearBrown = ring.filter((c) => dist(c, BROWN) < dist(c, GOLD) * 0.5).length;
+        const nearGold = ring.filter((c) => dist(c, GOLD) < dist(c, BROWN) * 0.5).length;
+        expect(nearBrown, "brown is seen in the pool").toBeGreaterThan(4);
+        expect(nearGold, "gold is seen in the pool").toBeGreaterThan(4);
+    });
+
+    it("the pool is one body: no hole between the paints", () => {
+        const f = frameAt(stage, well, ARRIVE_MS + 300);
+        for (let k = 0; k < 24; k++) {
+            const a = (2 * Math.PI * k) / 24;
+            expect(fieldAt(f, well.x + Math.cos(a) * well.r, well.y + Math.sin(a) * well.r)).toBeGreaterThanOrEqual(1);
+        }
+    });
+
+    it("by the fold's end every point of the pool is the mix, to the byte", () => {
+        for (const t of [FOLD_END_MS, SETTLE_MS]) {
+            const f = frameAt(stage, well, t);
+            for (let k = 0; k < 12; k++) {
+                const a = (2 * Math.PI * k) / 12;
+                const c = paintAt(f, stage, well.x + Math.cos(a) * well.r * 0.5, well.y + Math.sin(a) * well.r * 0.5);
+                expect(oklabToSrgbBytes(c)).toEqual([200, 120, 52]);
+            }
+        }
+    });
+});
+
+describe("the pool's room", () => {
+    it("swollen, the pool stays on the plate across; settled, it is back on the well", () => {
+        // The well sits at the plate's left edge (the result dot leads its row).
+        const plate = { x0: 40, y0: 380, x1: 600, y1: 520 };
+        const edge: PaintTarget = { x: 40 + 16 + 36, y: 470, r: 36 };
+        const swell = edge.r * POOL_SWELL;
+        for (const t of [ARRIVE_MS, ARRIVE_MS + 300, FOLD_END_MS - 250]) {
+            const c = poolCentre(edge, swell, t, plate);
+            expect(c.x - swell * 1.18, `left at ${t}`).toBeGreaterThanOrEqual(plate.x0 + 8 - 1e-9);
+        }
+        const home = poolCentre(edge, swell, SETTLE_MS, plate);
+        expect([home.x, home.y]).toEqual([edge.x, edge.y]);
+        // The drops pour into the pool where it is.
+        const f = frameAt(stage, edge, ARRIVE_MS + 200, plate);
+        expect(f.pool.x).toBeGreaterThan(edge.x);
+    });
+});
+
+describe("the settle", () => {
+    it("the pool contracts into the dot with a damped wobble, then fades", () => {
+        expect(poolRadiusAt(FOLD_END_MS - 210, well.r)).toBeGreaterThan(well.r * (POOL_SWELL - 0.1));
+        const at = (t: number) => poolRadiusAt(t, well.r) / well.r;
+        expect(Math.abs(at(SETTLE_MS) - 1)).toBeLessThan(0.1);
+        expect(Math.abs(at(END_MS) - 1)).toBeLessThan(0.03);
+        // It passes under the dot's radius once on the way (the goo's give).
+        const path = Array.from({ length: 40 }, (_, k) => at(FOLD_END_MS - 200 + k * 15));
+        expect(Math.min(...path)).toBeLessThan(1);
+        // The paint holds whole until the dot has inked in beneath it, then lifts.
+        expect(alphaAt(SETTLE_MS)).toBe(1);
+        expect(alphaAt(LIFT_MS)).toBe(1);
+        expect(alphaAt(END_MS)).toBe(0);
+    });
+
+    it("at the end only the pool's own outline is left: the dot's circle", () => {
+        const f = frameAt(stage, well, END_MS);
+        expect(f.blobs.filter((b) => b.group >= 0)).toEqual([]);
+        expect(fieldAt(f, well.x + well.r * 0.97, well.y)).toBeGreaterThanOrEqual(1);
+        expect(fieldAt(f, well.x + well.r * 1.05, well.y)).toBeLessThan(1);
+    });
+});
