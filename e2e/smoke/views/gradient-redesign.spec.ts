@@ -115,15 +115,28 @@ test("the angle is a short, thick slider with a dot every 45 degrees; radial fol
 
     const row = main.locator(".angle-presence");
     const open = (await box(row)).height;
+    // The fold is a tween, never a cut: the row's height transition runs on
+    // the press (the page's own transition event, so a starved frame clock on
+    // a busy runner, which may paint the tween in a frame or two, cannot hide
+    // it or fake it), over a real clock, and then the row is shut.
+    await row.evaluate((el) => {
+        const w = window as unknown as { __fold: { property: string; ms: number }[] };
+        w.__fold = [];
+        el.addEventListener("transitionrun", (e) => {
+            if (e.target !== el) return;
+            const ms = (s: string) => (s.endsWith("ms") ? parseFloat(s) : parseFloat(s) * 1000);
+            const style = getComputedStyle(el);
+            const props = style.transitionProperty.split(",").map((p) => p.trim());
+            const durs = style.transitionDuration.split(",").map((d) => ms(d.trim()));
+            w.__fold.push({ property: e.propertyName, ms: durs[props.indexOf(e.propertyName)] ?? durs[0] ?? 0 });
+        });
+    });
     await main.getByRole("group", { name: "Gradient type" }).getByRole("button", { name: "Radial" }).click();
-    // Mid-way the row is neither open nor shut (a tween), and then it is shut.
-    const heights: number[] = [];
-    for (let i = 0; i < 12; i++) {
-        heights.push((await row.boundingBox())?.height ?? 0);
-        await page.waitForTimeout(25);
-    }
     await expect.poll(async () => (await row.boundingBox())?.height ?? 0).toBeLessThan(2);
-    expect(heights.some((h) => h > 2 && h < open - 2), JSON.stringify({ open, heights })).toBe(true);
+    const fold = await page.evaluate(() => (window as unknown as { __fold: { property: string; ms: number }[] }).__fold);
+    const rows = fold.find((f) => f.property === "grid-template-rows");
+    expect(rows, JSON.stringify({ open, fold })).toBeTruthy();
+    expect(rows!.ms, "the fold has a clock").toBeGreaterThanOrEqual(150);
     // Folded, the angle is out of the keyboard's way too.
     await expect(row).toHaveAttribute("inert", "");
     expect(consoleErrors).toEqual([]);

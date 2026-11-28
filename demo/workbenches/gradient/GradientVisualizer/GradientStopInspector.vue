@@ -157,13 +157,17 @@ const colorStatus = computed(() => (refused.value ? `"${draft.value}" is not a c
     padding-top: var(--rail-gutter);
 }
 /* The field holds a long literal ("oklch(75% 0.15 145deg)") whole without
-   stretching across the pane. */
-.stop-color__field {
-    inline-size: min(28ch, 100%);
-    font-family: var(--font-mono, ui-monospace, monospace);
-}
+   stretching across a desk pane: it takes the row's room up to 24rem, and
+   where the row cannot give it 17rem (a phone) it takes the row to itself and
+   the position wraps under it, so the literal is never cut. */
 .stop-color {
-    flex: 0 1 auto;
+    flex: 1 1 17rem;
+    min-inline-size: 0;
+    max-inline-size: 24rem;
+}
+.stop-color__field {
+    inline-size: 100%;
+    font-family: var(--font-mono, ui-monospace, monospace);
 }
 /* X.W12.u2 (UIA-V-45): glass's NumberField owns the field's plate, padding,
    radius and focus ring; the seat only sizes its CONTENT box for "100.0" in the
