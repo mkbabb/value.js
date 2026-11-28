@@ -51,6 +51,8 @@ test("every offered space shows its road, its figure and its code", async ({ pag
         for (const button of await code.getByRole("button").all()) {
             await expect(button).toHaveAccessibleName(/^Copy the (code|CSS)$/);
         }
+        // One spelling on the page: the title says "color", and so does the rest.
+        expect(await card.innerText(), `${space}: "colour" under a "color" title`).not.toMatch(/colour/i);
     }
 });
 
@@ -72,6 +74,7 @@ test("the road follows the colour: its last stage is the colour's own bytes", as
     // A colour outside sRGB says so, and its bytes are clipped.
     await page.goto(`/#/?space=display-p3&color=${encodeURIComponent("color(display-p3 1 0 0)")}`);
     await expect(card.locator("[data-road-outside]")).toBeVisible();
+    await expect(card.locator("[data-road-outside]")).toContainText("This color is outside sRGB");
     await expect(bytes).toHaveText(["255", "0", "0"]);
 });
 
@@ -79,8 +82,10 @@ test("the mixing figure answers its controls, and the code follows", async ({ pa
     setupEnvNoise(page);
     const card = await about(page, `space=oklch&color=${encodeURIComponent(BROWN)}`);
     const mix = card.locator("[data-mix]");
-    const own = mix.locator('[data-mix-row="own"] .mix-cell');
-    const cell = (i: number) => own.nth(i).evaluate((el) => getComputedStyle(el).backgroundColor);
+    // The strip is one band through its 29 samples; its stops are the samples.
+    const own = mix.locator('[data-mix-row="own"] .mix-strip');
+    const cell = (i: number) =>
+        own.evaluate((el, i) => getComputedStyle(el).backgroundImage.match(/rgba?\([^)]*\)/g)?.[i] ?? null, i);
     await mix.scrollIntoViewIfNeeded();
 
     await mix.getByRole("radio", { name: "Mix toward blue" }).or(mix.getByRole("button", { name: "Mix toward blue" })).click();
@@ -130,3 +135,314 @@ for (const space of ["oklch", "ictcp", "kelvin"]) {
         }
     });
 }
+
+// ─────────────────────────────────────────────────────────────────────────
+// c60s repair (the judge's verdict on 83c22950c). Each of these was red on
+// that head: the road's rows were dead to the pointer (glass's dock.css
+// styles a bare `[data-reserve]` with `pointer-events: none`), the road grew
+// under the reader as its formulas typeset on idle, a channel drag rewrote
+// the road's numbers and 174 strip colours on every frame with About out of
+// sight, and under reduced motion the strip's change and the formulas'
+// arrival cut in one frame.
+// ─────────────────────────────────────────────────────────────────────────
+
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } as const;
+const DESK = { viewport: { width: 1440, height: 900 } } as const;
+
+test("a road formula takes the pointer, and a thumb pans it on a phone", async ({ browser }) => {
+    const ctx = await browser.newContext(PHONE);
+    try {
+        const page = await ctx.newPage();
+        setupEnvNoise(page);
+        const card = await about(page, "space=ictcp");
+        const road = card.locator("[data-road]");
+        await road.scrollIntoViewIfNeeded();
+        await expect(road.locator(".katex").first()).toBeVisible({ timeout: 30_000 });
+        await page.waitForTimeout(500);
+        // ICtCp's widest step runs hundreds of pixels past a phone's card.
+        const at = await page.evaluate(() => {
+            const rows = [...document.querySelectorAll<HTMLElement>(".about-card [data-road] .katex-row")];
+            const wide = rows.reduce((a, b) => (b.scrollWidth - b.clientWidth > a.scrollWidth - a.clientWidth ? b : a));
+            wide.setAttribute("data-probe-wide", "");
+            wide.scrollLeft = 0;
+            wide.scrollIntoView({ block: "center" });
+            const r = wide.getBoundingClientRect();
+            const x = Math.round(r.left + r.width / 2);
+            const y = Math.round(r.top + r.height / 2);
+            const hit = document.elementFromPoint(x, y);
+            return { over: wide.scrollWidth - wide.clientWidth, x, y, inside: !!hit && wide.contains(hit) };
+        });
+        expect(at.over, "the widest road step overflows a phone's card").toBeGreaterThan(100);
+        expect(at.inside, "a press on the formula lands on the formula").toBe(true);
+        const cdp = await ctx.newCDPSession(page);
+        await cdp.send("Input.synthesizeScrollGesture", {
+            x: at.x,
+            y: at.y,
+            xDistance: -160,
+            yDistance: 0,
+            gestureSourceType: "touch",
+            speed: 600,
+            preventFling: true,
+        });
+        await expect
+            .poll(() => page.locator("[data-probe-wide]").evaluate((el) => el.scrollLeft), { timeout: 3_000 })
+            .toBeGreaterThan(60);
+    } finally {
+        await ctx.close();
+    }
+});
+
+/** Each animation frame, where the Mixing section sits in the card, counted only while it is seen. */
+function recordMixTop() {
+    const w = window as unknown as { __tops: { t: number; top: number }[]; __topsOn: boolean };
+    w.__tops = [];
+    w.__topsOn = true;
+    const opacity = (el: Element | null) => {
+        let o = 1;
+        for (let e = el; e; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity);
+        return o;
+    };
+    const step = () => {
+        const card = document.querySelector(".about-card");
+        const mix = card?.querySelector("[data-mix-section]");
+        if (card && mix && opacity(mix) > 0.01) {
+            const top = Math.round(mix.getBoundingClientRect().top - card.getBoundingClientRect().top);
+            const last = w.__tops[w.__tops.length - 1];
+            if (!last || last.top !== top) w.__tops.push({ t: Math.round(performance.now()), top });
+        }
+        if (w.__topsOn) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+}
+
+test("nothing under Step by step moves once it shows, on arrival at a desk", async ({ browser }) => {
+    const ctx = await browser.newContext(DESK);
+    try {
+        const page = await ctx.newPage();
+        setupEnvNoise(page);
+        await page.addInitScript(recordMixTop);
+        const card = await about(page, "space=oklch");
+        // At a desk the road stands beside the picker, in view on arrival.
+        await expect(card.locator("[data-road] .katex").first()).toBeVisible({ timeout: 30_000 });
+        await expect(card.locator("[data-guide-section] .markdown-body")).toBeVisible({ timeout: 30_000 });
+        await page.waitForTimeout(2_500);
+        const arrive = await page.evaluate(() => (window as unknown as { __tops: { t: number; top: number }[] }).__tops);
+        expect(arrive.length, `the Mixing section moved after it showed: ${JSON.stringify(arrive)}`).toBe(1);
+    } finally {
+        await ctx.close();
+    }
+});
+
+test("a space change by About's own select lands in one step", async ({ browser }) => {
+    const ctx = await browser.newContext(DESK);
+    try {
+        const page = await ctx.newPage();
+        setupEnvNoise(page);
+        await page.addInitScript(recordMixTop);
+        const card = await about(page, "space=oklch");
+        await expect(card.locator("[data-road] .katex").first()).toBeVisible({ timeout: 30_000 });
+        await expect(card.locator("[data-guide-section] .markdown-body")).toBeVisible({ timeout: 30_000 });
+        await page.waitForTimeout(1_500);
+        await card.evaluate((el) => el.querySelector(".pane-scroll-fade")?.scrollTo(0, 0));
+        await card.getByRole("combobox", { name: "Select color space" }).click();
+        const option = page.getByRole("option", { name: "Lab", exact: true });
+        await expect(option).toBeVisible();
+        await page.waitForTimeout(400);
+        await page.evaluate(() => ((window as unknown as { __tops: unknown[] }).__tops = []));
+        await option.click();
+        await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "lab");
+        await page.waitForTimeout(2_500);
+        const change = await page.evaluate(() => (window as unknown as { __tops: { t: number; top: number }[] }).__tops);
+        // The frame before the press, then the new space's: two places at most.
+        expect(change.length, `a space change moved the Mixing section more than once: ${JSON.stringify(change)}`).toBeLessThanOrEqual(2);
+    } finally {
+        await ctx.close();
+    }
+});
+
+/** Count what changes inside the companion's sections (road, mixing, code) until read. */
+function watchCompanion() {
+    const w = window as unknown as { __muts: number; __styled: Set<Element>; __rootStyled: number; __mo?: MutationObserver };
+    w.__muts = 0;
+    w.__styled = new Set();
+    w.__rootStyled = 0;
+    w.__mo?.disconnect();
+    w.__mo = new MutationObserver((records) => {
+        for (const r of records) {
+            w.__muts++;
+            if (r.type === "attributes" && r.attributeName === "style") {
+                w.__styled.add(r.target as Element);
+                if ((r.target as Element).matches("[data-road], [data-mix], [data-code]")) w.__rootStyled++;
+            }
+        }
+    });
+    for (const el of document.querySelectorAll(".about-card [data-road-section], .about-card [data-mix-section], .about-card [data-code-section]")) {
+        w.__mo.observe(el, { subtree: true, attributes: true, characterData: true, childList: true });
+    }
+}
+
+/** Drag the L rail out and back with the pointer held; `step` runs after each move, `held` before the release. */
+async function dragL(page: Page, steps: number, hooks: { step?: (i: number) => Promise<void>; held?: () => Promise<void> } = {}) {
+    const slider = page.getByRole("slider", { name: "L channel" }).first();
+    const box = (await slider.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.5, y);
+    await page.mouse.down();
+    for (let i = 0; i < steps; i++) {
+        await page.mouse.move(box.x + box.width * (0.5 - 0.3 * Math.sin((i / steps) * Math.PI * 2 + 0.4)), y);
+        await page.waitForTimeout(25);
+        await hooks.step?.(i);
+    }
+    await hooks.held?.();
+    await page.mouse.up();
+}
+
+test("a channel drag leaves an About out of sight untouched until the drag ends (phone)", async ({ browser }) => {
+    const ctx = await browser.newContext(PHONE);
+    try {
+        const page = await ctx.newPage();
+        setupEnvNoise(page);
+        const card = await about(page, "space=oklch");
+        await expect(card.locator("[data-road] .katex").first()).toBeAttached({ timeout: 30_000 });
+        await page.waitForTimeout(1_500);
+        await page.evaluate(() => scrollTo(0, 0));
+        await page.waitForTimeout(600);
+        const below = await card.locator("[data-road-section]").evaluate((el) => el.getBoundingClientRect().top - innerHeight);
+        expect(below, "About sits under the picker, out of sight").toBeGreaterThan(0);
+        const bytes = () => card.locator("[data-road] .road-row").last().locator(".road-values dd").allTextContents();
+        const before = await bytes();
+        await page.evaluate(watchCompanion);
+        let during = -1;
+        await dragL(page, 24, {
+            held: async () => {
+                during = await page.evaluate(() => (window as unknown as { __muts: number }).__muts);
+            },
+        });
+        expect(during, "nothing in the unseen road, strip or code changed while the drag ran").toBe(0);
+        // Released, it takes the colour the drag left.
+        await expect.poll(bytes, { timeout: 3_000 }).not.toEqual(before);
+    } finally {
+        await ctx.close();
+    }
+});
+
+test("a channel drag in view: the road's numbers follow, and a strip costs one write a frame (desk)", async ({ browser }) => {
+    const ctx = await browser.newContext(DESK);
+    try {
+        const page = await ctx.newPage();
+        setupEnvNoise(page);
+        const card = await about(page, "space=oklch");
+        const road = card.locator("[data-road]");
+        await expect(road.locator(".katex").first()).toBeVisible({ timeout: 30_000 });
+        await page.waitForTimeout(1_500);
+
+        // The road beside the picker follows the drag, and its accent holds:
+        // the section's own style is never rewritten mid-drag.
+        await road.evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await page.waitForTimeout(300);
+        const linear = () => road.locator(".road-row").nth(1).locator(".road-values dd").first().textContent();
+        const seen = new Set<string | null>();
+        await page.evaluate(watchCompanion);
+        let rootStyled = -1;
+        await dragL(page, 16, {
+            step: async (i) => {
+                if (i % 4 === 3) seen.add(await linear());
+            },
+            held: async () => {
+                rootStyled = await page.evaluate(() => (window as unknown as { __rootStyled: number }).__rootStyled);
+            },
+        });
+        expect(rootStyled, "a section's own style rewritten mid-drag (it re-styles every formula under it)").toBe(0);
+        expect(seen.size, `the road's numbers follow the drag while it is seen: ${[...seen].join(", ")}`).toBeGreaterThan(1);
+
+        // The strips in view follow too, at one style write per strip a frame.
+        const mix = card.locator("[data-mix]");
+        await mix.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await page.waitForTimeout(300);
+        await page.evaluate(watchCompanion);
+        await dragL(page, 16);
+        const styled = await page.evaluate(() =>
+            [...(window as unknown as { __styled: Set<Element> }).__styled]
+                .filter((el) => el.closest("[data-mix]"))
+                .map((el) => el.className),
+        );
+        // The two strips and the opposite partner's dot; nothing per cell.
+        expect(styled.length, `elements restyled in the Mixing figure: ${styled.join(" | ")}`).toBeLessThanOrEqual(3);
+        expect(styled.length, "the seen strips follow the drag").toBeGreaterThan(0);
+    } finally {
+        await ctx.close();
+    }
+});
+
+/**
+ * What the eye sees of `selector` each frame, from before `act` until well
+ * after it: every layer's opacity and paint, under its ancestors' opacity.
+ * Returns how many distinct frames there were.
+ */
+async function framesAcross(page: Page, selector: string, act: () => Promise<void>): Promise<number> {
+    await page.evaluate((selector) => {
+        const w = window as unknown as { __seen: Set<string>; __sampling: boolean };
+        w.__seen = new Set();
+        w.__sampling = true;
+        const read = () => {
+            const root = document.querySelector(selector);
+            if (root) {
+                let o = 1;
+                for (let e = root.parentElement; e; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity);
+                const layers = [root, ...root.querySelectorAll("*")].map((el) => {
+                    const cs = getComputedStyle(el);
+                    return `${cs.opacity}|${cs.backgroundColor}|${cs.backgroundImage}`;
+                });
+                w.__seen.add(`${o.toFixed(3)}#${layers.join(",")}`);
+            }
+            if (w.__sampling) requestAnimationFrame(read);
+        };
+        requestAnimationFrame(read);
+    }, selector);
+    await page.waitForTimeout(150);
+    await act();
+    await page.waitForTimeout(800);
+    return page.evaluate(() => {
+        const w = window as unknown as { __seen: Set<string>; __sampling: boolean };
+        w.__sampling = false;
+        return w.__seen.size;
+    });
+}
+
+test("under reduced motion a new mixing partner fades the strip, never cuts it", async ({ browser }) => {
+    const ctx = await browser.newContext({ ...DESK, reducedMotion: "reduce" });
+    try {
+        const page = await ctx.newPage();
+        setupEnvNoise(page);
+        const card = await about(page, `space=oklch&color=${encodeURIComponent(BROWN)}`);
+        await expect(card.locator("[data-road] .katex").first()).toBeVisible({ timeout: 30_000 });
+        const mix = card.locator("[data-mix]");
+        await mix.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await page.waitForTimeout(800);
+        const press = mix.getByRole("radio", { name: "Mix toward blue" }).or(mix.getByRole("button", { name: "Mix toward blue" }));
+        const strip = await framesAcross(page, '.about-card [data-mix-row="own"] .mix-strip', () => press.click());
+        expect(strip, "distinct frames of the strip across a partner change").toBeGreaterThanOrEqual(4);
+    } finally {
+        await ctx.close();
+    }
+});
+
+test("under reduced motion a new space's formulas fade in, never cut in", async ({ browser }) => {
+    const ctx = await browser.newContext({ ...DESK, reducedMotion: "reduce" });
+    try {
+        const page = await ctx.newPage();
+        setupEnvNoise(page);
+        const card = await about(page, "space=oklch");
+        await expect(card.locator("[data-road] .katex").first()).toBeVisible({ timeout: 30_000 });
+        await page.waitForTimeout(1_500);
+        await card.evaluate((el) => el.querySelector(".pane-scroll-fade")?.scrollTo(0, 0));
+        await card.getByRole("combobox", { name: "Select color space" }).click();
+        const option = page.getByRole("option", { name: "Lab", exact: true });
+        await expect(option).toBeVisible();
+        await page.waitForTimeout(400);
+        const formula = await framesAcross(page, ".about-card [data-road] .katex", () => option.click());
+        expect(formula, "distinct frames of the road's first formula across a space change").toBeGreaterThanOrEqual(4);
+    } finally {
+        await ctx.close();
+    }
+});

@@ -5,32 +5,35 @@
          The formulas are fixed per space; only the numbers follow the picker,
          as plain text, so a drag re-typesets nothing. Each stage's name is a
          node of the conversion path (`data-o18="graph-node"`, read, not
-         operated: the census measures its ink on the well). -->
-    <section class="space-road" data-road :data-road-space="space" :aria-labelledby="headId" :style="inkStyle">
+         operated: the census measures its ink on the well).
+         Repair: the section mounts once the KaTeX engine is in (AboutPane), so
+         every formula typesets in the row's first frame and no row grows
+         after it shows; no row reserves a height. -->
+    <section ref="root" class="space-road" data-road :data-road-space="space" :aria-labelledby="headId">
         <h2 :id="headId" class="about-head font-display text-subheading">Step by step</h2>
         <ol class="road-list" role="list">
             <li class="road-row">
                 <div class="road-stage">
                     <span class="road-node" data-o18="graph-node">
-                        <span class="road-dot" :style="{ backgroundColor: cssColor }" aria-hidden="true" />
+                        <span class="road-dot" :style="{ backgroundColor: shownCss }" aria-hidden="true" />
                         <bdi>{{ label }}</bdi>
                     </span>
                     <dl class="road-values">
                         <div v-for="(name, j) in walk.start.labels" :key="name" class="road-value">
                             <dt>{{ name }}</dt>
-                            <dd>{{ startValue(j) }}</dd>
+                            <dd><StageNumber :text="startValue(j)" /></dd>
                         </div>
                     </dl>
                 </div>
             </li>
-            <li v-for="(stage, i) in walk.road" :key="`road-${space}-${i}`" class="road-row" :data-reserve="reserve(stage.tex!)">
-                <Katex :expression="stage.tex!" defer />
+            <li v-for="(stage, i) in walk.road" :key="`road-${space}-${i}`" class="road-row">
+                <Katex :expression="stage.tex!" />
                 <div class="road-stage">
                     <span class="road-node" data-o18="graph-node"><bdi>{{ stage.to }}</bdi></span>
                     <dl class="road-values">
                         <div v-for="(name, j) in stage.labels" :key="name" class="road-value">
                             <dt>{{ name }}</dt>
-                            <dd>{{ formatStageNumber(stage.values[j]!, stage.digits[j]!) }}</dd>
+                            <dd><StageNumber :text="formatStageNumber(stage.values[j]!, stage.digits[j]!)" /></dd>
                         </div>
                     </dl>
                 </div>
@@ -39,8 +42,8 @@
         <template v-if="walk.screen.length">
             <h3 class="about-subhead font-display">On to the screen</h3>
             <ol class="road-list" role="list">
-                <li v-for="(stage, i) in walk.screen" :key="`screen-${i}`" class="road-row" :data-reserve="reserve(stage.tex!)">
-                    <Katex :expression="stage.tex!" defer />
+                <li v-for="(stage, i) in walk.screen" :key="`screen-${i}`" class="road-row">
+                    <Katex :expression="stage.tex!" />
                     <div class="road-stage">
                         <span class="road-node" data-o18="graph-node">
                             <span
@@ -54,7 +57,7 @@
                         <dl class="road-values">
                             <div v-for="(name, j) in stage.labels" :key="name" class="road-value">
                                 <dt>{{ name }}</dt>
-                                <dd>{{ formatStageNumber(stage.values[j]!, stage.digits[j]!) }}</dd>
+                                <dd><StageNumber :text="formatStageNumber(stage.values[j]!, stage.digits[j]!)" /></dd>
                             </div>
                         </dl>
                     </div>
@@ -62,56 +65,53 @@
             </ol>
         </template>
         <p v-if="walk.outsideSrgb" class="road-note" data-road-outside>
-            This colour is outside sRGB, so linear light leaves 0 to 1 and the screen's bytes are clipped.
+            This color is outside sRGB, so linear light leaves 0 to 1 and the screen's bytes are clipped.
         </p>
     </section>
 </template>
 
 <script setup lang="ts">
-import { computed, inject, useId } from "vue";
-import { useMounted } from "@vueuse/core";
+import { computed, useId, useTemplateRef, type FunctionalComponent } from "vue";
 import type { AnyColor } from "@mkbabb/value.js/color";
 import { Katex } from "./katex";
-import { SAFE_ACCENT_KEY } from "../../color-session/keys";
 import type { DisplayColorSpace } from "../../color-session/color-model";
 import { formatStageNumber, walkRoad } from "./space-road";
+import { useHeldOffScreen } from "./useHeldOffScreen";
 
-const { space, color, label, cssColor } = defineProps<{
+const props = defineProps<{
     space: DisplayColorSpace;
-    /** The colour held in `space` (Hex reads RGB's channels). */
+    /** The color held in `space` (Hex reads RGB's channels). */
     color: AnyColor;
     label: string;
     cssColor: string;
 }>();
 
-const headId = useId();
-
 /**
- * The height a step will typeset at, held before it does (the formulas wait
- * for an idle moment): a matrix stands three rows tall, a piecewise or
- * aligned step two to six, anything else one. The row then settles by a few
- * pixels, not by a formula's height.
+ * A stage's number as a bare text node, rewritten in place (`nodeValue`) as
+ * the colour moves. Written as an element's only text, Vue replaces the node
+ * on every change (`textContent`), and each replacement rebuilt its line and
+ * re-ran the page's `:has()` rules up every ancestor, about 25 times a frame.
  */
-function reserve(tex: string): "matrix" | "cases" | "line" {
-    if (tex.includes("aligned")) return "cases";
-    if (tex.includes("bmatrix")) return "matrix";
-    if (tex.includes("cases")) return "cases";
-    return "line";
-}
-const walk = computed(() => walkRoad(space, color));
+const StageNumber: FunctionalComponent<{ text: string }> = (p) => p.text;
+
+const headId = useId();
+const root = useTemplateRef<HTMLElement>("root");
+
+// The road follows the picker where it is seen; out of sight it holds
+// through a drag and takes the settled color when the drag ends.
+const { shown } = useHeldOffScreen(
+    computed(() => ({ color: props.color, css: props.cssColor })),
+    root,
+);
+const shownCss = computed(() => shown.value.css);
+const walk = computed(() => walkRoad(props.space, shown.value.color));
 
 /** The start reads the channel as held: a missing hue says so. */
 function startValue(index: number): string {
-    const raw = color.channels[index];
+    const raw = shown.value.color.channels[index];
     if (raw === "none") return "none";
     return formatStageNumber(walk.value.start.values[index]!, walk.value.start.digits[index]!);
 }
-
-// The headings speak the app's one resting-plate accent, written after mount
-// as the label's channel names are (X.W11.p4c, ColorNutritionLabel.vue).
-const accent = inject(SAFE_ACCENT_KEY, null);
-const mounted = useMounted();
-const inkStyle = computed(() => (mounted.value && accent ? { "--about-accent": accent.value } : undefined));
 </script>
 
 <style scoped>
@@ -120,8 +120,12 @@ const inkStyle = computed(() => (mounted.value && accent ? { "--about-accent": a
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--phi-1);
 }
+/* The headings and channel letters speak the app's one resting-plate accent,
+   the root token (`--accent-live`), which holds through a drag as the guide's
+   inks do. Written on the section, a live accent re-styled every span of
+   every formula under it on every frame of a drag. */
 .about-head {
-    color: var(--about-accent, inherit);
+    color: var(--accent-live, inherit);
     margin: 0 0 var(--phi-1);
     font-weight: var(--type-weight-display);
 }
@@ -148,24 +152,7 @@ const inkStyle = computed(() => (mounted.value && accent ? { "--about-accent": a
 .road-row :deep(.katex-row) {
     display: block;
     box-sizing: border-box;
-    min-block-size: 2.5rem;
     padding-block: var(--phi-0);
-}
-.road-row[data-reserve="matrix"] :deep(.katex-row) {
-    min-block-size: 5rem;
-}
-.road-row[data-reserve="cases"] :deep(.katex-row) {
-    min-block-size: 4rem;
-}
-/* A formula arrives by a short fade, never a cut (it typesets in an idle
-   moment after the pane has landed). */
-.road-row :deep(.katex) {
-    animation: road-formula-in var(--duration-normal, 200ms) var(--ease-standard, ease) both;
-}
-@keyframes road-formula-in {
-    from {
-        opacity: 0;
-    }
 }
 .road-stage {
     display: flex;
@@ -207,7 +194,7 @@ const inkStyle = computed(() => (mounted.value && accent ? { "--about-accent": a
 /* The channel letters speak the plate's accent, as the label's channel
    names do; the numbers stay in the body ink. */
 .road-value dt {
-    color: var(--about-accent, var(--ink-muted, var(--muted-foreground)));
+    color: var(--accent-live, var(--ink-muted, var(--muted-foreground)));
 }
 .road-value dd {
     margin: 0;

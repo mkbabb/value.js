@@ -3,16 +3,18 @@
          partner in this space, against the same mix in a reference space,
          drawn by value.js (`sampleColorRamp`); the code block below prints
          the same call. Kelvin has no partner to mix with: it shows its own
-         curve, even in mireds, with the colour's temperature marked. -->
-    <section class="space-mix" data-mix :data-mix-space="space" :aria-labelledby="headId">
-        <h2 :id="headId" class="about-head font-display text-subheading" :style="inkStyle">
+         curve, even in mireds, with the colour's temperature marked.
+         Repair: each strip is one gradient through its samples (two style
+         writes a frame under a drag, where 58 cells of three registered
+         colours were 174), and a new choice crossfades it (fade.ts). -->
+    <section ref="root" class="space-mix" data-mix :data-mix-space="space" :aria-labelledby="headId">
+        <h2 :id="headId" class="about-head font-display text-subheading">
             {{ space === "kelvin" ? "Along the curve" : "Mixing" }}
         </h2>
 
         <template v-if="space === 'kelvin'">
             <figure class="mix-figure">
-                <div class="mix-strip mix-strip--locus" role="img" :aria-label="locusName">
-                    <span v-for="(cell, i) in smooth(locus)" :key="i" class="mix-cell" :style="cell" />
+                <div class="mix-strip mix-strip--locus" role="img" :aria-label="locusName" :style="{ backgroundImage: band(locus) }">
                     <span class="locus-mark" :style="{ insetInlineStart: `${locusAt * 100}%` }" aria-hidden="true" />
                 </div>
                 <figcaption class="mix-ends">
@@ -61,8 +63,13 @@
             <figure class="mix-figure">
                 <div v-for="row in rows" :key="row.id" class="mix-row" :data-mix-row="row.id">
                     <span class="mix-label">{{ row.label }}</span>
-                    <div class="mix-strip" role="img" :aria-label="`Mixed in ${row.label}: ${row.cells[0]} to ${row.cells[row.cells.length - 1]}`">
-                        <span v-for="(cell, i) in smooth(row.cells)" :key="i" class="mix-cell" :style="cell" />
+                    <div
+                        class="mix-strip"
+                        role="img"
+                        :aria-label="`Mixed in ${row.label}: ${row.cells[0]} to ${row.cells[row.cells.length - 1]}`"
+                        :style="{ backgroundImage: row.band }"
+                    >
+                        <span class="mix-fade" aria-hidden="true" />
                     </div>
                 </div>
             </figure>
@@ -71,16 +78,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, useId } from "vue";
-import { useMounted } from "@vueuse/core";
+import { computed, useId, useTemplateRef, watch } from "vue";
 import { ToggleGroup, ToggleGroupItem } from "@mkbabb/glass-ui/toggle-group";
 import { convertColor, kelvin, toHex, type AnyColor, type HueInterpolationMethod, type SpaceId } from "@mkbabb/value.js/color";
-import { SAFE_ACCENT_KEY } from "../../color-session/keys";
 import { resolveColorSpace, type DisplayColorSpace } from "../../color-session/color-model";
 import { spaceLabel } from "../../color-session/space-catalog";
 import { mixRamp, partnerFor, POLAR, type Partner } from "./space-code";
+import { stopsToGradient } from "../../shared/ui/color-chips/sample";
+import { useHeldOffScreen } from "./useHeldOffScreen";
+import { fade } from "./fade";
 
-const { space, color, label } = defineProps<{
+const props = defineProps<{
     space: DisplayColorSpace;
     color: AnyColor;
     label: string;
@@ -98,7 +106,12 @@ const HUE_METHODS: readonly HueInterpolationMethod[] = ["shorter", "longer", "in
 const CELLS = 29;
 
 const headId = useId();
-const polar = computed(() => POLAR.has(space));
+const root = useTemplateRef<HTMLElement>("root");
+const polar = computed(() => POLAR.has(props.space));
+
+// The figure follows the picker where it is seen; out of sight it holds
+// through a drag and takes the settled color when the drag ends.
+const { shown: color, seen, live } = useHeldOffScreen(computed(() => props.color), root);
 
 /** A single-choice group may be emptied by re-pressing the held item; only a named choice is taken. */
 function pickPartner(value: unknown) {
@@ -113,41 +126,57 @@ const hex = (c: AnyColor) => {
     return out.ok ? out.value : "transparent";
 };
 
-/** The byte halfway between two neighbouring samples (they differ by a step or two). */
-function between(a: string, b: string): string {
-    if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return a;
-    const byte = (s: string, i: number) => parseInt(s.slice(1 + 2 * i, 3 + 2 * i), 16);
-    return `#${[0, 1, 2].map((i) => Math.round((byte(a, i) + byte(b, i)) / 2).toString(16).padStart(2, "0")).join("")}`;
-}
-
 /**
- * Each cell holds its own sample at its centre and runs to the halfway colour
- * at each edge, so the strip reads as one smooth band (no step between
- * cells) while every sample stays where value.js put it. The three stops are
- * registered colours, so a new partner or hue path tweens them.
+ * One gradient through the samples, each at the centre of its share of the
+ * strip, so the band reads smooth while every sample stays where value.js
+ * put it (the ends hold their sample over half a share), written by the
+ * one gradient serializer. The stops are bytes, so the band blends between
+ * neighbours in sRGB, as a cell's halves did.
  */
-function smooth(cells: readonly string[]): Record<string, string>[] {
-    return cells.map((cell, i) => ({
-        "--space-mix-l": i > 0 ? between(cells[i - 1]!, cell) : cell,
-        "--space-mix-c": cell,
-        "--space-mix-r": i < cells.length - 1 ? between(cell, cells[i + 1]!) : cell,
-    }));
+function band(cells: readonly string[]): string {
+    const n = cells.length;
+    return stopsToGradient(cells.map((c, i) => `${c} ${(((i + 0.5) / n) * 100).toFixed(3)}%`)) ?? "none";
 }
-const partnerCss = (id: Partner["id"]) => `rgb(${partnerFor(id, color).bytes.join(" ")})`;
+const partnerCss = (id: Partner["id"]) => `rgb(${partnerFor(id, color.value).bytes.join(" ")})`;
 
 /** Mixed in this space, against a reference: sRGB, or Oklab for the sRGB spaces themselves. */
 const rows = computed(() => {
-    const own: SpaceId = resolveColorSpace(space);
+    const own: SpaceId = resolveColorSpace(props.space);
     const reference: SpaceId = own === "rgb" ? "oklab" : "rgb";
-    const p = partnerFor(partner.value, color);
-    const converted = convertColor(color, own);
+    const p = partnerFor(partner.value, color.value);
+    const converted = convertColor(color.value, own);
     if (!converted.ok) return [];
-    const from = { value: converted.value as AnyColor };
+    const from = converted.value as AnyColor;
+    const ownCells = mixRamp(own, from, p, CELLS, hue.value).map(hex);
+    const referenceCells = mixRamp(reference, from, p, CELLS, "shorter").map(hex);
     return [
-        { id: "own", label, cells: mixRamp(own, from.value, p, CELLS, hue.value).map(hex) },
-        { id: "reference", label: spaceLabel(reference === "rgb" ? "rgb" : "oklab").replace("RGB", "sRGB"), cells: mixRamp(reference, from.value, p, CELLS, "shorter").map(hex) },
+        { id: "own", label: props.label, cells: ownCells, band: band(ownCells) },
+        { id: "reference", label: spaceLabel(reference === "rgb" ? "rgb" : "oklab").replace("RGB", "sRGB"), cells: referenceCells, band: band(referenceCells) },
     ];
 });
+
+// A new partner, hue path or settled color crossfades each strip from the
+// band it showed: its fade layer takes the old band and fades out over the
+// new one. A blend of two sRGB gradients is the gradient of the blended
+// stops, so this is each sample's own tween. Under a drag the strip follows
+// 1:1 and nothing fades; out of sight nothing needs to.
+const fading = new WeakMap<Element, Animation>();
+watch(
+    () => rows.value.map((row) => row.band),
+    (next, prev) => {
+        if (live.value || !seen.value || !root.value) return;
+        root.value.querySelectorAll<HTMLElement>(".mix-strip").forEach((strip, i) => {
+            const from = prev[i];
+            const layer = strip.querySelector<HTMLElement>(".mix-fade");
+            if (!layer || !from || from === next[i]) return;
+            fading.get(layer)?.cancel();
+            layer.style.backgroundImage = from;
+            const run = fade(layer, 1, 0, "change");
+            if (run) fading.set(layer, run);
+        });
+    },
+    { flush: "post" },
+);
 
 // ── Kelvin: the black-body curve, even in mireds (10⁶ / T). ──
 const MIRED_HOT = 1e6 / 20000;
@@ -160,7 +189,7 @@ const locus = computed(() =>
     }),
 );
 const kelvinValue = computed(() => {
-    const k = color.channels[0];
+    const k = color.value.channels[0];
     return typeof k === "number" ? k : 6500;
 });
 const locusAt = computed(() => {
@@ -169,10 +198,6 @@ const locusAt = computed(() => {
 });
 const kelvinNow = computed(() => Math.round(kelvinValue.value).toLocaleString("en-US"));
 const locusName = computed(() => `The black-body curve from 1000 K to 20,000 K, marked at ${kelvinNow.value} K`);
-
-const accent = inject(SAFE_ACCENT_KEY, null);
-const mounted = useMounted();
-const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value } : undefined));
 </script>
 
 <style scoped>
@@ -182,8 +207,10 @@ const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--phi-2);
 }
+/* The heading speaks the app's resting-plate accent, held through a drag. */
 .about-head {
     margin: 0;
+    color: var(--accent-live, inherit);
     font-weight: var(--type-weight-display);
 }
 .mix-controls {
@@ -231,53 +258,22 @@ const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value
     font-size: max(0.875rem, var(--type-small));
     color: var(--ink-muted, var(--muted-foreground));
 }
-/* The strip is the data: one cell per sample, no gaps, a rounded plate. */
+/* The strip is the data: one band through its samples on a rounded plate. */
 .mix-strip {
     position: relative;
-    display: flex;
     block-size: 2.75rem;
     border-radius: var(--radius-panel, 0.75rem);
-    overflow: hidden;
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent);
 }
-@property --space-mix-l {
-    syntax: "<color>";
-    inherits: false;
-    initial-value: transparent;
-}
-@property --space-mix-c {
-    syntax: "<color>";
-    inherits: false;
-    initial-value: transparent;
-}
-@property --space-mix-r {
-    syntax: "<color>";
-    inherits: false;
-    initial-value: transparent;
-}
-.mix-cell {
-    flex: 1 1 0;
-    background-color: var(--space-mix-c);
-    background-image: linear-gradient(to right, var(--space-mix-l), var(--space-mix-c), var(--space-mix-r));
-    transition-property: --space-mix-l, --space-mix-c, --space-mix-r;
-    transition-duration: var(--duration-normal, 200ms);
-    transition-timing-function: var(--ease-standard, ease);
-}
-/* Under a drag the cells follow the finger 1:1 (o1105-r2: a transition
-   restarted on every colour frame restyles every cell every frame). */
-:root[data-colour-live] .mix-cell {
-    transition: none;
-}
-.mix-strip--locus {
-    overflow: visible;
-}
-.mix-strip--locus .mix-cell:first-child {
-    border-start-start-radius: inherit;
-    border-end-start-radius: inherit;
-}
-.mix-strip--locus .mix-cell:nth-last-child(2) {
-    border-start-end-radius: inherit;
-    border-end-end-radius: inherit;
+/* The band it showed, laid over a new one while it fades out (the script).
+   At rest it is clear. */
+.mix-fade {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inherit;
+    opacity: 0;
+    pointer-events: none;
 }
 .locus-mark {
     position: absolute;

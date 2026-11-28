@@ -20,13 +20,25 @@ export const katexEngine: Promise<Katex> = new Promise((resolve) => {
     resolveEngine = resolve;
 });
 
-let started = false;
+let attempt: Promise<boolean> | null = null;
 export function loadKatex(): Promise<Katex> {
-    if (!started) {
-        started = true;
-        void Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(([engine]) =>
-            resolveEngine(engine.default),
-        );
-    }
+    attempt ??= Promise.all([import("katex"), import("katex/dist/katex.min.css")]).then(
+        ([engine]) => {
+            resolveEngine(engine.default);
+            return true;
+        },
+        () => false,
+    );
     return katexEngine;
+}
+
+/**
+ * c60s: starts the load if nobody has, and settles once the engine is in
+ * (true) or its chunk failed (false). About's worked sections wait on it so
+ * their formulas typeset in their first frame; a failed chunk still lets
+ * them show, unset, rather than never.
+ */
+export function katexSettled(): Promise<boolean> {
+    void loadKatex();
+    return attempt!;
 }

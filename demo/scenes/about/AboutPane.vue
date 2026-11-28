@@ -71,73 +71,91 @@
                 <ColorNutritionLabel class="w-full p-0 m-0" :space="model.selectedColorSpace" />
             </CardContent>
 
-            <!-- c60s (FIFTY-THIRD N): the space worked through for the colour
+            <!-- c60s (FIFTY-THIRD N): the space worked through for the color
                  on the page. The road is the library's own (space-road.ts),
                  the mixing figure draws with value.js, and the code prints
                  what it returns. The partner and hue path are the figure's,
-                 and the code's second block follows them. -->
-            <CardContent class="px-3 sm:px-6 pt-0 pb-phi-3" data-road-section>
-                <SpaceRoad
-                    :space="model.selectedColorSpace"
-                    :color="spaceColor"
-                    :label="activeSpace.label"
-                    :css-color="cssColor"
-                />
-            </CardContent>
-
-            <CardContent class="px-3 sm:px-6 pt-0 pb-phi-3" data-mix-section>
-                <SpaceMix
-                    v-model:partner="partner"
-                    v-model:hue="hue"
-                    :space="model.selectedColorSpace"
-                    :color="spaceColor"
-                    :label="activeSpace.label"
-                />
-            </CardContent>
-
-            <CardContent class="px-3 sm:px-6 pt-0 pb-phi-3" data-code-section>
-                <SpaceCode
-                    :space="model.selectedColorSpace"
-                    :color="spaceColor"
-                    :label="activeSpace.label"
-                    :partner="partner"
-                    :hue="hue"
-                />
-            </CardContent>
-
-            <Separator />
-
-            <!-- X-W6.f · X:CSS-1 (f3) — THE GUIDE SECTION STATES ITS OWN STATE.
-                 Seven of the eighteen offered spaces have no authored long-form
-                 guide, and the section used to render a bare "Detailed Guide"
-                 heading over nothing: a `v-if` that silently produced an empty
-                 section with a title promising content. The catalog now DECIDES —
-                 `doc: null` is an authored decision, not a gap — and the section
-                 renders that decision as a sentence, naming the space and pointing
-                 at the facts that DO exist, one panel above. -->
-            <CardContent
-                class="px-3 sm:px-6 pt-phi-3 pb-phi-4"
-                data-guide-section
-                :data-guide-state="activeSpace.doc ? 'authored' : 'none-authored'"
+                 and the code's second block follows them.
+                 Repair (the judge on 83c22950c): everything under the label
+                 is the companion, and it shows once, whole. Its parts load
+                 when the browser is idle, with the KaTeX engine, so the road's
+                 formulas typeset in their first frame; it lays out unseen
+                 until its faces are in, then fades in (fade.ts). Nothing
+                 under "Step by step" moves after it shows: the road grew by
+                 its formulas' heights as they typeset on idle, 323 px at a
+                 desk with the road in view. -->
+            <div
+                v-if="companion"
+                ref="companionEl"
+                class="about-companion flex flex-col"
+                :data-veiled="veiled || undefined"
             >
-                <h2 class="font-display text-(length:--type-title) mb-phi-3">Detailed Guide</h2>
-                <Markdown
-                    v-if="activeSpace.doc"
-                    :key="activeSpace.id"
-                    :module="activeSpace.doc"
-                    :cssColor="cssColor"
-                />
-                <p v-else class="text-small text-muted-foreground" data-guide-empty-state>
-                    No long-form guide is written for {{ activeSpace.label }} yet — its
-                    definition, white point, gamut, components and conversion paths are
-                    stated in full above.
-                </p>
-            </CardContent>
+                <CardContent class="px-3 sm:px-6 pt-0 pb-phi-3" data-road-section>
+                    <component
+                        :is="companion.road"
+                        :space="model.selectedColorSpace"
+                        :color="spaceColor"
+                        :label="activeSpace.label"
+                        :css-color="cssColor"
+                    />
+                </CardContent>
+
+                <CardContent class="px-3 sm:px-6 pt-0 pb-phi-3" data-mix-section>
+                    <component
+                        :is="companion.mix"
+                        v-model:partner="partner"
+                        v-model:hue="hue"
+                        :space="model.selectedColorSpace"
+                        :color="spaceColor"
+                        :label="activeSpace.label"
+                    />
+                </CardContent>
+
+                <CardContent class="px-3 sm:px-6 pt-0 pb-phi-3" data-code-section>
+                    <component
+                        :is="companion.code"
+                        :space="model.selectedColorSpace"
+                        :color="spaceColor"
+                        :label="activeSpace.label"
+                        :partner="partner"
+                        :hue="hue"
+                    />
+                </CardContent>
+
+                <Separator />
+
+                <!-- X-W6.f · X:CSS-1 (f3) — THE GUIDE SECTION STATES ITS OWN STATE.
+                     Seven of the eighteen offered spaces have no authored long-form
+                     guide, and the section used to render a bare "Detailed Guide"
+                     heading over nothing: a `v-if` that silently produced an empty
+                     section with a title promising content. The catalog now DECIDES —
+                     `doc: null` is an authored decision, not a gap — and the section
+                     renders that decision as a sentence, naming the space and pointing
+                     at the facts that DO exist, one panel above. -->
+                <CardContent
+                    class="px-3 sm:px-6 pt-phi-3 pb-phi-4"
+                    data-guide-section
+                    :data-guide-state="activeSpace.doc ? 'authored' : 'none-authored'"
+                >
+                    <h2 class="font-display text-(length:--type-title) mb-phi-3">Detailed Guide</h2>
+                    <Markdown
+                        v-if="activeSpace.doc"
+                        :key="activeSpace.id"
+                        :module="activeSpace.doc"
+                        :cssColor="cssColor"
+                    />
+                    <p v-else class="text-small text-muted-foreground" data-guide-empty-state>
+                        No long-form guide is written for {{ activeSpace.label }} yet — its
+                        definition, white point, gamut, components and conversion paths are
+                        stated in full above.
+                    </p>
+                </CardContent>
+            </div>
     </PaneShell>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch, type Component } from "vue";
 import { Separator } from "@mkbabb/glass-ui/separator";
 import { CardContent } from "@mkbabb/glass-ui/card";
 import PaneShell from "../../shell/PaneShell.vue";
@@ -146,9 +164,8 @@ import { resolveColorSpace, type ColorModel } from "../../color-session/color-mo
 import { SPACE_CATALOG, type SpaceEntry } from "../../color-session/space-catalog";
 import ColorSpaceSelector from "../../shared/ui/ColorSpaceSelector.vue";
 import { Markdown } from "./markdown";
-import SpaceRoad from "./SpaceRoad.vue";
-import SpaceMix from "./SpaceMix.vue";
-import SpaceCode from "./SpaceCode.vue";
+import { katexSettled } from "./katex/engine";
+import { fade } from "./fade";
 import type { Partner } from "./space-code";
 import { convertColor, type AnyColor, type HueInterpolationMethod } from "@mkbabb/value.js/color";
 const model = defineModel<ColorModel>({ required: true });
@@ -185,9 +202,58 @@ const spaceColor = computed<AnyColor>(() => {
 /** The mixing figure's two choices; the code's mixing block follows them. */
 const partner = ref<Partner["id"]>("opposite");
 const hue = ref<HueInterpolationMethod>("shorter");
+
+/**
+ * The companion's parts (road, mixing, code) and the KaTeX engine load when
+ * the browser is idle, never on the boot path (the engine's rule, engine.ts;
+ * highlight.js rides the code's chunk). Mounted with the engine in, the
+ * road's formulas typeset in their first frame. The companion is laid out
+ * unseen until its faces have loaded (KaTeX's above all; a late face moves a
+ * formula), then fades in. A failed engine chunk still lets it show.
+ */
+const companion = shallowRef<{ road: Component; mix: Component; code: Component } | null>(null);
+const companionEl = useTemplateRef<HTMLElement>("companionEl");
+const veiled = ref(true);
+const idle = () =>
+    new Promise<void>((resolve) => {
+        if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: 1500 });
+        else setTimeout(resolve, 200);
+    });
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+onMounted(async () => {
+    await idle();
+    const [, road, mix, code] = await Promise.all([
+        katexSettled(),
+        import("./SpaceRoad.vue"),
+        import("./SpaceMix.vue"),
+        import("./SpaceCode.vue"),
+    ]);
+    companion.value = { road: road.default, mix: mix.default, code: code.default };
+    await nextTick();
+    await frame();
+    await document.fonts.ready;
+    await frame();
+    if (companionEl.value) fade(companionEl.value, 0, 1);
+    veiled.value = false;
+});
+
+// A new space's worked sections arrive by the same fade, in the frame they
+// are laid out.
+watch(
+    () => model.value.selectedColorSpace,
+    () => {
+        if (!veiled.value && companionEl.value) fade(companionEl.value, 0, 1);
+    },
+    { flush: "post" },
+);
 </script>
 
 <style scoped>
+/* c60s repair: the companion is laid out unseen until it can show whole. */
+.about-companion[data-veiled] {
+    opacity: 0;
+}
+
 /* O1109 · about-pane (owner 2026-11-09: "the picker explanation pane is too
  * large--they should be contained a bit more and centred") — THE COMPANION
  * TAKES THE PICKER'S MEASURE. The inspector is the row's `1fr` remainder

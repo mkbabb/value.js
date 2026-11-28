@@ -5,7 +5,7 @@
          demo/test/about/c60s-space-pages.test.ts). The blocks take the settled
          colour, as the guide does: a drag re-highlights nothing. -->
     <section class="space-code" data-code :data-code-space="space" :aria-labelledby="headId">
-        <h2 :id="headId" class="about-head font-display text-subheading" :style="inkStyle">In code</h2>
+        <h2 :id="headId" class="about-head font-display text-subheading">In code</h2>
         <div v-for="block in blocks" :key="block.id" class="code-block" :data-code-block="block.id">
             <!-- The copy action stands beside the sentence that names the
                  block, never over the code: a block wider than a phone
@@ -34,7 +34,6 @@
 
 <script setup lang="ts">
 import { computed, inject, ref, useId } from "vue";
-import { useMounted } from "@vueuse/core";
 import { Check, Copy } from "@lucide/vue";
 import { DockControl } from "@mkbabb/glass-ui/dock";
 import { FadingScroll } from "@mkbabb/glass-ui/fading-scroll";
@@ -44,7 +43,7 @@ import hljs from "highlight.js/lib/core";
 import javascript from "highlight.js/lib/languages/javascript";
 import css from "highlight.js/lib/languages/css";
 import "../../styles/hljs.css";
-import { COLOR_MODEL_KEY, SAFE_ACCENT_KEY } from "../../color-session/keys";
+import { COLOR_MODEL_KEY } from "../../color-session/keys";
 import { useHeldWhileLive } from "../../color-session/useAtmosphereFrameCoalesce";
 import type { DisplayColorSpace } from "../../color-session/color-model";
 import { partnerFor, spaceBlocks, type Block, type Partner } from "./space-code";
@@ -84,10 +83,6 @@ function copyBlock(block: Block) {
     copied.value = block.id;
     void copy(block.code);
 }
-
-const accent = inject(SAFE_ACCENT_KEY, null);
-const mounted = useMounted();
-const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value } : undefined));
 </script>
 
 <style scoped>
@@ -96,8 +91,10 @@ const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--phi-2);
 }
+/* The heading speaks the app's resting-plate accent, held through a drag. */
 .about-head {
     margin: 0;
+    color: var(--accent-live, inherit);
     font-weight: var(--type-weight-display);
 }
 .code-block {
