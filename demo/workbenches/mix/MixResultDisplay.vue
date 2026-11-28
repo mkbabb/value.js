@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Copy, Check, Save, RotateCcw } from "@lucide/vue";
 import { DockControl, DockSeparator } from "@mkbabb/glass-ui/dock";
-import { computed, useTemplateRef, watch } from "vue";
+import { computed, onMounted, useTemplateRef, watch } from "vue";
+import { usePreferredReducedMotion } from "@vueuse/core";
 import { useClipboard } from "@mkbabb/glass-ui/dom";
 import { WatercolorDot } from "../../shared/ui/watercolor-dot";
 import { CompactPalette, stopsToGradient } from "../../shared/ui/color-chips";
@@ -42,12 +43,30 @@ const wellColor = computed(() =>
         : result.colors?.[0]?.css ?? "var(--muted-foreground)",
 );
 
-// The plate grows to its inked height on a tween (FIFTY-THIRD L; nothing
-// changes instantly): the awaiting well is one dot tall and the inked plate
-// adds its caption and actions, so without this every control under the plate
-// jumps down in the settle's frame. Web Animations, so glass's reduced-motion
-// guard (which zeroes CSS transitions) leaves it a short tween, never a cut.
+// The plate grows into its height on a tween (FIFTY-THIRD L; nothing changes
+// instantly): at the press it opens from nothing as the paint begins to pour,
+// and at the settle it grows from the awaiting well (one dot tall) to the
+// inked plate (the caption and actions), so the controls under it slide
+// rather than jump. Under reduced motion nothing pours and nothing travels:
+// the plate arrives whole and fades in (MixPane).
 const plate = useTemplateRef<HTMLElement>("plate");
+const motion = usePreferredReducedMotion();
+function grow(el: HTMLElement, from: number) {
+    const to = el.offsetHeight;
+    if (motion.value === "reduce" || typeof el.animate !== "function" || Math.abs(to - from) < 1) return;
+    el.style.overflow = "clip";
+    const run = el.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+        duration: 240,
+        easing: "cubic-bezier(0.2, 0, 0, 1)",
+    });
+    const done = () => {
+        el.style.overflow = "";
+    };
+    run.finished.then(done, done);
+}
+onMounted(() => {
+    if (plate.value && ghost) grow(plate.value, 0);
+});
 let heightBefore = 0;
 watch(
     () => ghost,
@@ -59,19 +78,7 @@ watch(
 watch(
     () => ghost,
     () => {
-        const el = plate.value;
-        if (!el || !heightBefore || typeof el.animate !== "function") return;
-        const after = el.offsetHeight;
-        if (Math.abs(after - heightBefore) < 1) return;
-        el.style.overflow = "clip";
-        const grow = el.animate([{ height: `${heightBefore}px` }, { height: `${after}px` }], {
-            duration: 240,
-            easing: "cubic-bezier(0.2, 0, 0, 1)",
-        });
-        const done = () => {
-            el.style.overflow = "";
-        };
-        grow.finished.then(done, done);
+        if (plate.value && heightBefore) grow(plate.value, heightBefore);
     },
     { flush: "post" },
 );
