@@ -68,8 +68,9 @@ describe("V.W29 Picker Blob fixed-footprint paint mass", () => {
         expect(source).toMatch(/^const HERO_MORPH_T = 0\.3;$/m);
         expect(source).toMatch(/morphT: HERO_MORPH_T \* appBlobConfig\.morphT,/);
         expect(source).toMatch(/fissionAmp: HERO_FISSION_AMP, shadow: false/);
-        // O60 F: inside the owner's [0.4, 0.8] bracket, fewer splits.
-        expect(source).toMatch(/^const HERO_FISSION_AMP = 0\.6;$/m);
+        // O60 F: the fission is the owner's open question (glass BM, 4); it
+        // keeps his register until he answers.
+        expect(source).toMatch(/^const HERO_FISSION_AMP = 0\.8;$/m);
     });
 
     it("O60 F: the hero's membrane undulates more slowly and less far than the app default", () => {

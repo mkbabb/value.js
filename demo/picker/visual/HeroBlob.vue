@@ -180,11 +180,10 @@ watch(cssColorOpaqueFrame, (css) => reseedHeroStops(css), { immediate: true });
 // (it landed at the mid, 0.6), so the resting colony splits on most merge
 // windows, not a few.
 //
-// O60 F (the owner, 23 Nov: "blob should be more substantial, larger
-// satellites, less jittery"): the colony splits on fewer merge windows (0.6,
-// inside his [0.4, 0.8] bracket), so the beads it throws stay out long enough
-// to read as bodies rather than flickering off and on.
-const HERO_FISSION_AMP = 0.6;
+// O60 F: the fission stays at 0.8. Glass has asked the owner whether it should
+// (its BM note, question 4) and is measuring the jitter on these values; until
+// the owner answers, the calmer membrane below is the site's jitter cure.
+const HERO_FISSION_AMP = 0.8;
 
 // o1109 · THE PAINTED BODY. The producer's one flat↔dressed axis (`morphT`,
 // the uMorphT lerp between the flat palette fill and the lit meatball): at 1
