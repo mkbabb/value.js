@@ -122,7 +122,8 @@ test("the angle is a short, thick slider with a dot every 45 degrees; radial fol
     await row.evaluate((el) => {
         const w = window as unknown as { __fold: { property: string; ms: number }[] };
         w.__fold = [];
-        el.addEventListener("transitionrun", (e) => {
+        el.addEventListener("transitionrun", (event) => {
+            const e = event as TransitionEvent;
             if (e.target !== el) return;
             const ms = (s: string) => (s.endsWith("ms") ? parseFloat(s) : parseFloat(s) * 1000);
             const style = getComputedStyle(el);
