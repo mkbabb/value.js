@@ -214,10 +214,16 @@ const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value
     gap: var(--phi-0) var(--phi-1);
 }
 /* On a narrow card the strip takes the whole measure and its name sits
-   above it: the band is the figure. */
+   above it: the band is the figure. Each choice of four then stands as a
+   two by two sized to its longest word, rather than three and a straggler;
+   the buttons keep their content's width, never the card's (FIFTY-THIRD M). */
 @container space-mix (inline-size < 30rem) {
     .mix-row {
         grid-template-columns: minmax(0, 1fr);
+    }
+    .mix-controls :deep(.toggle-group) {
+        display: grid;
+        grid-template-columns: repeat(2, max-content);
     }
 }
 .mix-label {
