@@ -12,7 +12,7 @@
         <template v-if="space === 'kelvin'">
             <figure class="mix-figure">
                 <div class="mix-strip mix-strip--locus" role="img" :aria-label="locusName">
-                    <span v-for="(cell, i) in locus" :key="i" class="mix-cell" :style="{ backgroundColor: cell }" />
+                    <span v-for="(cell, i) in smooth(locus)" :key="i" class="mix-cell" :style="cell" />
                     <span class="locus-mark" :style="{ insetInlineStart: `${locusAt * 100}%` }" aria-hidden="true" />
                 </div>
                 <figcaption class="mix-ends">
@@ -62,7 +62,7 @@
                 <div v-for="row in rows" :key="row.id" class="mix-row" :data-mix-row="row.id">
                     <span class="mix-label">{{ row.label }}</span>
                     <div class="mix-strip" role="img" :aria-label="`Mixed in ${row.label}: ${row.cells[0]} to ${row.cells[row.cells.length - 1]}`">
-                        <span v-for="(cell, i) in row.cells" :key="i" class="mix-cell" :style="{ backgroundColor: cell }" />
+                        <span v-for="(cell, i) in smooth(row.cells)" :key="i" class="mix-cell" :style="cell" />
                     </div>
                 </div>
             </figure>
@@ -112,6 +112,27 @@ const hex = (c: AnyColor) => {
     const out = toHex(c, { gamut: "clip" });
     return out.ok ? out.value : "transparent";
 };
+
+/** The byte halfway between two neighbouring samples (they differ by a step or two). */
+function between(a: string, b: string): string {
+    if (!/^#[0-9a-f]{6}$/i.test(a) || !/^#[0-9a-f]{6}$/i.test(b)) return a;
+    const byte = (s: string, i: number) => parseInt(s.slice(1 + 2 * i, 3 + 2 * i), 16);
+    return `#${[0, 1, 2].map((i) => Math.round((byte(a, i) + byte(b, i)) / 2).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * Each cell holds its own sample at its centre and runs to the halfway colour
+ * at each edge, so the strip reads as one smooth band (no step between
+ * cells) while every sample stays where value.js put it. The three stops are
+ * registered colours, so a new partner or hue path tweens them.
+ */
+function smooth(cells: readonly string[]): Record<string, string>[] {
+    return cells.map((cell, i) => ({
+        "--space-mix-l": i > 0 ? between(cells[i - 1]!, cell) : cell,
+        "--space-mix-c": cell,
+        "--space-mix-r": i < cells.length - 1 ? between(cell, cells[i + 1]!) : cell,
+    }));
+}
 const partnerCss = (id: Partner["id"]) => `rgb(${partnerFor(id, color).bytes.join(" ")})`;
 
 /** Mixed in this space, against a reference: sRGB, or Oklab for the sRGB spaces themselves. */
@@ -156,6 +177,7 @@ const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value
 
 <style scoped>
 .space-mix {
+    container: space-mix / inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--phi-2);
@@ -189,7 +211,14 @@ const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value
     display: grid;
     grid-template-columns: 6.5em minmax(0, 1fr);
     align-items: center;
-    column-gap: var(--phi-1);
+    gap: var(--phi-0) var(--phi-1);
+}
+/* On a narrow card the strip takes the whole measure and its name sits
+   above it: the band is the figure. */
+@container space-mix (inline-size < 30rem) {
+    .mix-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 .mix-label {
     font-family: var(--font-text);
@@ -205,9 +234,28 @@ const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value
     overflow: hidden;
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent);
 }
+@property --space-mix-l {
+    syntax: "<color>";
+    inherits: false;
+    initial-value: transparent;
+}
+@property --space-mix-c {
+    syntax: "<color>";
+    inherits: false;
+    initial-value: transparent;
+}
+@property --space-mix-r {
+    syntax: "<color>";
+    inherits: false;
+    initial-value: transparent;
+}
 .mix-cell {
     flex: 1 1 0;
-    transition: background-color var(--duration-normal, 200ms) var(--ease-standard, ease);
+    background-color: var(--space-mix-c);
+    background-image: linear-gradient(to right, var(--space-mix-l), var(--space-mix-c), var(--space-mix-r));
+    transition-property: --space-mix-l, --space-mix-c, --space-mix-r;
+    transition-duration: var(--duration-normal, 200ms);
+    transition-timing-function: var(--ease-standard, ease);
 }
 /* Under a drag the cells follow the finger 1:1 (o1105-r2: a transition
    restarted on every colour frame restyles every cell every frame). */

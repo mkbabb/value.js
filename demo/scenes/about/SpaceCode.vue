@@ -7,11 +7,12 @@
     <section class="space-code" data-code :data-code-space="space" :aria-labelledby="headId">
         <h2 :id="headId" class="about-head font-display text-subheading" :style="inkStyle">In code</h2>
         <div v-for="block in blocks" :key="block.id" class="code-block" :data-code-block="block.id">
-            <p class="code-lead">{{ block.lead }}</p>
-            <div class="code-well">
-                <FadingScroll axis="x" class="code-port" :aria-label="block.lang === 'css' ? 'CSS' : 'value.js code'">
-                    <pre class="hljs code-pre"><code v-html="highlight(block)"></code></pre>
-                </FadingScroll>
+            <!-- The copy action stands beside the sentence that names the
+                 block, never over the code: a block wider than a phone
+                 scrolls under a corner button, and its first line read
+                 through the glyph. -->
+            <div class="code-head">
+                <p class="code-lead">{{ block.lead }}</p>
                 <DockControl
                     compact
                     class="code-copy"
@@ -21,6 +22,11 @@
                     <Check v-if="copied === block.id && status === 'success'" class="w-4 h-4" aria-hidden="true" />
                     <Copy v-else class="w-4 h-4" aria-hidden="true" />
                 </DockControl>
+            </div>
+            <div class="code-well">
+                <FadingScroll axis="x" class="code-port" :aria-label="block.lang === 'css' ? 'CSS' : 'value.js code'">
+                    <pre class="hljs code-pre"><code v-html="highlight(block)"></code></pre>
+                </FadingScroll>
             </div>
         </div>
     </section>
@@ -100,17 +106,27 @@ const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value
     row-gap: var(--phi-0);
     min-inline-size: 0;
 }
+.code-head {
+    display: flex;
+    align-items: center;
+    gap: var(--phi-1);
+    min-inline-size: 0;
+}
 .code-lead {
+    flex: 1 1 auto;
+    min-inline-size: 0;
     margin: 0;
     font-family: var(--font-text);
     font-size: max(1rem, var(--type-small));
     max-inline-size: 66ch;
 }
+.code-copy {
+    flex: none;
+    margin-inline-start: auto;
+}
 /* The code sits on the code paper its inks are certified on (`--code-ground`,
-   hljs.css), as the Gradient pane's does; the copy action takes the well's
-   top inline-end corner. */
+   hljs.css), as the Gradient pane's does. */
 .code-well {
-    position: relative;
     min-inline-size: 0;
     border-radius: var(--radius-panel, 0.75rem);
     background: var(--code-ground);
@@ -122,7 +138,6 @@ const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value
 .code-pre {
     margin: 0;
     padding: var(--phi-1) var(--phi-2);
-    padding-inline-end: 3rem;
     background: transparent;
     font-family: var(--font-mono);
     font-size: max(0.875rem, var(--type-small));
@@ -131,10 +146,5 @@ const inkStyle = computed(() => (mounted.value && accent ? { color: accent.value
     inline-size: max-content;
     min-inline-size: 100%;
     box-sizing: border-box;
-}
-.code-copy {
-    position: absolute;
-    inset-block-start: 0.25rem;
-    inset-inline-end: 0.25rem;
 }
 </style>

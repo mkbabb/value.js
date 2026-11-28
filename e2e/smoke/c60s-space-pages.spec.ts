@@ -106,14 +106,22 @@ for (const space of ["oklch", "ictcp", "kelvin"]) {
             const r = await page.evaluate(() => {
                 const px = (sel: string) =>
                     [...document.querySelectorAll<HTMLElement>(`.about-card ${sel}`)].map((el) => parseFloat(getComputedStyle(el).fontSize));
+                // A copy button never sits over the code it copies.
+                const overlaps = [...document.querySelectorAll<HTMLElement>(".about-card [data-code-block]")].filter((block) => {
+                    const button = block.querySelector("button")!.getBoundingClientRect();
+                    const code = block.querySelector("pre")!.getBoundingClientRect();
+                    return button.bottom > code.top && button.top < code.bottom && button.right > code.left && button.left < code.right;
+                }).length;
                 return {
                     sideways: document.documentElement.scrollWidth - window.innerWidth,
                     lede: px("[data-fact=definition]"),
                     numbers: px(".road-values"),
                     code: px(".code-pre"),
+                    overlaps,
                 };
             });
             expect(r.sideways, "page scrolls sideways").toBeLessThanOrEqual(0);
+            expect(r.overlaps, "a copy button sits over its code").toBe(0);
             expect(Math.min(...r.lede)).toBeGreaterThanOrEqual(16);
             expect(Math.min(...r.numbers)).toBeGreaterThanOrEqual(14);
             expect(Math.min(...r.code)).toBeGreaterThanOrEqual(14);
