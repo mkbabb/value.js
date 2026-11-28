@@ -14,16 +14,13 @@ import type { GradientStop } from "../model/types";
 import { sampleAt } from "../model/sample";
 import { formatColorLiteral, railPosition } from "../composables/useGradientCSS";
 import { useFrameCoalesce } from "../../../color-session/useAtmosphereFrameCoalesce";
+import { useRenderFade } from "../composables/useRenderFade";
+import { useStopPresence } from "../composables/useStopPresence";
 
 const { stops, railRamp, interpolationSpace, hueMethod, canRemove, band } = defineProps<{
     stops: GradientStop[];
-    /**
-     * The model's OWN removal floor (X-W6 · X.W6.b — b4). The seat used to
-     * re-derive it as `stops.length > 2`: a second author of one rule, so a
-     * model that changed its floor would leave the seat offering a removal the
-     * model refuses. The rule has ONE owner now — `useGradientModel.canRemove`
-     * — and the seat reads it.
-     */
+    /** The model's OWN removal floor (X-W6 · X.W6.b — b4): the rule's one owner is
+     *  `useGradientModel.canRemove`; the seat reads it, never re-derives it. */
     canRemove: boolean;
     /**
      * The rail-normalized 90° projection (`serializeRailRamp`, T.W6-2): the
@@ -253,12 +250,17 @@ const laneOf = computed(() => {
 /** The deepest lane in use — the band reserves exactly that many rows. */
 const laneCount = computed(() => Math.max(0, ...laneOf.value.values()));
 
-// Handle scale ladder: selected/dragging/grabbed (1.25) > hover (1.1) > rest (1).
+// Handle scale ladder: selected/dragging/grabbed (1.15) > hover (1.08) > rest (1);
+// the stops are larger than they were, so the steps are less (motion canon).
 function handleScale(id: string): number {
     if (selectedId.value === id || draggingId.value === id || isGrabbed(id))
-        return 1.25;
-    return hoveredId.value === id ? 1.1 : 1;
+        return 1.15;
+    return hoveredId.value === id ? 1.08 : 1;
 }
+
+// Stops grow in and shrink out; a discrete change to the ramp fades its old paint off.
+useStopPresence(barRef, () => stops.map((s) => s.id));
+useRenderFade(useTemplateRef<HTMLElement>("rampWas"), () => railRamp);
 
 function formatPercent(position: number): string {
     return String(Math.round(position * 10) / 10);
@@ -616,6 +618,8 @@ function onCaretKeydown(e: KeyboardEvent) {
             @pointercancel="onBarPointerCancel"
             @pointerleave="onBarPointerLeave"
         >
+            <span ref="rampWas" class="render-was" aria-hidden="true" /><!-- the last paint, fading -->
+
             <!-- The add ghost: a dashed twin of the handle species, filled
                  with the exact ramp color a click would mint (W5-11 — the
                  affordance replaces the instruction line). -->
@@ -649,10 +653,8 @@ function onCaretKeydown(e: KeyboardEvent) {
             />
 
             <span v-if="band" class="rail-band" :class="band" aria-hidden="true" />
-            <!-- Stop handles. The BUTTON is the ≥24×24 target and the seat that
-                 owns role / value / name / focus (X-W4 · C2/C4); the FACE inside
-                 it is the painted silhouette, carrying the DUAL-CONTRAST resting
-                 ring (X-W6 · a11). -->
+            <!-- Stop handles: the BUTTON is the ≥24×24 target owning role, value, name, focus (X-W4 ·
+                 C2/C4); the FACE is the silhouette with its DUAL-CONTRAST ring (X-W6 · a11). -->
             <button
                 v-for="(stop, index) in stops"
                 :key="stop.id"
@@ -674,14 +676,9 @@ function onCaretKeydown(e: KeyboardEvent) {
                     /* The seat's lane on the band — the crowding cure, on the
                        axis the ordinal does not live on (§15). */
                     '--seat-lane': String(laneOf.get(stop.id) ?? 0),
-                    /* S.W4 / W4-3: the hover scale rides the INLINE transform —
-                       the `hover:scale-110` utility was DEAD, shadowed by this
-                       inline `transform` (inline style always outranks the
-                       class). Selected/dragging/grabbed (1.25) outranks hover
-                       (1.1). T.W5 R9 (ridden here per the cross-wave clause):
-                       the handle's scale settle is SPATIAL — `--spring-present` @
-                       its own clock, never the squeezed generic 0.3s — declared in
-                       the stylesheet's no-preference block (X.W6.e — e2). */
+                    /* S.W4 / W4-3: the hover scale rides the INLINE transform (a
+                       class would be shadowed by it); its settle is SPATIAL,
+                       `--spring-present` (T.W5 R9; X.W6.e — e2). */
                     transform: `translate(-50%, -50%) scale(${handleScale(stop.id)})`,
                 }"
                 @pointerdown="(e) => onHandlePointerDown(e, stop.id)"
@@ -779,7 +776,7 @@ function onCaretKeydown(e: KeyboardEvent) {
    from its handles or the chip into the next section's rule. */
 .rail-seat {
     --rail-handle-size: var(--rail-seat-size, max(1.5rem, 24px)); /* a host may size and round the seat */
-    --rail-face-size: 1.25rem;
+    --rail-face-size: var(--rail-seat-face, 1.25rem); /* …and the painted face inside it */
     --rail-height: var(--rail-seat-height, 2.5rem); /* a host may size the ramp */
     --rail-touch: var(--touch-target, 2.75rem);
     /* The hit rung actually in force for the pointer class in use: on a fine
@@ -797,19 +794,17 @@ function onCaretKeydown(e: KeyboardEvent) {
     --rail-inset: calc(var(--rail-handle-size) / 2);
     --rail-track: calc(100% - 2 * var(--rail-inset));
     /* ── THE SEAT BAND (X-W6 · X.W6.b — b2, the freed meniscus) ──────────────
-       The handles used to ride the ramp's own centre line, and each one's hit
-       rung masked its own width of rail: at 12 stops only 149px of 462 (32.3%)
-       could still mint, and the rail's leftmost band — the meniscus — was dead
-       from frame one, because the terminal handle's rung owned it. Nothing
-       about a stop requires it to sit ON the ramp: its ordinal is an X, and X
-       is exactly what the one axis fixes (a3). So the seats take their own band
-       below the ramp, clear of it by the gutter at whatever hit rung is in
-       force, and the WHOLE ramp becomes the add gesture's ground — at every
-       rail width and every stop count. Crowding is then disambiguated on the
-       seat band (§15: never by a minimum-separation law) instead of being paid
-       for out of the add surface. */
+       Seats riding the ramp's centre line masked it: at 12 stops only 149px of
+       462 could still mint, and the meniscus was dead from frame one. So the
+       seats sit below the ramp's centre row, and the WHOLE centre row is the
+       add gesture's ground at every width and stop count; crowding fans down
+       the band's lanes (§15: never a minimum-separation law). A host may seat
+       them ON the ramp's lower edge (`--rail-border: 1`, FIFTY-THIRD I, his
+       [62]: the stops "should more border the gradient selector"), a pin on
+       the gradient whose box still stops short of the centre row; otherwise
+       they sit a gutter clear of it. */
     --rail-handle-top: calc(
-        var(--rail-height) + var(--rail-gutter) + var(--rail-hit) / 2
+        var(--rail-height) + (1 - var(--rail-border, 0)) * (var(--rail-gutter) + var(--rail-hit) / 2)
     );
     /* One lane of the band: a seat plus the gutter that keeps two lanes from
        sharing a row of pixels. `--rail-lane-count` is the deepest lane in use,
@@ -1008,6 +1003,8 @@ function onCaretKeydown(e: KeyboardEvent) {
     .rail-handle::before {
         width: var(--rail-touch);
         height: var(--rail-touch);
+        /* Seated on the ramp's edge, the touch rung reaches down, never up into the add row. */
+        top: calc(50% + var(--rail-border, 0) * (var(--rail-touch) - var(--rail-handle-size)) / 2);
     }
 }
 </style>
