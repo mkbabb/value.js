@@ -222,12 +222,22 @@ defineExpose({ regenerate, save, copyColors });
                  plate, still the well's foot edge to edge (static: it samples
                  no backdrop, so no blur sits inside the card's), and the
                  plate's verbs are one small glass toolbar seated in its
-                 bottom-right corner, where a row of their own used to be. -->
-            <Surface
-                tier="wash"
-                backdrop-mode="static"
-                class="generate-tray"
-            >
+                 bottom-right corner, where a row of their own used to be.
+                 The swatches are this component's own children, not a slot of
+                 the plate: a Colors step then mounts its new swatch inside
+                 the step's own update, ahead of the count's figure and the
+                 scrubber, so each new swatch's press spring reads glass's
+                 tempo on a page with nothing yet to lay out. Inside the
+                 plate's slot they mounted after those writes, and each read
+                 forced a layout (O60 H repair: 10 to 14 ms a step at 4x). The
+                 plate paints the band behind the row. -->
+            <div class="generate-tray">
+                <Surface
+                    tier="wash"
+                    backdrop-mode="static"
+                    class="generate-tray-plate"
+                    aria-hidden="true"
+                />
                 <div class="generate-swatches flex flex-wrap gap-1.5 min-w-0">
                 <!-- A2-VA-L1-15: the app's one SwatchButton; its `done` check
                      is the copy verb's verdict. -->
@@ -327,7 +337,7 @@ defineExpose({ regenerate, save, copyColors });
                         </Tooltip>
                     </Surface>
                 </TooltipProvider>
-            </Surface>
+            </div>
         </section>
 
         <!-- Marginalia: preset & harmony. W5-7 — the permanent subtitles died;
@@ -439,18 +449,26 @@ defineExpose({ regenerate, save, copyColors });
     --input-on-glass: transparent;
 }
 /* O60 G: the tray is the plate's foot, on the card's inner corners (the band
- * recipe), now glass's wash plate: its own translucent fill over the well, no
- * backdrop sampled. The swatches take the row and the toolbar its corner: they
- * share one line where both fit (a desk) and the toolbar drops to its own line,
- * still bottom-right, where they do not (a phone). */
+ * recipe), painted by glass's wash plate: its own translucent fill over the
+ * well, no backdrop sampled. The swatches take the row and the toolbar its
+ * corner: they share one line where both fit (a desk) and the toolbar drops to
+ * its own line, still bottom-right, where they do not (a phone). */
 .generate-tray {
+    position: relative;
+    isolation: isolate;
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
     gap: 0.5rem 0.75rem;
     padding: 0.5rem 0.5rem 0.5rem 0.75rem;
-    /* the band, not a second box: edge to edge in the well, on its inner
-     * corners, one hairline (the plate's own rim) where it meets the title */
+}
+/* The band, not a second box: the plate fills the tray under the row, edge to
+ * edge in the well, on its inner corners, one hairline (the plate's own rim)
+ * where it meets the title. */
+.generate-tray-plate {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
     border-width: 1px 0 0;
     border-radius: 0 0 calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px);
 }
