@@ -76,23 +76,17 @@ defineSlots<{
 const selectedId = defineModel<string | null>("selectedId", { default: null });
 
 const barRef = useTemplateRef<HTMLDivElement>("barRef");
-// The rail's laid-out width: the seat fan below is a function of how many
-// ordinal units a seat covers, which is a function of this. It is taken from
-// the observer and applied on the next frame: a width change can change the
-// lanes the seats fan into and so the rail's height, and applied inside the
-// observer's own delivery that resize reached the pane's pixel snap
-// (useDevicePixelSnap) in the same loop, which the browser reports as a
-// ResizeObserver loop error (12 stops, 1440 -> 390, since the seats grew).
+// The rail's laid-out width (the seat fan is a function of it), applied a frame
+// after the observer reports it: a new width can change the lanes and so the
+// rail's height, which inside the observer's delivery re-resized the pane under
+// its pixel snap in the same loop (a ResizeObserver loop error).
 const barWidth = ref(0);
-let barWidthFrame = 0;
-useResizeObserver(barRef, (entries) => {
-    const width = entries[0]?.contentRect.width ?? 0;
-    cancelAnimationFrame(barWidthFrame);
-    barWidthFrame = requestAnimationFrame(() => {
-        barWidth.value = width;
-    });
+let widthFrame = 0;
+useResizeObserver(barRef, ([e]) => {
+    cancelAnimationFrame(widthFrame);
+    widthFrame = requestAnimationFrame(() => (barWidth.value = e?.contentRect.width ?? 0));
 });
-onBeforeUnmount(() => cancelAnimationFrame(barWidthFrame));
+onBeforeUnmount(() => cancelAnimationFrame(widthFrame));
 const draggingId = ref<string | null>(null);
 // S.W4 / W4-3: hover state for the handle scale — the inline `transform`
 // shadows any `hover:` class utility, so hover must be modeled here and
@@ -633,7 +627,6 @@ function onCaretKeydown(e: KeyboardEvent) {
             @pointerleave="onBarPointerLeave"
         >
             <span ref="rampWas" class="render-was" aria-hidden="true" /><!-- the last paint, fading -->
-
             <!-- The add ghost: a dashed twin of the handle species, filled
                  with the exact ramp color a click would mint (W5-11 — the
                  affordance replaces the instruction line). -->
@@ -808,15 +801,11 @@ function onCaretKeydown(e: KeyboardEvent) {
     --rail-inset: calc(var(--rail-handle-size) / 2);
     --rail-track: calc(100% - 2 * var(--rail-inset));
     /* ── THE SEAT BAND (X-W6 · X.W6.b — b2, the freed meniscus) ──────────────
-       Seats riding the ramp's centre line masked it: at 12 stops only 149px of
-       462 could still mint, and the meniscus was dead from frame one. So the
-       seats sit below the ramp's centre row, and the WHOLE centre row is the
-       add gesture's ground at every width and stop count; crowding fans down
-       the band's lanes (§15: never a minimum-separation law). A host may seat
-       them ON the ramp's lower edge (`--rail-border: 1`, FIFTY-THIRD I, his
-       [62]: the stops "should more border the gradient selector"), a pin on
-       the gradient whose box still stops short of the centre row; otherwise
-       they sit a gutter clear of it. */
+       Seats on the ramp's centre line masked it (at 12 stops only 149px of 462
+       could mint), so they sit below its centre row, which stays the add
+       ground at every width; crowding fans down the band's lanes (§15). A host
+       may seat them ON the ramp's lower edge (`--rail-border: 1`, FIFTY-THIRD
+       I, his [62]: "more border the gradient selector"), else a gutter clear. */
     --rail-handle-top: calc(
         var(--rail-height) + (1 - var(--rail-border, 0)) * (var(--rail-gutter) + var(--rail-hit) / 2)
     );
