@@ -78,10 +78,24 @@ const { mdColorVars } = useMarkdownColors(() => heldColor.value);
 const currentDoc = ref<Awaited<ReturnType<DocModule>> | null>(null);
 const isLoading = ref(true);
 
+/**
+ * c19: `ready` once the guide is laid out whole, its formulas typeset in
+ * their faces (`data-sized`, below), or once its text has failed to load.
+ * About holds the guide's length until then, so a page that is shorter for
+ * a moment (a skeleton, formulas not yet typeset) never pulls the reader's
+ * place.
+ */
+const emit = defineEmits<{ ready: [] }>();
+
 const loadDocs = async () => {
     isLoading.value = true;
-    currentDoc.value = await module();
-    isLoading.value = false;
+    try {
+        currentDoc.value = await module();
+        isLoading.value = false;
+    } catch (error) {
+        emit("ready");
+        throw error;
+    }
 };
 
 const markdownContent = computed(() => {
@@ -133,6 +147,7 @@ useResizeObserver(wrapper, async (entries) => {
     await frame();
     await frame();
     sized.value = true;
+    emit("ready");
 });
 </script>
 

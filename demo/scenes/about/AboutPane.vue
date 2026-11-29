@@ -68,7 +68,7 @@
                  `py-[1.618rem]` here never painted — the card's cqi default did;
                  the W4 seed-rider-2 clause, generalized). -->
             <CardContent class="px-3 sm:px-6 pt-0 pb-phi-3">
-                <ColorNutritionLabel class="w-full p-0 m-0" :space="model.selectedColorSpace" />
+                <ColorNutritionLabel ref="factsEl" class="w-full p-0 m-0" :space="model.selectedColorSpace" />
             </CardContent>
 
             <!-- c60s (FIFTY-THIRD N): the space worked through for the color
@@ -136,6 +136,7 @@
                     class="px-3 sm:px-6 pt-phi-3 pb-phi-4"
                     data-guide-section
                     :data-guide-state="activeSpace.doc ? 'authored' : 'none-authored'"
+                    :style="guideFloor ? { minBlockSize: `${guideFloor}px` } : undefined"
                 >
                     <h2 class="font-display text-(length:--type-title) mb-phi-3">Detailed Guide</h2>
                     <Markdown
@@ -143,6 +144,7 @@
                         :key="activeSpace.id"
                         :module="activeSpace.doc"
                         :cssColor="cssColor"
+                        @ready="guideFloor = null"
                     />
                     <p v-else class="text-small text-muted-foreground" data-guide-empty-state>
                         No long-form guide is written for {{ activeSpace.label }} yet — its
@@ -155,19 +157,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch, type Component } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, type Component } from "vue";
 import { Separator } from "@mkbabb/glass-ui/separator";
 import { CardContent } from "@mkbabb/glass-ui/card";
 import PaneShell from "../../shell/PaneShell.vue";
 import ColorNutritionLabel from "./ColorNutritionLabel.vue";
-import { resolveColorSpace, type ColorModel } from "../../color-session/color-model";
+import type { ColorModel } from "../../color-session/color-model";
 import { SPACE_CATALOG, type SpaceEntry } from "../../color-session/space-catalog";
 import ColorSpaceSelector from "../../shared/ui/ColorSpaceSelector.vue";
 import { Markdown } from "./markdown";
 import { katexSettled } from "./katex/engine";
 import { fade } from "./fade";
+import { useReaderPlace } from "./useReaderPlace";
+import { inSpace } from "./useHeldOffScreen";
 import type { Partner } from "./space-code";
-import { convertColor, type AnyColor, type HueInterpolationMethod } from "@mkbabb/value.js/color";
+import type { AnyColor, HueInterpolationMethod } from "@mkbabb/value.js/color";
 const model = defineModel<ColorModel>({ required: true });
 const aboutSelectOpen = ref(false);
 
@@ -191,13 +195,7 @@ const activeSpace = computed<SpaceEntry>(() => SPACE_CATALOG[model.value.selecte
  * arrives in another (a pasted string mid-switch) is carried across here, so
  * the road always starts from this space's own numbers.
  */
-const spaceColor = computed<AnyColor>(() => {
-    const color = model.value.color;
-    const target = resolveColorSpace(model.value.selectedColorSpace);
-    if (color.space === target) return color;
-    const converted = convertColor(color, target);
-    return converted.ok ? (converted.value as AnyColor) : color;
-});
+const spaceColor = computed<AnyColor>(() => inSpace(model.value.color, model.value.selectedColorSpace));
 
 /** The mixing figure's two choices; the code's mixing block follows them. */
 const partner = ref<Partner["id"]>("opposite");
@@ -236,6 +234,36 @@ onMounted(async () => {
     if (companionEl.value) fade(companionEl.value, 0, 1);
     veiled.value = false;
 });
+
+/**
+ * c19: a space change keeps the reader's place (useReaderPlace.ts). The
+ * blocks a place is held by: the facts' three (lede, facts, channels), then
+ * the companion's sections. The guide keeps its length until the next one
+ * is laid out whole (its chunk arrives a few frames after the change, a
+ * skeleton between, then its formulas typeset), so the page never shortens
+ * for a moment under a reader in or near it; at most `GUIDE_FLOOR_MS`.
+ */
+const factsEl = useTemplateRef<{ $el: HTMLElement }>("factsEl");
+const guideFloor = ref<number | null>(null);
+const GUIDE_FLOOR_MS = 4000;
+let floorTimer: ReturnType<typeof setTimeout> | undefined;
+const SECTIONS = ":scope > [data-road-section], :scope > [data-mix-section], :scope > [data-code-section], :scope > [data-guide-section]";
+const blocks = (): HTMLElement[] => [
+    ...((factsEl.value?.$el?.children ?? []) as HTMLCollectionOf<HTMLElement>),
+    ...(companionEl.value?.querySelectorAll<HTMLElement>(SECTIONS) ?? []),
+];
+useReaderPlace(() => model.value.selectedColorSpace, blocks);
+watch(
+    () => model.value.selectedColorSpace,
+    () => {
+        const guide = companionEl.value?.querySelector<HTMLElement>(":scope > [data-guide-section]");
+        guideFloor.value = guide && activeSpace.value.doc ? guide.getBoundingClientRect().height : null;
+        clearTimeout(floorTimer);
+        floorTimer = setTimeout(() => (guideFloor.value = null), GUIDE_FLOOR_MS);
+    },
+    { flush: "sync" },
+);
+onBeforeUnmount(() => clearTimeout(floorTimer));
 
 // A new space's worked sections arrive by the same fade, in the frame they
 // are laid out.
