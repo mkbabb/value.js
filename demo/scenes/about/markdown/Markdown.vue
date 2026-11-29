@@ -52,6 +52,7 @@ import { loadKatex } from "../katex/engine";
 import { COLOR_MODEL_KEY } from "../../../color-session/keys";
 import { useHeldWhileLive } from "../../../color-session/useAtmosphereFrameCoalesce";
 import type { DocModule } from "./types";
+import { loadDoc, loadedDoc } from "./loaded";
 import { useMarkdownColors } from "./composables/useMarkdownColors";
 
 const { module, cssColor } = defineProps<{
@@ -75,13 +76,30 @@ const liveColor = computed(() => cssColor);
 const heldColor = colourLive ? useHeldWhileLive(liveColor, colourLive) : liveColor;
 const { mdColorVars } = useMarkdownColors(() => heldColor.value);
 
-const currentDoc = ref<Awaited<ReturnType<DocModule>> | null>(null);
-const isLoading = ref(true);
+// A guide already loaded (About fetches the next one during a space change's
+// out) mounts with its text; only one not yet in shows the skeleton first.
+const currentDoc = ref<Awaited<ReturnType<DocModule>> | null>(loadedDoc(module) ?? null);
+const isLoading = ref(currentDoc.value === null);
+
+/**
+ * c19: `ready` once the guide is laid out whole, its formulas typeset in
+ * their faces (`data-sized`, below), or once its text has failed to load.
+ * About holds the guide's length until then, so a page that is shorter for
+ * a moment (a skeleton, formulas not yet typeset) never pulls the reader's
+ * place.
+ */
+const emit = defineEmits<{ ready: [] }>();
 
 const loadDocs = async () => {
+    if (currentDoc.value) return;
     isLoading.value = true;
-    currentDoc.value = await module();
-    isLoading.value = false;
+    try {
+        currentDoc.value = await loadDoc(module);
+        isLoading.value = false;
+    } catch (error) {
+        emit("ready");
+        throw error;
+    }
 };
 
 const markdownContent = computed(() => {
@@ -133,6 +151,7 @@ useResizeObserver(wrapper, async (entries) => {
     await frame();
     await frame();
     sized.value = true;
+    emit("ready");
 });
 </script>
 

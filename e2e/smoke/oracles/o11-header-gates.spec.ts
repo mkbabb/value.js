@@ -362,6 +362,17 @@ test("O-11 gate 4b — compositor-only: the CDP layout track is FLAT under a liv
     await expect(page.getByTestId("goo-blob-canvas").last()).toBeAttached({
         timeout: 15_000,
     });
+    // c60s: About's worked sections (road, mixing, code, guide) mount once,
+    // when the browser is idle, with the KaTeX engine: one-time first-reveal
+    // layout of the same class, so it lands before the warm-up.
+    // c19 repair (the judge on 72e75034a): the wait swallowed its own
+    // timeout, so a companion that never showed let the scrub read its mount.
+    // A page with an About card waits for it, and a timeout fails the gate.
+    if ((await page.locator(".about-card").count()) > 0) {
+        await expect(page.locator(".about-companion:not([data-veiled])")).toBeAttached({
+            timeout: 20_000,
+        });
+    }
     await scrub();
     await browser.startTracing(page, {
         categories: ["devtools.timeline"],
