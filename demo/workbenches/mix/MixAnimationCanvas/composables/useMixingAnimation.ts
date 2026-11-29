@@ -59,6 +59,8 @@ import {
     LANDING_COVER,
     MAX_SOURCES,
     PRESS_FRAME_MS,
+    narrationClock,
+    narrationStep,
     SETTLE_MS,
     frameAt,
     outlineRadii,
@@ -135,8 +137,12 @@ function outlineOf(el: Element): number[] | undefined {
     );
 }
 
-/** An anticipation the mix has not followed by then lets its paint go. */
-const ANTICIPATION_WAIT_MS = 1000;
+/**
+ * An anticipation the mix has not followed by then lets its paint go. Long
+ * enough that a slow page's mix still lands into it (under a software
+ * rasteriser the two frames to the landing took 0.6 to 1.1 s).
+ */
+const ANTICIPATION_WAIT_MS = 2000;
 /** A narration that will not pour lifts off its chips over this long. */
 const LIFT_ABORT_MS = 120;
 
@@ -165,8 +171,8 @@ export function useMixingAnimation(
     let elapsed = 0;
     /** The mix has landed: its result and its well are known (`arm`). */
     let landed = false;
-    /** Frames drawn since the mix landed (the first ones follow its long frame). */
-    let calm = 0;
+    /** The narration's clock between frames (`narrationStep`). */
+    let clock = narrationClock();
     /** A narration that will not pour lifts off its chips: asked for, and how far it has faded (0 to 1; a mix that lands after all takes it back the same way). */
     let lifting = false;
     let faded = 0;
@@ -200,12 +206,11 @@ export function useMixingAnimation(
         ({ delta, frame }) => {
             // The loop's first frame is the press's own (it starts in the press
             // task), and draws the narration one frame in: the press answers on
-            // its own frame (judge B1). Until the mix has landed and drawn a
-            // frame past it, a long frame (the plate's mount: 60 to 100 ms at
-            // 4x CPU) counts as one step rather than skip the anticipation
-            // whole; from there the narration keeps the page's clock.
-            elapsed += frame === 0 ? PRESS_FRAME_MS : calm < 2 ? Math.min(delta, PRESS_FRAME_MS) : delta;
-            if (landed) calm++;
+            // its own frame (judge B1). From there a long frame shows one step
+            // and the time it held back is made up after (`narrationStep`).
+            const step = narrationStep(clock, frame === 0 ? PRESS_FRAME_MS : delta, landed);
+            elapsed += step.advance;
+            clock = step.clock;
             // The swell holds until the mix lands (its plate's well is the pour's
             // destination); a press the mix never follows lets its paint go.
             if (!landed) {
@@ -340,7 +345,7 @@ export function useMixingAnimation(
         loop.stop();
         stage = null;
         landed = false;
-        calm = 0;
+        clock = narrationClock();
         lifting = false;
         faded = 0;
         lastTarget = null;
@@ -447,7 +452,7 @@ export function useMixingAnimation(
         settledFired = false;
         elapsed = 0;
         landed = false;
-        calm = 0;
+        clock = narrationClock();
         lifting = false;
         faded = 0;
         pressedAt = performance.now();

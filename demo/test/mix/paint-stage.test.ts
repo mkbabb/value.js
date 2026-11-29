@@ -16,6 +16,8 @@ import {
     POOL_SWELL,
     PRESS_FRAME_MS,
     SETTLE_MS,
+    narrationClock,
+    narrationStep,
     outlineAt,
     outlineRadii,
     poolCentre,
@@ -179,6 +181,52 @@ describe("the press answers on its own frame (judge B1)", () => {
             }
         }
         expect(fieldAt(f, (a!.x + b!.x) / 2, a!.y)).toBeLessThan(1);
+    });
+});
+
+describe("the narration's clock: a long frame never skips a beat, and the narration still ends on time", () => {
+    // Frame lengths as measured: the press's swell, the plate's mount (a long
+    // frame), then a software rasteriser's slow frames.
+    const run = (lengths: number[], landsAt: number) => {
+        let clock = narrationClock();
+        let t = 0;
+        const steps: number[] = [];
+        lengths.forEach((length, i) => {
+            const s = narrationStep(clock, length, i >= landsAt);
+            clock = s.clock;
+            t += s.advance;
+            steps.push(s.advance);
+        });
+        return { t, owed: clock.owed, steps };
+    };
+
+    it("the long frame shows one step, and what it held back is made up after it", () => {
+        const lengths = [PRESS_FRAME_MS, PRESS_FRAME_MS, 1400, ...Array(30).fill(133)];
+        const { t, steps } = run(lengths, 2);
+        expect(steps[2], "the long frame shows one 60 Hz step").toBeCloseTo(PRESS_FRAME_MS, 5);
+        // No frame moves it on by more than three of its own lengths (the catching up).
+        lengths.forEach((length, i) => expect(steps[i]!).toBeLessThanOrEqual(3 * length + 1e-9));
+        // Back on the page's clock within a few frames, and it ends on it.
+        const passedBy = (n: number) => lengths.slice(0, n).reduce((a, b) => a + b, 0);
+        const tBy = (n: number) => steps.slice(0, n).reduce((a, b) => a + b, 0);
+        expect(passedBy(9) - tBy(9), "caught up six frames after the long one").toBeLessThan(1e-6);
+        expect(passedBy(lengths.length) - t).toBeLessThan(1e-6);
+    });
+
+    it("at 60 Hz it is the page's clock", () => {
+        const { t } = run(Array(60).fill(PRESS_FRAME_MS), 0);
+        expect(t).toBeCloseTo(60 * PRESS_FRAME_MS, 5);
+    });
+
+    it("frames that are all slow (a software rasteriser) keep the page's clock, none held back", () => {
+        const { t, owed } = run([PRESS_FRAME_MS, ...Array(20).fill(133)], 0);
+        expect(owed).toBeLessThan(133);
+        expect(PRESS_FRAME_MS + 20 * 133 - t).toBeLessThan(133);
+    });
+
+    it("nothing is owed while the press waits for its mix (that wait is the swell held)", () => {
+        const { owed } = run([PRESS_FRAME_MS, 300, 300], 3);
+        expect(owed).toBe(0);
     });
 });
 

@@ -299,9 +299,9 @@ describe("SS-8 B23 — the narration canvas lives only as long as its narration"
         const r = rig({ dots: true });
         r.size(400, 600);
         expect(r.anticipate()).toBe(true);
-        // A loaded page: the mix is slow to land, the press's wait runs out and
-        // its paint begins to let go of the chips.
-        await vi.advanceTimersByTimeAsync(1060);
+        // A loaded page: the mix is slow to land, the press's wait (2 s) runs
+        // out and its paint begins to let go of the chips.
+        await vi.advanceTimersByTimeAsync(2060);
         const before = renderer.draw.mock.calls.length;
         const fading = (renderer.draw.mock.calls.at(-1)![0] as { alpha: number }).alpha;
         expect(fading, "the paint was letting go").toBeLessThan(1);

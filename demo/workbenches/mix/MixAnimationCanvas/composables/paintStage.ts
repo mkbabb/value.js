@@ -48,6 +48,33 @@ export const ANTICIPATE_SWELL = 0.12;
  * never the rest it was pressed from.
  */
 export const PRESS_FRAME_MS = 1000 / 60;
+
+/** The narration's clock between frames: the time it owes, and the last frame's length. */
+export interface NarrationClock {
+    owed: number;
+    last: number;
+}
+export const narrationClock = (): NarrationClock => ({ owed: 0, last: PRESS_FRAME_MS });
+
+/**
+ * The narration's clock, a frame at a time. A frame moves the narration on by
+ * no more than the frame before it took (one 60 Hz step at the least), so a
+ * frame far longer than its neighbours (the plate's mount: 60 to 100 ms at 4x
+ * CPU, a second and more under a software rasteriser) never skips a beat. What
+ * it held back is owed and made up over the frames after it, two of a frame's
+ * lengths at most each, so the narration is back on the page's clock within a
+ * frame or two and ends on it.
+ * Nothing is owed while the press waits for its mix (`keep` false): that wait
+ * is the swell held.
+ */
+export function narrationStep(clock: NarrationClock, length: number, keep: boolean): { advance: number; clock: NarrationClock } {
+    const shown = Math.min(length, Math.max(PRESS_FRAME_MS, clock.last));
+    const repaid = Math.min(clock.owed, 2 * length);
+    return {
+        advance: shown + repaid,
+        clock: { owed: keep ? clock.owed - repaid + (length - shown) : 0, last: length },
+    };
+}
 /** The drops reach the pool together (a chord, not a queue). */
 export const ARRIVE_MS = 640;
 /** The paints have converged on the mix. */
