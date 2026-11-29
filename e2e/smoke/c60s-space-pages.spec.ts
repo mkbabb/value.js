@@ -383,12 +383,12 @@ test("ICtCp and Jzazbz chosen in About's select stay chosen (desk)", async ({ br
 // dfced4b94; the section the reader is in now holds its place in every frame.
 
 /**
- * Put `sel`'s top a quarter down the reader's view (the card's port, or the
- * page), record where it sits in every painted frame (a task posted from a
- * frame's rAF runs once that frame has laid out and painted), and resolve once
- * it has stood still for 30 frames: the page has come to rest.
+ * Put `sel`'s top `at` of the way down the reader's view (the card's port, or
+ * the page), record where it sits in every painted frame (a task posted from
+ * a frame's rAF runs once that frame has laid out and painted), and resolve
+ * once it has stood still for 30 frames: the page has come to rest.
  */
-function placeReader(sel: string): Promise<void> {
+function placeReader([sel, at]: readonly [string, number]): Promise<void> {
     const el = document.querySelector<HTMLElement>(`.about-card ${sel}`)!;
     let port: HTMLElement | null = null;
     for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
@@ -399,7 +399,7 @@ function placeReader(sel: string): Promise<void> {
     }
     const viewTop = () => (port ? port.getBoundingClientRect().top + port.clientTop : 0);
     const height = port ? port.clientHeight : innerHeight;
-    const dy = el.getBoundingClientRect().top - viewTop() - height / 4;
+    const dy = el.getBoundingClientRect().top - viewTop() - height * at;
     if (port) port.scrollTo({ top: port.scrollTop + dy, behavior: "instant" });
     else scrollTo({ top: scrollY + dy, behavior: "instant" });
     const w = window as unknown as { __place: { top: number; space: string | null }[]; __placeOn: boolean };
@@ -444,7 +444,7 @@ for (const [cell, context, sel] of [
             await expect(card.locator(".about-companion:not([data-veiled])")).toBeAttached({ timeout: 30_000 });
             await expect(card.locator("[data-guide-section] .markdown-body")).toBeVisible({ timeout: 30_000 });
             await page.waitForTimeout(1_000);
-            await page.evaluate(placeReader, sel);
+            await page.evaluate(placeReader, [sel, 0.25] as const);
             await page.evaluate(() => {
                 location.hash = "#/?space=kelvin";
             });
@@ -467,6 +467,90 @@ for (const [cell, context, sel] of [
         }
     });
 }
+
+// c19 repair (the judge on 72e75034a): with a section's heading scrolled near
+// the top, the way one reads a section, the hold kept the next section still
+// (its top stood nearer the third-of-the-view line) and the section being
+// read moved by its own change in length: Mixing a tenth down, Kelvin to
+// ICtCp, moved 75 px at a desk and 198 px on a phone. Red on 72e75034a.
+for (const [cell, context] of [
+    ["1440", DESK],
+    ["390", PHONE],
+] as const) {
+    test(`a section whose heading is near the top keeps its place across a space change · ${cell}`, async ({ browser }) => {
+        const ctx = await browser.newContext(context);
+        try {
+            const page = await ctx.newPage();
+            setupEnvNoise(page);
+            const card = await about(page, "space=kelvin");
+            await expect(card.locator(".about-companion:not([data-veiled])")).toBeAttached({ timeout: 30_000 });
+            await expect(card.locator("[data-guide-section] .markdown-body")).toBeVisible({ timeout: 30_000 });
+            await page.waitForTimeout(1_000);
+            await page.evaluate(placeReader, ["[data-mix-section]", 0.1] as const);
+            await page.evaluate(() => {
+                location.hash = "#/?space=ictcp";
+            });
+            await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "ictcp");
+            await page.waitForTimeout(2_000);
+            const place = await page.evaluate(() => {
+                const w = window as unknown as { __place: { top: number; space: string | null }[]; __placeOn: boolean };
+                w.__placeOn = false;
+                return w.__place;
+            });
+            const before = place.filter((p) => p.space === "kelvin").at(-1)!;
+            const after = place.filter((p) => p.space === "ictcp");
+            expect(after.length, "frames painted after the change").toBeGreaterThan(2);
+            const moved = after.filter((p) => Math.abs(p.top - before.top) >= 1);
+            expect(moved, `Mixing, being read, moved from ${before.top}: ${JSON.stringify(moved.slice(0, 6))}`).toEqual([]);
+        } finally {
+            await ctx.close();
+        }
+    });
+}
+
+// c19 repair (the judge on 72e75034a: the new space's guide was fetched only
+// when it mounted, after the old body had left, and laid the card out again
+// under the in). The next space's guide is fetched while the old body fades,
+// so its text is drawn with the rest of the new space. Red on 72e75034a.
+test("a space change fetches the new space's guide while the old body is still leaving (desk)", async ({ browser }) => {
+    const ctx = await browser.newContext(DESK);
+    try {
+        const page = await ctx.newPage();
+        setupEnvNoise(page);
+        // Every request is kept: a dev boot alone fetches past the browser's
+        // default of 250 entries.
+        await page.addInitScript(() => performance.setResourceTimingBufferSize(100_000));
+        const card = await about(page, "space=oklch");
+        await expect(card.locator(".about-companion:not([data-veiled])")).toBeAttached({ timeout: 30_000 });
+        await expect(card.locator("[data-guide-section] .markdown-body")).toBeVisible({ timeout: 30_000 });
+        await page.waitForTimeout(1_000);
+        await page.evaluate(() => {
+            const facts = document.querySelector(".about-card [data-space-facts]")!;
+            const w = window as unknown as { __swapAt: number | null };
+            w.__swapAt = null;
+            new MutationObserver((_, observer) => {
+                if (facts.getAttribute("data-space-facts") !== "kelvin") return;
+                w.__swapAt = performance.now();
+                observer.disconnect();
+            }).observe(facts, { attributes: true, attributeFilter: ["data-space-facts"] });
+            location.hash = "#/?space=kelvin";
+        });
+        await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "kelvin");
+        await expect(card.locator("[data-guide-section] .markdown-body")).toBeVisible({ timeout: 30_000 });
+        const { swapAt, guide } = await page.evaluate(() => ({
+            swapAt: (window as unknown as { __swapAt: number | null }).__swapAt,
+            guide: performance
+                .getEntriesByType("resource")
+                .filter((e) => e.name.includes("/docs/kelvin.md"))
+                .map((e) => Math.round(e.startTime))[0],
+        }));
+        expect(swapAt, "the facts took Kelvin").not.toBeNull();
+        expect(guide, "Kelvin's guide was fetched").toBeDefined();
+        expect(guide!, `Kelvin's guide was fetched at ${guide} ms, after the new space showed at ${Math.round(swapAt!)} ms`).toBeLessThan(swapAt!);
+    } finally {
+        await ctx.close();
+    }
+});
 
 // c19: a second space change while the first one's colour change still
 // glides, with the road out of sight. Through a glide the road holds the
