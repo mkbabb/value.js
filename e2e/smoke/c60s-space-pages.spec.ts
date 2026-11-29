@@ -260,6 +260,135 @@ test("a space change by About's own select lands in one step", async ({ browser 
     }
 });
 
+// c19 (the judge on dfced4b94): a space change by URL with the reader in the
+// middle of the card moved the section being read by the new space's lengths
+// above it (390: the Mixing section 272 px, the guide 433 px and back). Red on
+// dfced4b94; the section the reader is in now holds its place in every frame.
+
+/**
+ * Put `sel`'s top a quarter down the reader's view (the card's port, or the
+ * page), record where it sits in every painted frame (a task posted from a
+ * frame's rAF runs once that frame has laid out and painted), and resolve once
+ * it has stood still for 30 frames: the page has come to rest.
+ */
+function placeReader(sel: string): Promise<void> {
+    const el = document.querySelector<HTMLElement>(`.about-card ${sel}`)!;
+    let port: HTMLElement | null = null;
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+        if (/(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1) {
+            port = e;
+            break;
+        }
+    }
+    const viewTop = () => (port ? port.getBoundingClientRect().top + port.clientTop : 0);
+    const height = port ? port.clientHeight : innerHeight;
+    const dy = el.getBoundingClientRect().top - viewTop() - height / 4;
+    if (port) port.scrollTo({ top: port.scrollTop + dy, behavior: "instant" });
+    else scrollTo({ top: scrollY + dy, behavior: "instant" });
+    const w = window as unknown as { __place: { top: number; space: string | null }[]; __placeOn: boolean };
+    w.__place = [];
+    w.__placeOn = true;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+        w.__place.push({
+            top: Math.round((el.getBoundingClientRect().top - viewTop()) * 10) / 10,
+            space: document.querySelector(".about-card [data-space-facts]")!.getAttribute("data-space-facts"),
+        });
+    };
+    const step = () => {
+        if (!w.__placeOn) return;
+        channel.port2.postMessage(0);
+        requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    const t0 = performance.now();
+    return new Promise<void>((resolve, reject) => {
+        const rest = () => {
+            const last = w.__place.slice(-30);
+            if (last.length === 30 && last.every((p) => Math.abs(p.top - last[0]!.top) < 1)) return resolve();
+            if (performance.now() - t0 > 15_000) return reject(new Error(`the page never came to rest: ${JSON.stringify(last)}`));
+            setTimeout(rest, 50);
+        };
+        rest();
+    });
+}
+
+for (const [cell, context, sel] of [
+    ["390", PHONE, "[data-mix-section]"],
+    ["390", PHONE, "[data-guide-section]"],
+    ["1440", DESK, "[data-code-section]"],
+] as const) {
+    test(`a space change by URL keeps the reader's place mid-card · ${cell} · ${sel}`, async ({ browser }) => {
+        const ctx = await browser.newContext(context);
+        try {
+            const page = await ctx.newPage();
+            setupEnvNoise(page);
+            const card = await about(page, "space=oklch");
+            await expect(card.locator(".about-companion:not([data-veiled])")).toBeAttached({ timeout: 30_000 });
+            await expect(card.locator("[data-guide-section] .markdown-body")).toBeVisible({ timeout: 30_000 });
+            await page.waitForTimeout(1_000);
+            await page.evaluate(placeReader, sel);
+            await page.evaluate(() => {
+                location.hash = "#/?space=kelvin";
+            });
+            await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "kelvin");
+            await page.waitForTimeout(2_000);
+            const place = await page.evaluate(() => {
+                const w = window as unknown as { __place: { top: number; space: string | null }[]; __placeOn: boolean };
+                w.__placeOn = false;
+                return w.__place;
+            });
+            // The reader's place is the last frame painted before the change.
+            const before = place.filter((p) => p.space === "oklch").at(-1)!;
+            const after = place.filter((p) => p.space === "kelvin");
+            expect(after.length, "frames painted after the change").toBeGreaterThan(2);
+            // Under a pixel is the scroll offset's own rounding, not a move.
+            const moved = after.filter((p) => Math.abs(p.top - before.top) >= 1);
+            expect(moved, `the section under the reader moved from ${before.top}: ${JSON.stringify(moved.slice(0, 6))}`).toEqual([]);
+        } finally {
+            await ctx.close();
+        }
+    });
+}
+
+// c19: a second space change while the first one's colour change still
+// glides, with the road out of sight. Through a glide the road holds the
+// colour it last showed, and it walked the new space with it: on dfced4b94 a
+// Kelvin colour's one channel read as OKLCh's three, the road threw, and
+// About went blank.
+test("a second space change inside the first one's glide leaves About whole (desk)", async ({ browser }) => {
+    const ctx = await browser.newContext(DESK);
+    try {
+        const page = await ctx.newPage();
+        setupEnvNoise(page);
+        const failures: string[] = [];
+        page.on("pageerror", (e) => failures.push(String(e)));
+        page.on("console", (m) => {
+            if (m.type() === "error" && /unhandled failure/.test(m.text())) failures.push(m.text().slice(0, 300));
+        });
+        const card = await about(page, "space=oklch");
+        await expect(card.locator(".about-companion:not([data-veiled])")).toBeAttached({ timeout: 30_000 });
+        await page.waitForTimeout(1_000);
+        const numbers = card.locator('[data-road][data-road-space="oklch"] .road-values dd');
+        const count = await numbers.count();
+        expect(count, "OKLCh's road prints its numbers").toBeGreaterThan(6);
+        await card.locator("[data-code-section]").evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await page.waitForTimeout(600);
+        // Kelvin carries the colour onto its locus, which glides; within the
+        // glide, back to OKLCh.
+        await page.evaluate(() => {
+            location.hash = "#/?space=kelvin";
+            setTimeout(() => (location.hash = "#/?space=oklch"), 300);
+        });
+        await page.waitForTimeout(1_500);
+        expect(failures, "About threw on the second change").toEqual([]);
+        await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "oklch");
+        await expect(numbers).toHaveCount(count);
+    } finally {
+        await ctx.close();
+    }
+});
+
 /** Count what changes inside the companion's sections (road, mixing, code) until read. */
 function watchCompanion() {
     const w = window as unknown as { __muts: number; __styled: Set<Element>; __rootStyled: number; __mo?: MutationObserver };
