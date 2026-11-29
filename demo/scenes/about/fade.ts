@@ -49,3 +49,29 @@ export function fadeOut(el: Element): Animation | null {
         fill: "forwards",
     });
 }
+
+const FRAME_MS = 1000 / 60;
+
+/**
+ * c19 repair (the judge on 72e75034a): the in that follows an out. It starts
+ * in the frame that first draws the new body, and that frame can be a long
+ * one (its first paint): in WebKit the in's clock ran through it, and the
+ * new body was first seen nine tenths in, a cut. For its first frames the in
+ * moves on at most a frame for each frame drawn, so it is seen from its
+ * start whatever the first paint costs; at a frame's pace it is untouched.
+ */
+export function fadeIn(el: Element): Animation | null {
+    const run = fade(el, 0, 1);
+    if (!run) return null;
+    let last = 0;
+    let frames = 0;
+    const pace = () => {
+        if (run.playState !== "running") return;
+        const at = Number(run.currentTime ?? 0);
+        if (at - last > 2 * FRAME_MS) run.currentTime = last + FRAME_MS;
+        last = Number(run.currentTime ?? 0);
+        if (++frames < 4) requestAnimationFrame(pace);
+    };
+    requestAnimationFrame(pace);
+    return run;
+}

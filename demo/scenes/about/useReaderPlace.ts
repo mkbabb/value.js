@@ -19,13 +19,16 @@ import { onScopeDispose } from "vue";
  * scroll, press or key, or `HOLD_MS` after the last redraw.
  *
  * c19 repair (the judge on 72e75034a):
- * - A section whose heading has been scrolled near the top (into the top
- *   fifth of the view, the way one reads a section) is the one being read,
- *   and is held. Otherwise the eye is the line a third of the way down the
- *   view, and the block held is the one that line falls in (else the nearest
- *   to it). Holding the block whose top stood nearest that line held the
- *   section after the one being read whenever a heading was near the top:
- *   Mixing a tenth down moved 75 px at a desk and 198 px on a phone.
+ * - A section is read with its heading in the upper part of the view: of
+ *   the blocks whose tops stand above the eye line (a third of the way
+ *   down), the one held is the one whose top is nearest a sixth of the way
+ *   down. With none there, the block held is the one the eye line falls in
+ *   (else the nearest to it). Holding the block whose top stood nearest the
+ *   eye line held the section after the one being read whenever a heading
+ *   had been scrolled near the top: Mixing a tenth down moved 75 px at a
+ *   desk and 198 px on a phone. Holding any heading in the top fifth held
+ *   the section before a heading placed a quarter down (In code moved
+ *   198 px on a phone under Kelvin's short Mixing).
  * - Whatever changes height above the card moves it as well: on a phone the
  *   picker over About shrinks 88 px for Kelvin, which Chromium's scroll
  *   anchoring absorbs and WebKit does not. The scroller's content is watched
@@ -63,9 +66,9 @@ function view(port: HTMLElement | null): { top: number; height: number } {
 }
 
 /**
- * The reader's place: the first block whose top is in the top fifth of the
- * view, else the block the eye line (a third down the view) falls in, else
- * the block nearest that line.
+ * The reader's place: of the blocks whose tops stand in the view above the
+ * eye line (a third down), the one whose top is nearest a sixth down; else
+ * the block the eye line falls in, else the block nearest that line.
  */
 function placeOf(blocks: HTMLElement[]): Place | null {
     const first = blocks[0];
@@ -73,22 +76,27 @@ function placeOf(blocks: HTMLElement[]): Place | null {
     const port = portOf(first);
     const v = view(port);
     if (first.getBoundingClientRect().top - v.top >= 0) return null;
-    const head = v.height / 5;
     const eye = v.height / 3;
+    const reading = v.height / 6;
+    let heading: Place | null = null;
+    let headingOff = Infinity;
     let place: Place | null = null;
     let off = Infinity;
     for (let index = 0; index < blocks.length; index++) {
         const r = blocks[index]!.getBoundingClientRect();
         const top = r.top - v.top;
         const bottom = r.bottom - v.top;
-        if (top >= 0 && top < head) return { index, at: top, port };
+        if (top >= 0 && top < eye && Math.abs(top - reading) < headingOff) {
+            headingOff = Math.abs(top - reading);
+            heading = { index, at: top, port };
+        }
         const d = eye < top ? top - eye : eye >= bottom ? eye - bottom : 0;
         if (d < off) {
             off = d;
             place = { index, at: top, port };
         }
     }
-    return place;
+    return heading ?? place;
 }
 
 export function useReaderPlace(sections: () => HTMLElement[]) {

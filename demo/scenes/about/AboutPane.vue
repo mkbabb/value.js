@@ -168,7 +168,7 @@ import { COLOR_MODEL_KEY } from "../../color-session/keys";
 import ColorSpaceSelector from "../../shared/ui/ColorSpaceSelector.vue";
 import { Markdown, preloadDoc } from "./markdown";
 import { katexSettled } from "./katex/engine";
-import { fade, fadeOut } from "./fade";
+import { fade, fadeIn, fadeOut } from "./fade";
 import { useReaderPlace } from "./useReaderPlace";
 import type { Partner } from "./space-code";
 import type { prepareSpace } from "./prepare";
@@ -296,10 +296,9 @@ onBeforeUnmount(() => clearTimeout(floorTimer));
  * body fades, the new space's slow parts are set ahead, a few at a time
  * between frames (prepare.ts: the road's formulas typeset, the code
  * highlighted), and its guide is fetched (markdown/loaded.ts), so the frame
- * that shows it only looks them up and lays it out. The in starts on the
- * frame after that one, once the new body has been drawn (unseen), so a
- * long first paint never eats the in (WebKit started it under that paint
- * and the new body arrived at nine tenths, a cut).
+ * that shows it only looks them up and lays it out. A long first paint of
+ * the new body never eats the in (fade.ts `fadeIn`; WebKit ran the in's
+ * clock through that paint and the new body arrived nine tenths in, a cut).
  */
 let changing = false;
 
@@ -368,11 +367,8 @@ async function change() {
         await nextTick();
         place.keep();
         if (leaving.length && facts && body) {
-            // Drawn once, unseen (the out holds it at nothing), then in.
-            await frame();
-            for (const a of leaving) a.cancel();
-            fade(facts, 0, 1);
-            fade(body, 0, 1);
+            fadeIn(facts);
+            fadeIn(body);
         }
     } finally {
         for (const a of leaving) a.cancel();
