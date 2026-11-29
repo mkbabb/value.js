@@ -27,6 +27,13 @@ import { regionSettled } from "../fixtures/settle";
  *   · under reduced motion the Remove seat cut in;
  *   · "Direction" and "From" swapped in one frame and moved the slider;
  *   · a refused colour was told only by a ring.
+ *
+ * Born red against dd7b4b045 (the c20 judge):
+ *   · N1: from Radial, Conic's row came back reading "Direction" and turned to
+ *     "From" inside its entrance; under reduced motion the two words lay over
+ *     each other ("Fromtion");
+ *   · a minted stop's easing interval appeared in one frame, and the CSS well
+ *     under it jumped.
  */
 
 test.describe.configure({ timeout: 90_000 });
@@ -349,5 +356,207 @@ test("a refused colour is said under the field, not by the ring alone", async ({
     await field.press("Enter");
     await expect(lineRow).not.toHaveAttribute("data-present", "");
     await expect.poll(async () => (await lineRow.boundingBox())?.height ?? 99).toBeLessThan(1);
+    expect(consoleErrors).toEqual([]);
+});
+
+/** Choose a type: the three seats from 640 px, glass's Select under it. */
+async function chooseType(page: Page, main: Locator, name: "Linear" | "Radial" | "Conic") {
+    const seats = main.getByRole("group", { name: "Gradient type" });
+    if (await seats.isVisible()) {
+        await seats.getByRole("button", { name }).click();
+        return;
+    }
+    await main.getByRole("combobox", { name: "Gradient type" }).click();
+    await page.getByRole("option", { name }).click();
+}
+
+type NameFrame = { row: number; words: { text: string; opacity: number }[] };
+
+/** From now, every frame: the angle row's opacity and each word in its name, with its own. */
+async function recordAngleName(page: Page) {
+    await page.evaluate(() => {
+        const w = window as unknown as { __name: NameFrame[]; __nameOn: boolean };
+        w.__name = [];
+        w.__nameOn = true;
+        const row = document.querySelector<HTMLElement>(".angle-presence")!;
+        const tick = () => {
+            if (!w.__nameOn) return;
+            w.__name.push({
+                row: Number(getComputedStyle(row).opacity),
+                words: [...row.querySelectorAll<HTMLElement>(".angle-label__word")].map((el) => ({
+                    text: el.textContent!.trim(),
+                    opacity: Number(getComputedStyle(el).opacity),
+                })),
+            });
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        // Each word that mounts, the longest clock it arrives on, and every
+        // word the name holds at that moment (a word handed over from stays
+        // mounted while it leaves).
+        const w2 = window as unknown as { __arrivals: { text: string; ms: number; held: string[] }[] };
+        w2.__arrivals = [];
+        new MutationObserver((records) => {
+            for (const r of records)
+                for (const node of r.addedNodes) {
+                    if (!(node instanceof HTMLElement) || !node.matches(".angle-label__word")) continue;
+                    const ms = Math.max(0, ...node.getAnimations().map((a) => Number(a.effect?.getTiming().duration) || 0));
+                    const held = [...row.querySelectorAll(".angle-label__word")].map((el) => el.textContent!.trim());
+                    w2.__arrivals.push({ text: node.textContent!.trim(), ms, held });
+                }
+        }).observe(row, { childList: true, subtree: true });
+    });
+}
+
+async function angleNameFrames(page: Page): Promise<NameFrame[]> {
+    return page.evaluate(() => {
+        const w = window as unknown as { __name: NameFrame[]; __nameOn: boolean };
+        w.__nameOn = false;
+        return w.__name;
+    });
+}
+
+/** The angle row and its name are at rest: no animation on the row or under it. */
+async function angleRowRests(page: Page) {
+    await page.waitForFunction(() => {
+        const row = document.querySelector<HTMLElement>(".angle-presence")!;
+        const label = row.querySelector(".angle-row label")!;
+        return row.getAnimations().length === 0 && label.getAnimations({ subtree: true }).length === 0;
+    });
+    await page.waitForTimeout(100);
+}
+
+/** What a frame shows of the name: each word at its strength on the row. */
+const shownWords = (f: NameFrame) => f.words.filter((x) => f.row * x.opacity > 0.02);
+
+for (const motion of ["no-preference", "reduce"] as const) {
+    for (const [width, height] of [
+        [1440, 900],
+        [390, 844],
+    ] as const) {
+        test(`N1: from Radial, Conic's row comes back already named "From" (${width}, ${motion})`, async ({ page }) => {
+            await page.emulateMedia({ reducedMotion: motion });
+            const consoleErrors = setupEnvNoise(page);
+            const main = await openGradient(page, width, height);
+            const row = main.locator(".angle-presence");
+            await chooseType(page, main, "Radial");
+            await expect(row).not.toHaveAttribute("data-present", "");
+            await expect.poll(() => row.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(0);
+            await angleRowRests(page);
+
+            await recordAngleName(page);
+            await chooseType(page, main, "Conic");
+            await expect(row).toHaveAttribute("data-present", "");
+            await expect.poll(() => row.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1);
+            await angleRowRests(page);
+            const frames = await angleNameFrames(page);
+
+            // The folded row takes its new name at once: when "From" mounts,
+            // the old name is not kept to be handed over inside the row's
+            // entrance (where it shows while the row fades in, however short
+            // the overlap, on any frame clock).
+            const arrivals = await page.evaluate(
+                () => (window as unknown as { __arrivals: { text: string; held: string[] }[] }).__arrivals,
+            );
+            expect(arrivals.map((a) => a.text), "the row is named once").toEqual(["From"]);
+            expect(arrivals[0]!.held, "no word is handed over from inside a folded row").toEqual(["From"]);
+
+            // Every frame the row shows reads "From", one word, never the old name.
+            const shown = frames.filter((f) => shownWords(f).length > 0);
+            expect(shown.length, "the row comes back").toBeGreaterThan(0);
+            for (const f of frames) {
+                expect(shownWords(f).length, `one word at a time: ${JSON.stringify(f)}`).toBeLessThanOrEqual(1);
+                expect(
+                    shownWords(f).map((x) => x.text),
+                    `the row comes back named "From": ${JSON.stringify(f)}`,
+                ).not.toContain("Direction");
+            }
+            await expect(main.locator(".angle-row label")).toHaveText(/^\s*From\s*$/, { useInnerText: true });
+            expect(consoleErrors).toEqual([]);
+        });
+    }
+
+    test(`a shown row hands its name over one word at a time, never two over each other (${motion})`, async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: motion });
+        const consoleErrors = setupEnvNoise(page);
+        const main = await openGradient(page, 1440, 900);
+        await angleRowRests(page);
+        await recordAngleName(page);
+        await chooseType(page, main, "Conic");
+        await expect(main.locator(".angle-row label")).toHaveText(/^\s*From\s*$/, { timeout: 3000, useInnerText: true });
+        await angleRowRests(page);
+        const frames = await angleNameFrames(page);
+        for (const f of frames) {
+            expect(shownWords(f).length, `one word at a time: ${JSON.stringify(f)}`).toBeLessThanOrEqual(1);
+        }
+        // Never a blank seat on the way: the name is shown on every frame, at half strength at least.
+        for (const f of frames) {
+            const strength = Math.max(0, ...f.words.map((x) => f.row * x.opacity));
+            expect(strength, `the name never blanks: ${JSON.stringify(f)}`).toBeGreaterThanOrEqual(0.5);
+        }
+        // And the new word was handed in on the hand-over's clock (two
+        // `--duration-instant`), not swapped in one frame.
+        const arrivals = await page.evaluate(() => (window as unknown as { __arrivals: unknown[] }).__arrivals);
+        expect(arrivals, "the new word is handed in").toContainEqual(expect.objectContaining({ text: "From", ms: 200 }));
+        expect(consoleErrors).toEqual([]);
+    });
+}
+
+test("a minted stop's easing interval grows in: the CSS well under the list slides, never jumps", async ({ page }) => {
+    const consoleErrors = setupEnvNoise(page);
+    await page.addInitScript(() => {
+        // The height tweens the interval rows are given.
+        const w = window as unknown as { __grow: { from: unknown; to: unknown; ms: number }[] };
+        w.__grow = [];
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (this: Element, frames, options) {
+            const kf = Array.isArray(frames) ? frames : [];
+            if (this.matches(".easing-row") && kf[0] && "blockSize" in kf[0])
+                w.__grow.push({ from: kf[0].blockSize, to: kf[kf.length - 1]!.blockSize, ms: Number((options as KeyframeAnimationOptions).duration) });
+            return animate.call(this, frames, options);
+        };
+    });
+    const main = await openGradient(page, 1440, 900);
+    const bar = main.getByTestId("gradient-stop-bar");
+    // A stop's row is open first, so the interval is all that moves the well.
+    await bar.locator("[data-stop-id]").first().click();
+    await expect(main.locator(".row-presence:has([data-testid=gradient-stop-inspector])")).toHaveAttribute("data-present", "");
+    await page.waitForTimeout(600);
+    await expect(main.locator(".easing-row")).toHaveCount(1);
+    await page.evaluate(() => {
+        const w = window as unknown as { __well: number[]; __wellOn: boolean };
+        w.__well = [];
+        w.__wellOn = true;
+        const well = document.querySelector<HTMLElement>(".gradient-css")!;
+        const tick = () => {
+            if (!w.__wellOn) return;
+            // The well's place, less what the new interval row takes in this frame.
+            const rows = document.querySelectorAll<HTMLElement>(".easing-row");
+            const grown = rows.length > 1 ? rows[rows.length - 1]!.getBoundingClientRect().height : 0;
+            w.__well.push(well.getBoundingClientRect().top - grown);
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    });
+    const b = await box(bar);
+    await page.mouse.click(b.x + b.width / 2, b.y + 6);
+    await expect(main.locator(".easing-row")).toHaveCount(2);
+    await page.waitForTimeout(800);
+    const tops = await page.evaluate(() => {
+        const w = window as unknown as { __well: number[]; __wellOn: boolean };
+        w.__wellOn = false;
+        return w.__well;
+    });
+    // The new row grows from nothing to its height on the stop row's clock...
+    const grow = await page.evaluate(() => (window as unknown as { __grow: { from: string; to: string; ms: number }[] }).__grow);
+    expect(grow.length, "the new interval grows in on a tween").toBe(1);
+    expect(parseFloat(grow[0]!.from)).toBe(0);
+    expect(parseFloat(grow[0]!.to)).toBeGreaterThan(30);
+    expect(grow[0]!.ms).toBeGreaterThanOrEqual(250);
+    // ...and on every frame the well under it stands where the growing row
+    // puts it: it moves with the row, never ahead of it in one frame.
+    const rest = tops[0]!;
+    const trace = JSON.stringify(tops.map((t) => Math.round((t - rest) * 10) / 10));
+    for (const t of tops) expect(Math.abs(t - rest), `the well rides the row: ${trace}`).toBeLessThanOrEqual(2);
     expect(consoleErrors).toEqual([]);
 });

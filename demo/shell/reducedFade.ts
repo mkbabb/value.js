@@ -9,8 +9,10 @@
  *
  * `fadeHooks` are bound on a `<Transition>` only under reduce (a two-argument
  * hook tells Vue to wait for it rather than for the CSS clock, which is right
- * for that branch alone). `fadePresence` fades an element that stays mounted
- * and toggles its presence by attribute (a `.row-presence` row).
+ * for that branch alone). `handoverHooks` are the same for the morph family's
+ * hand-over form (`.vj-morph-handover`), whose old and new faces must never
+ * show together. `fadePresence` fades an element that stays mounted and
+ * toggles its presence by attribute (a `.row-presence` row).
  */
 
 import { computed } from "vue";
@@ -20,6 +22,9 @@ import { usePreferredReducedMotion } from "@vueuse/core";
 export const REDUCED_IN_MS = 150;
 export const REDUCED_OUT_MS = 100;
 
+/** The hand-over's half (animations.css, `--duration-instant`): the old face leaves in it, the new one shows in the next. */
+export const HANDOVER_HALF_MS = 100;
+
 function fade(
     el: Element,
     from: number,
@@ -28,14 +33,18 @@ function fade(
     done?: () => void,
     hold: Keyframe = {},
 ) {
+    play(el, [{ ...hold, opacity: from }, { ...hold, opacity: to }], ms, "cubic-bezier(0, 0, 0.2, 1)", done);
+}
+
+function play(el: Element, frames: Keyframe[], ms: number, easing: string, done?: () => void) {
     const node = el as HTMLElement;
     if (typeof node.animate !== "function") {
         done?.();
         return;
     }
-    const run = node.animate([{ ...hold, opacity: from }, { ...hold, opacity: to }], {
+    const run = node.animate(frames, {
         duration: ms,
-        easing: "cubic-bezier(0, 0, 0.2, 1)",
+        easing,
         fill: done ? "both" : "none",
     });
     if (!done) return;
@@ -63,6 +72,45 @@ export function useReducedFade() {
     );
 
     /**
+     * `<Transition v-bind="handoverHooks">` on a hand-over: under reduce its
+     * opacity alone, on the hand-over's own clock (animations.css): the old
+     * face goes to half strength and is gone, and only then does the new one
+     * show, from half strength. One face at every moment: never two over each
+     * other mid-way, never a blank seat. The CSS keyframes otherwise.
+     */
+    const handoverHooks = computed(() =>
+        reduced.value
+            ? {
+                  onLeave: (el: Element, done: () => void) =>
+                      play(
+                          el,
+                          [
+                              { opacity: 1, offset: 0, easing: "cubic-bezier(0.4, 0, 1, 1)" },
+                              { opacity: 0.55, offset: 0.999, easing: "step-end" },
+                              { opacity: 0, offset: 1 },
+                          ],
+                          HANDOVER_HALF_MS,
+                          "linear",
+                          done,
+                      ),
+                  onEnter: (el: Element, done: () => void) =>
+                      play(
+                          el,
+                          [
+                              { opacity: 0, offset: 0 },
+                              { opacity: 0, offset: 0.499, easing: "step-end" },
+                              { opacity: 0.55, offset: 0.5, easing: "cubic-bezier(0, 0, 0.2, 1)" },
+                              { opacity: 1, offset: 1 },
+                          ],
+                          2 * HANDOVER_HALF_MS,
+                          "linear",
+                          done,
+                      ),
+              }
+            : {},
+    );
+
+    /**
      * A `.row-presence` row toggled in place: under reduce it holds its open
      * height while its content fades in or out, then the row's own (cut)
      * collapse lands with nothing left to see.
@@ -74,5 +122,5 @@ export function useReducedFade() {
         });
     }
 
-    return { reduced, fadeHooks, fadePresence };
+    return { reduced, fadeHooks, handoverHooks, fadePresence };
 }

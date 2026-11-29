@@ -121,10 +121,25 @@ const ANGLE_MARKS = [0, 45, 90, 135, 180, 225, 270, 315, 360] as const;
 // (a tween, and a fade under reduced motion); for conic it is the sweep's start.
 const takesAngle = computed(() => type.value !== "radial");
 const angleRow = ref<HTMLElement | null>(null);
-const { fadePresence, fadeHooks } = useReducedFade();
-// The row's name: "From" for the conic sweep's start. It is handed over in
-// place (the morph family's hand-over form), never swapped in one frame.
-const angleLabel = computed(() => (type.value === "conic" ? "From" : "Direction"));
+const { fadePresence, handoverHooks } = useReducedFade();
+// The row's name: "From" for the conic sweep's start, "Direction" for a
+// linear one. While the row shows, a new name is handed over in place (the
+// morph family's hand-over form; under reduced motion its opacity alone), one
+// word at a time, never swapped in one frame. A row folded away shows nothing:
+// it takes its new name at once and comes back already wearing it (judge N1:
+// from Radial, Conic's row came in reading "Direction" and turned to "From"
+// inside its entrance). A row that folds away keeps the name it showed.
+const angleLabel = ref(type.value === "conic" ? "From" : "Direction");
+const labelHandsOver = ref(true);
+watch(type, (next) => {
+    if (next === "radial") return;
+    const word = next === "conic" ? "From" : "Direction";
+    if (word === angleLabel.value) return;
+    const row = angleRow.value;
+    labelHandsOver.value = !!row && Number(getComputedStyle(row).opacity) > 0;
+    angleLabel.value = word;
+});
+const labelHooks = computed(() => (labelHandsOver.value ? handoverHooks.value : {}));
 watch(takesAngle, (present) => fadePresence(angleRow.value, present));
 
 // The hero changes its paint by a fade, never a cut (useRenderFade).
@@ -300,7 +315,7 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
                          Its seat keeps the longer word's width, so the slider never moves. -->
                     <Label class="angle-label shrink-0">
                         <span class="angle-label__room" aria-hidden="true">Direction</span>
-                        <Transition name="vj-morph" v-bind="fadeHooks">
+                        <Transition name="vj-morph" :css="labelHandsOver" v-bind="labelHooks">
                             <span :key="angleLabel" class="angle-label__word vj-morph-handover">{{ angleLabel }}</span>
                         </Transition>
                     </Label>
