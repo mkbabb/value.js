@@ -331,6 +331,10 @@ const onInputInput = (e: Event) => {
     }
 };
 const onInputKeydown = (e: KeyboardEvent) => {
+    // A key is the person editing: the caret it moves or the selection it
+    // makes stands, even straight after a press or a drag.
+    wholeValueArmed = false;
+    pressTakesWhole = false;
     if (e.key === "Enter") {
         e.preventDefault();
         if (proposeMode) {
