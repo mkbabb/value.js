@@ -60,16 +60,17 @@ const wellColor = computed(() =>
 // (MixPane), and the plate mounts at the start of the next frame (judge B1, the
 // re-judge: a press answered within 100 ms; nothing waits). The tween is made
 // as the seat mounts, and its first frame draws it one 60 Hz frame in: the
-// seat a few px open and the controls under it beginning to slide. That frame
-// is the heaviest of the mix (the plate's style, layout and paint: 60 to
-// 100 ms at 4x CPU), and a clock that counted it would land the tween 80% open
-// on the next frame. So the next frame draws the second step, and only then
-// does the tween run on the page's clock.
+// seat a few px open and the controls under it beginning to slide. From there
+// each frame moves it on by that frame's length, two 60 Hz frames at most. The
+// frames after the press carry the plate's first style, layout and paint and
+// the pour's first frames (60 to 150 ms each at 4x CPU or under load), and a
+// clock that counted them would land the seat open in one frame.
 //
 // AT THE SETTLE the frame that draws the inked content is the heaviest of the
 // narration's end (at 4x CPU 60 ms), and the paint covers the dot while it
 // inks: the seat holds through that frame and grows on the next.
 const PRESS_FRAME_MS = 1000 / 60;
+const SEAT_MS = 240;
 const seat = useTemplateRef<HTMLElement>("seat");
 const plate = useTemplateRef<HTMLElement>("plate");
 const motion = usePreferredReducedMotion();
@@ -87,21 +88,26 @@ function tween(from: number, gap: number, firstFrame: number) {
             { blockSize: `${from}px`, marginBlockStart: `${-gap}px` },
             { blockSize: `${inner.offsetHeight}px`, marginBlockStart: "0px" },
         ],
-        { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+        { duration: SEAT_MS, easing: "cubic-bezier(0.2, 0, 0, 1)" },
     );
     if (firstFrame > 0) {
-        // Its first frame draws the first step; the frame after that one has
-        // been shown (the animation is ready), the second; the clock runs on
-        // from there.
+        // Stepped a frame at a time (made in a frame's callbacks, its next
+        // callback is the frame after the one that drew the first step).
         run.pause();
         run.currentTime = firstFrame;
-        const next = () =>
-            requestAnimationFrame(() => {
-                if (run.playState !== "paused") return;
-                run.currentTime = 2 * firstFrame;
-                run.play();
-            });
-        run.ready.then(next, () => {});
+        let last = -1;
+        const step = (now: number) => {
+            if (run.playState !== "paused") return;
+            const t = Number(run.currentTime) + (last < 0 ? firstFrame : Math.min(now - last, 2 * firstFrame));
+            last = now;
+            if (t >= SEAT_MS) {
+                run.finish();
+                return;
+            }
+            run.currentTime = t;
+            requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
     }
     const clipping = { overflow: "clip" };
     hold.value = clipping;

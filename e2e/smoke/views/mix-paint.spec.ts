@@ -349,6 +349,9 @@ test("B1: the press answers on its own frame (the chips' paint), then the plate 
     // step, never a jump (two fifths of the travel at most).
     expect(rows[i]!.y - rest, `the plate's first frame moves them: ${trace}`).toBeGreaterThan(2);
     expect(rows[i]!.y - rest, `a first step, not a jump: ${trace}`).toBeLessThanOrEqual(0.4 * travel);
+    // And they travel the rest over frames of their own, not in one more.
+    const between = rows.slice(i, i + 30).filter((r) => r.y - rest > 2 && r.y - rest < travel - 2);
+    expect(between.length, `frames on the way: ${trace}`).toBeGreaterThanOrEqual(3);
     expect(consoleErrors).toEqual([]);
 });
 
