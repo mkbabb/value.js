@@ -37,8 +37,8 @@
  * 70 to 90 ms at 4x CPU before its first frame could show. So the press
  * begins the narration on the chips alone (`anticipate`: each chip's paint
  * swells out of it) and that frame is shown; the mix (the plate, its well)
- * lands on the task after it (`arm`), and the narration pours into it. The
- * anticipation holds at its swell until the well is there.
+ * lands at the start of the frame after it (`arm`), and the narration pours
+ * into it. The anticipation holds at its swell until the well is there.
  *
  * REDUCED MOTION. No pour, no fold: `arm` settles at once and the result
  * plate fades its ink in (MixResultDisplay). No renderer (an engine without

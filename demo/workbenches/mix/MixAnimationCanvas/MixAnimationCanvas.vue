@@ -23,7 +23,7 @@ defineExpose({
      *  pane's idle moment has not come yet (intent before the press). */
     warm: () => warm(true),
     /** The press: each chip's paint begins to swell on this frame; true when
-     *  it has (the mix then lands on the task after the frame is shown). */
+     *  it has (the mix then lands at the start of the frame after it). */
     anticipate,
 });
 </script>
