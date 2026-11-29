@@ -271,14 +271,24 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
              in place; on a narrow one they stack and the angle's row folds. -->
         <div class="gradient-shape-host">
         <div class="gradient-shape">
-            <SegmentedTabs
-                aria-label="Gradient type"
-                class="gradient-type"
-                :options="GRADIENT_TYPES"
-                :model-value="type"
-                :responsive="{ ariaLabel: 'Gradient type', triggerClass: 'text-dropdown h-(--control-h-sm)' }"
-                @update:model-value="onType"
-            />
+            <div class="type-row flex items-center gap-3 min-w-0">
+                <!-- Under 640 px the seats collapse to glass's Select, which
+                     shows only the value: the row is named as the angle's is,
+                     in a seat as wide as the angle's name, so the select and
+                     the slider start on one line. The seats name themselves. -->
+                <Label class="type-label angle-label shrink-0">
+                    <span class="angle-label__room" aria-hidden="true">Direction</span>
+                    <span>Type</span>
+                </Label>
+                <SegmentedTabs
+                    aria-label="Gradient type"
+                    class="gradient-type"
+                    :options="GRADIENT_TYPES"
+                    :model-value="type"
+                    :responsive="{ ariaLabel: 'Gradient type', triggerClass: 'text-dropdown h-(--control-h-sm)' }"
+                    @update:model-value="onType"
+                />
+            </div>
             <div
                 ref="angleRow"
                 class="row-presence angle-presence"
@@ -426,8 +436,13 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
     gap: 0.75rem;
     align-items: center;
 }
-.gradient-type {
+.type-row {
     justify-self: start;
+}
+@media (min-width: 640px) {
+    .type-label.angle-label {
+        display: none;
+    }
 }
 @container shape (min-width: 34rem) {
     .gradient-shape {

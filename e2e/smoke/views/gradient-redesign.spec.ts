@@ -201,13 +201,21 @@ for (const width of [1440, 390]) {
     });
 }
 
-test("B2: under 640 px the type is glass's Select at its select type; from 640 px three seats, none under 14 px", async ({ page }) => {
+test("B2: under 640 px the type is glass's Select at its select type, named on screen; from 640 px three seats, none under 14 px", async ({ page }) => {
     const consoleErrors = setupEnvNoise(page);
     const size = (l: Locator) => l.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     let main = await openGradient(page, 390, 844);
     const select = main.getByRole("combobox", { name: "Gradient type" });
     await expect(select).toBeVisible();
     await expect(select).toContainText("Linear");
+    // Named on screen, as production's was ("Type"), beside it on its row, and
+    // starting on the angle slider's line.
+    const name = main.locator(".type-row").getByText("Type", { exact: true });
+    await expect(name).toBeVisible();
+    const [nb, sb, ab] = await Promise.all([name.boundingBox(), select.boundingBox(), main.locator(".angle-slider").boundingBox()]);
+    expect(nb!.x + nb!.width, "the name sits before the select").toBeLessThanOrEqual(sb!.x);
+    expect(Math.abs(nb!.y + nb!.height / 2 - (sb!.y + sb!.height / 2)), "on the select's row").toBeLessThan(4);
+    expect(Math.abs(sb!.x - ab!.x), "the select and the slider start on one line").toBeLessThan(2);
     // The size of the space select beside it (16 px under a finger: smoke-mobile's field floor).
     const space = main.locator(".interp-band [role=combobox]").first();
     expect(await size(select)).toBe(await size(space));
@@ -223,6 +231,7 @@ test("B2: under 640 px the type is glass's Select at its select type; from 640 p
 
     main = await openGradient(page, 844, 390);
     const seats = main.getByRole("group", { name: "Gradient type" });
+    await expect(main.locator(".type-row").getByText("Type", { exact: true }), "the seats name themselves").toBeHidden();
     for (const name of ["Linear", "Radial", "Conic"]) {
         const seat = seats.getByRole("button", { name });
         await expect(seat).toBeVisible();
