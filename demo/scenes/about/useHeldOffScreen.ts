@@ -1,7 +1,25 @@
 import { computed, inject, readonly, ref, type Ref } from "vue";
 import { useIntersectionObserver } from "@vueuse/core";
+import { convertColor, type AnyColor } from "@mkbabb/value.js/color";
 import { COLOR_MODEL_KEY } from "../../color-session/keys";
+import { resolveColorSpace, type DisplayColorSpace } from "../../color-session/color-model";
 import { useHeldWhileLive } from "../../color-session/useAtmosphereFrameCoalesce";
+
+/**
+ * `color` as `space` holds it (Hex reads RGB's channels). A colour held
+ * through a glide or a drag can be the one from before a space change (the
+ * hold ends with the glide, not with the change), so each section draws the
+ * space it shows with the colour carried across, never one space's channels
+ * on another's road (c19: a second change inside a glide, with the road out
+ * of sight, read a Kelvin colour's one channel as OKLCh's three and threw,
+ * and About went blank).
+ */
+export function inSpace(color: AnyColor, space: DisplayColorSpace): AnyColor {
+    const target = resolveColorSpace(space);
+    if (color.space === target) return color;
+    const converted = convertColor(color, target);
+    return converted.ok ? (converted.value as AnyColor) : color;
+}
 
 /**
  * c60s repair (the judge's drag bench, 83c22950c): `shown` is `source`, held

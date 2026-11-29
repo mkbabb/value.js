@@ -76,7 +76,7 @@ import type { AnyColor } from "@mkbabb/value.js/color";
 import { Katex } from "./katex";
 import type { DisplayColorSpace } from "../../color-session/color-model";
 import { formatStageNumber, walkRoad } from "./space-road";
-import { useHeldOffScreen } from "./useHeldOffScreen";
+import { inSpace, useHeldOffScreen } from "./useHeldOffScreen";
 
 const props = defineProps<{
     space: DisplayColorSpace;
@@ -104,11 +104,12 @@ const { shown } = useHeldOffScreen(
     root,
 );
 const shownCss = computed(() => shown.value.css);
-const walk = computed(() => walkRoad(props.space, shown.value.color));
+const color = computed(() => inSpace(shown.value.color, props.space));
+const walk = computed(() => walkRoad(props.space, color.value));
 
 /** The start reads the channel as held: a missing hue says so. */
 function startValue(index: number): string {
-    const raw = shown.value.color.channels[index];
+    const raw = color.value.channels[index];
     if (raw === "none") return "none";
     return formatStageNumber(walk.value.start.values[index]!, walk.value.start.digits[index]!);
 }

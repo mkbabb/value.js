@@ -47,6 +47,7 @@ import { COLOR_MODEL_KEY } from "../../color-session/keys";
 import { useHeldWhileLive } from "../../color-session/useAtmosphereFrameCoalesce";
 import type { DisplayColorSpace } from "../../color-session/color-model";
 import { partnerFor, spaceBlocks, type Block, type Partner } from "./space-code";
+import { inSpace } from "./useHeldOffScreen";
 
 hljs.registerLanguage("javascript", javascript);
 hljs.registerLanguage("css", css);
@@ -63,7 +64,8 @@ const headId = useId();
 
 const live = inject(COLOR_MODEL_KEY, null)?.colourLive;
 const source = computed(() => props.color);
-const held = live ? useHeldWhileLive(source, live) : source;
+const heldColor = live ? useHeldWhileLive(source, live) : source;
+const held = computed(() => inSpace(heldColor.value, props.space));
 
 // A new partner or hue path reaches the code a frame after the figure, so the
 // press answers on the strip first and the highlighting runs in the next
