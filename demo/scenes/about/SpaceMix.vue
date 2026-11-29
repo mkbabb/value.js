@@ -111,7 +111,7 @@ const polar = computed(() => POLAR.has(props.space));
 
 // The figure follows the picker where it is seen; out of sight it holds
 // through a drag and takes the settled color when the drag ends.
-const { shown: color, seen, live } = useHeldOffScreen(computed(() => props.color), root);
+const { shown: color, seen, live } = useHeldOffScreen(computed(() => props.color), root, () => props.space);
 
 /** A single-choice group may be emptied by re-pressing the held item; only a named choice is taken. */
 function pickPartner(value: unknown) {
@@ -139,8 +139,14 @@ function band(cells: readonly string[]): string {
 }
 const partnerCss = (id: Partner["id"]) => `rgb(${partnerFor(id, color.value).bytes.join(" ")})`;
 
-/** Mixed in this space, against a reference: sRGB, or Oklab for the sRGB spaces themselves. */
+/**
+ * Mixed in this space, against a reference: sRGB, or Oklab for the sRGB
+ * spaces themselves. Kelvin draws its curve instead and mixes nothing: a
+ * ramp walked in kelvin searches the locus for every sample (65 ms a ramp at
+ * a desk, every time the colour moved, on- or off-screen).
+ */
 const rows = computed(() => {
+    if (props.space === "kelvin") return [];
     const own: SpaceId = resolveColorSpace(props.space);
     const reference: SpaceId = own === "rgb" ? "oklab" : "rgb";
     const p = partnerFor(partner.value, color.value);

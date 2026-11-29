@@ -26,7 +26,7 @@
                     </dl>
                 </div>
             </li>
-            <li v-for="(stage, i) in walk.road" :key="`road-${space}-${i}`" class="road-row">
+            <li v-for="(stage, i) in walk.road" :key="`road-${i}`" class="road-row">
                 <Katex :expression="stage.tex!" />
                 <div class="road-stage">
                     <span class="road-node" data-o18="graph-node"><bdi>{{ stage.to }}</bdi></span>
@@ -102,6 +102,7 @@ const root = useTemplateRef<HTMLElement>("root");
 const { shown } = useHeldOffScreen(
     computed(() => ({ color: props.color, css: props.cssColor })),
     root,
+    () => props.space,
 );
 const shownCss = computed(() => shown.value.css);
 const color = computed(() => inSpace(shown.value.color, props.space));

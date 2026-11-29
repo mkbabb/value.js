@@ -1,4 +1,4 @@
-import { onScopeDispose, watch, type WatchSource } from "vue";
+import { onScopeDispose } from "vue";
 
 /**
  * c19 (the judge on dfced4b94: nothing moves under the reader). A space
@@ -11,23 +11,39 @@ import { onScopeDispose, watch, type WatchSource } from "vue";
  * own scroll anchoring cannot hold it: the nodes it anchors to are the ones
  * the change replaces, and Safari has none.
  *
- * So the section nearest the reader's eye keeps its place in the view. Its
- * top is read as the space changes, before anything is redrawn, and the
- * scroller moves by however far it travelled, in the same frame, before it
- * paints; and again each time a section changes size in the moments after
- * (the guide's text lands a few frames later). The hold ends at the reader's
- * own next scroll, press or key, or after `HOLD_MS`.
+ * So the block the reader's eye is in keeps its place in the view. Its top
+ * is read as the space changes (`read`), before anything is redrawn, and the
+ * scroller moves by however far it travelled, in the frame it moved, before
+ * it paints: each time a section or the scroller's content changes size, and
+ * after the caller's redraw (`keep`). The hold ends at the reader's own next
+ * scroll, press or key, or `HOLD_MS` after the last redraw.
  *
- * At the card's top (its first section in view, or below the view) nothing
- * is held: the new space reads from its start.
+ * c19 repair (the judge on 72e75034a):
+ * - A section whose heading has been scrolled near the top (into the top
+ *   fifth of the view, the way one reads a section) is the one being read,
+ *   and is held. Otherwise the eye is the line a third of the way down the
+ *   view, and the block held is the one that line falls in (else the nearest
+ *   to it). Holding the block whose top stood nearest that line held the
+ *   section after the one being read whenever a heading was near the top:
+ *   Mixing a tenth down moved 75 px at a desk and 198 px on a phone.
+ * - Whatever changes height above the card moves it as well: on a phone the
+ *   picker over About shrinks 88 px for Kelvin, which Chromium's scroll
+ *   anchoring absorbs and WebKit does not. The scroller's content is watched
+ *   with the sections.
  *
- * `sections` lists the blocks a place can be held by, in document order.
+ * At the card's top (its first block in view, or below the view) nothing is
+ * held: the new space reads from its start.
+ *
+ * `sections` lists the blocks a place can be held by, in document order; it
+ * is read again at each hold, so a block is the same block by its place in
+ * the list.
  */
 const HOLD_MS = 1500;
 const INPUTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 
 interface Place {
-    el: HTMLElement;
+    /** The block, by its place in the list. */
+    index: number;
     /** The block's top, in px below the top of the scroller's view. */
     at: number;
     /** The scroll port, or null when the page is the scroller. */
@@ -46,70 +62,85 @@ function view(port: HTMLElement | null): { top: number; height: number } {
     return { top: port.getBoundingClientRect().top + port.clientTop, height: port.clientHeight };
 }
 
-/** The reader's place: the block whose top in view sits nearest the eye (a third down), else the block the eye is in. */
+/**
+ * The reader's place: the first block whose top is in the top fifth of the
+ * view, else the block the eye line (a third down the view) falls in, else
+ * the block nearest that line.
+ */
 function placeOf(blocks: HTMLElement[]): Place | null {
     const first = blocks[0];
     if (!first) return null;
     const port = portOf(first);
     const v = view(port);
     if (first.getBoundingClientRect().top - v.top >= 0) return null;
+    const head = v.height / 5;
     const eye = v.height / 3;
-    let near: Place | null = null;
-    let within: Place | null = null;
-    for (const el of blocks) {
-        const at = el.getBoundingClientRect().top - v.top;
-        if (at <= eye) within = { el, at, port };
-        if (at >= 0 && at < v.height && (!near || Math.abs(at - eye) < Math.abs(near.at - eye))) near = { el, at, port };
+    let place: Place | null = null;
+    let off = Infinity;
+    for (let index = 0; index < blocks.length; index++) {
+        const r = blocks[index]!.getBoundingClientRect();
+        const top = r.top - v.top;
+        const bottom = r.bottom - v.top;
+        if (top >= 0 && top < head) return { index, at: top, port };
+        const d = eye < top ? top - eye : eye >= bottom ? eye - bottom : 0;
+        if (d < off) {
+            off = d;
+            place = { index, at: top, port };
+        }
     }
-    return near ?? within;
+    return place;
 }
 
-export function useReaderPlace(source: WatchSource<unknown>, sections: () => HTMLElement[]) {
+export function useReaderPlace(sections: () => HTMLElement[]) {
     let place: Place | null = null;
-    let release: (() => void) | null = null;
+    let observer: ResizeObserver | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     const hold = () => {
-        if (!place || !place.el.isConnected) return;
-        const d = place.el.getBoundingClientRect().top - view(place.port).top - place.at;
+        const el = place ? sections()[place.index] : undefined;
+        if (!place || !el?.isConnected) return;
+        const d = el.getBoundingClientRect().top - view(place.port).top - place.at;
         if (Math.abs(d) < 0.5) return;
         if (place.port) place.port.scrollTo({ top: place.port.scrollTop + d, behavior: "instant" });
         else window.scrollTo({ top: window.scrollY + d, behavior: "instant" });
     };
 
-    // Read before anything is redrawn: synchronously, as the space changes.
-    watch(
-        source,
-        () => {
-            release?.();
-            place = placeOf(sections());
-        },
-        { flush: "sync" },
-    );
+    const release = () => {
+        observer?.disconnect();
+        observer = null;
+        clearTimeout(timer);
+        for (const type of INPUTS) window.removeEventListener(type, release, true);
+        place = null;
+    };
 
-    // Hold it once the new space is drawn, and through the moments after.
-    watch(
-        source,
-        () => {
-            if (!place) return;
-            hold();
-            const observer = new ResizeObserver(hold);
-            for (const el of sections()) observer.observe(el);
-            const stop = () => {
-                observer.disconnect();
-                clearTimeout(timer);
-                for (const type of INPUTS) window.removeEventListener(type, stop, true);
-                place = null;
-                release = null;
-            };
-            const timer = setTimeout(stop, HOLD_MS);
-            for (const type of INPUTS) window.addEventListener(type, stop, { capture: true, passive: true });
-            release = stop;
-        },
-        { flush: "post" },
-    );
+    /** Watch the blocks as they stand, and the scroller's content. */
+    const watchSizes = () => {
+        observer?.disconnect();
+        observer = new ResizeObserver(hold);
+        for (const el of sections()) observer.observe(el);
+        observer.observe(place?.port?.firstElementChild ?? document.body);
+    };
 
-    onScopeDispose(() => release?.());
+    /** Read the reader's place now, before anything is redrawn, and hold it from here. */
+    const read = () => {
+        release();
+        place = placeOf(sections());
+        if (!place) return;
+        watchSizes();
+        timer = setTimeout(release, HOLD_MS);
+        for (const type of INPUTS) window.addEventListener(type, release, { capture: true, passive: true });
+    };
 
-    /** Hold the place now (a caller that redraws later in the hold calls it after its redraw). */
-    return { hold };
+    /** Hold the place now, after a redraw (whose blocks may be new ones), and for `HOLD_MS` more. */
+    const keep = () => {
+        if (!place) return;
+        hold();
+        watchSizes();
+        clearTimeout(timer);
+        timer = setTimeout(release, HOLD_MS);
+    };
+
+    onScopeDispose(release);
+
+    return { read, keep };
 }

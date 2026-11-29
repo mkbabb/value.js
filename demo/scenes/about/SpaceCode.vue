@@ -39,18 +39,13 @@ import { DockControl } from "@mkbabb/glass-ui/dock";
 import { FadingScroll } from "@mkbabb/glass-ui/fading-scroll";
 import { useClipboard } from "@mkbabb/glass-ui/dom";
 import type { AnyColor, HueInterpolationMethod } from "@mkbabb/value.js/color";
-import hljs from "highlight.js/lib/core";
-import javascript from "highlight.js/lib/languages/javascript";
-import css from "highlight.js/lib/languages/css";
 import "../../styles/hljs.css";
 import { COLOR_MODEL_KEY } from "../../color-session/keys";
 import { useHeldWhileLive } from "../../color-session/useAtmosphereFrameCoalesce";
 import type { DisplayColorSpace } from "../../color-session/color-model";
 import { partnerFor, spaceBlocks, type Block, type Partner } from "./space-code";
 import { inSpace } from "./useHeldOffScreen";
-
-hljs.registerLanguage("javascript", javascript);
-hljs.registerLanguage("css", css);
+import { highlight } from "./highlight";
 
 const props = defineProps<{
     space: DisplayColorSpace;
@@ -64,7 +59,8 @@ const headId = useId();
 
 const live = inject(COLOR_MODEL_KEY, null)?.colourLive;
 const source = computed(() => props.color);
-const heldColor = live ? useHeldWhileLive(source, live) : source;
+// Held through a drag or a glide within one space; a new space takes the colour as it stands.
+const heldColor = live ? useHeldWhileLive(source, live, () => props.space) : source;
 const held = computed(() => inSpace(heldColor.value, props.space));
 
 // A new partner or hue path reaches the code a frame after the figure, so the
@@ -88,20 +84,12 @@ watch(
     { flush: "sync" },
 );
 
-/** The blocks, highlighted once per change (not once per render). */
+/** The blocks, highlighted once per change (not once per render), and kept (highlight.ts). */
 const blocks = computed(() =>
     spaceBlocks(props.space, held.value, props.label, partnerFor(choice.value.partner, held.value), choice.value.hue).map(
-        (block) => ({ ...block, html: highlight(block) }),
+        (block) => ({ ...block, html: highlight(block.code, block.lang) }),
     ),
 );
-
-function highlight(block: Block): string {
-    try {
-        return hljs.highlight(block.code, { language: block.lang }).value;
-    } catch {
-        return block.code.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
-    }
-}
 
 const { status, copy } = useClipboard({ resetMs: 1400 });
 const copied = ref<Block["id"] | null>(null);

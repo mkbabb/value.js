@@ -35,13 +35,18 @@ export function inSpace(color: AnyColor, space: DisplayColorSpace): AnyColor {
  * the implicit root is clipped by every scrolling ancestor, so a section
  * scrolled out of the card's own port counts as unseen.
  */
-export function useHeldOffScreen<T>(source: Readonly<Ref<T>>, target: Readonly<Ref<HTMLElement | null>>) {
+export function useHeldOffScreen<T>(
+    source: Readonly<Ref<T>>,
+    target: Readonly<Ref<HTMLElement | null>>,
+    space: () => DisplayColorSpace,
+) {
     const live = inject(COLOR_MODEL_KEY, null)?.colourLive;
     const seen = ref(false);
     useIntersectionObserver(target, (entries) => {
         const last = entries[entries.length - 1];
         if (last) seen.value = last.isIntersecting;
     });
-    const shown = live ? useHeldWhileLive(source, computed(() => live.value && !seen.value)) : source;
+    // A hold is within one space: a new space takes the colour as it stands.
+    const shown = live ? useHeldWhileLive(source, computed(() => live.value && !seen.value), space) : source;
     return { shown, seen: readonly(seen), live: live ?? readonly(ref(false)) };
 }

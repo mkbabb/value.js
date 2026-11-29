@@ -160,16 +160,24 @@ export function useColourLive(
  * restyled, for the whole drag (o1105-r2 perf). The referent precedent is
  * OD19-V3: the ink ambient already holds while the colour moves.
  */
-export function useHeldWhileLive<T>(source: Readonly<Ref<T>>, live: Readonly<Ref<boolean>>) {
+export function useHeldWhileLive<T>(source: Readonly<Ref<T>>, live: Readonly<Ref<boolean>>, key?: () => unknown) {
     let held = source.value;
+    // c19 repair: `key` ends a hold when it changes. About's sections hold
+    // their colour through a drag and through the glide a new space starts;
+    // held across the space change itself, the old space's colour was carried
+    // into the new one (a Kelvin search per section, 24 ms of the change's
+    // frame on a throttled phone) and drawn again when the glide ended.
+    let heldKey = key?.();
     // o1111 dragperf: while live the source is not read, so it is not
     // tracked either. Read and discarded, a computed source (the dock band's
     // ink and gold certifications) re-ran its WCAG walks on every colour frame
     // of a drag for a value nobody painted. It re-evaluates once, when the
     // drag ends; the value is the same as before.
     return computed(() => {
-        if (live.value) return held;
+        const k = key?.();
+        if (live.value && k === heldKey) return held;
         held = source.value;
+        heldKey = k;
         return held;
     });
 }
