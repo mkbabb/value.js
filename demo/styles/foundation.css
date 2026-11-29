@@ -462,10 +462,17 @@
  * consoles, and 13 on Extract, whose rows carried a hand-made 24 px band. The
  * band is now the rung's at every pointer, glass's 1.5rem, and the per-site
  * band retires (Extract's K keeps its box only to seat the developed rail
- * behind the track). Layout only: no lighting is touched. */
-[data-slot="slider"][data-size="sm"] {
+ * behind the track). Layout only: no lighting is touched. Gradient's Direction
+ * moved to glass's `lg` rung (FIFTY-THIRD H/I: "thicker, shorter", glass's
+ * interim for the discrete form): where the track is taller than the band, the
+ * band is the track. The `md` rung (the picker's channel rails) keeps its own
+ * seat. */
+[data-slot="slider"]:is([data-size="sm"], [data-size="lg"]) {
     --scalar-slider-band: 1.5rem;
     min-block-size: var(--scalar-slider-band);
+}
+[data-slot="slider"][data-size="lg"] {
+    --scalar-slider-band: max(1.5rem, var(--slider-track-height-lg));
 }
 
 /* THE SCALAR SLIDERS' TOUCH TARGET (glass's `--slider-touch-target`, theming
@@ -478,7 +485,7 @@
  * the row's own label and gap. The touch-intent lock (shared/touch-intent)
  * keeps a vertical swipe on that larger target the page's. */
 @media (pointer: coarse) {
-    [data-slot="slider"][data-size="sm"] {
+    [data-slot="slider"]:is([data-size="sm"], [data-size="lg"]) {
         --slider-touch-target: 2.75rem;
         min-block-size: var(--slider-touch-target);
         margin-block: calc((var(--scalar-slider-band) - var(--slider-touch-target)) / 2);

@@ -57,6 +57,8 @@ const emit = defineEmits<{
     "update:hueMethod": [value: HueInterpolationMethod];
     "update:leftoverStrategy": [value: LeftoverStrategy];
     mix: [];
+    /** A hover, focus or finger down on Mix: the press is coming. */
+    intent: [];
 }>();
 
 const STRATEGIES: LeftoverStrategy[] = ["discard", "repeat", "distribute"];
@@ -130,6 +132,9 @@ const strategyLabels: Record<LeftoverStrategy, string> = {
             :disabled="!canMix"
             class="mix-verb mt-3 h-11 px-5 gap-2 font-medium self-end"
             data-testid="mix-verb"
+            @pointerenter="emit('intent')"
+            @pointerdown="emit('intent')"
+            @focus="emit('intent')"
             @click="emit('mix')"
         >
             <!-- The words change ("Add two colors" … "Mix") inside one box: it

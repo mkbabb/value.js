@@ -1,35 +1,39 @@
 <script setup lang="ts">
 import { useTemplateRef, toRef } from "vue";
-import type { HueInterpolationMethod } from "@mkbabb/value.js/color";
-import type { PickerSpace } from "../../../color-session/picker-color";
 import { useMixingAnimation } from "./composables/useMixingAnimation";
 import type { AnimationPhase, MixResult } from "../composables/useMixingState";
 
-const { phase, result, space, hueMethod } = defineProps<{
+const { phase, result } = defineProps<{
     phase: AnimationPhase;
     result: MixResult | null;
-    space: PickerSpace;
-    hueMethod: HueInterpolationMethod;
 }>();
 
 // The ONE clock's completion event — the phase machine's only forward edge.
 const emit = defineEmits<{ settled: [] }>();
 
-const canvasRef = useTemplateRef<HTMLCanvasElement>("mixCanvas");
+const hostRef = useTemplateRef<HTMLDivElement>("paintHost");
 
-useMixingAnimation(canvasRef, toRef(() => phase), {
+const { warm, anticipate } = useMixingAnimation(hostRef, toRef(() => phase), {
     result: toRef(() => result),
-    space: toRef(() => space),
-    hueMethod: toRef(() => hueMethod),
     onSettled: () => emit("settled"),
+});
+
+defineExpose({
+    /** The visitor is reaching for Mix: build the paint's program now if the
+     *  pane's idle moment has not come yet (intent before the press). */
+    warm: () => warm(true),
+    /** The press: each chip's paint begins to swell on this frame; true when
+     *  it has (the mix then lands at the start of the frame after it). */
+    anticipate,
 });
 </script>
 
 <template>
-    <!-- W5-a11y: decorative animation canvas — hidden from AT -->
-    <canvas
-        ref="mixCanvas"
-        class="absolute inset-0 w-full h-full pointer-events-none z-controls"
+    <!-- The paint's stage: a narration creates its canvas here and removes it
+         when it ends. Decorative; hidden from assistive tech. -->
+    <div
+        ref="paintHost"
+        class="mix-paint-host absolute inset-0 pointer-events-none z-controls overflow-hidden"
         aria-hidden="true"
     />
 </template>

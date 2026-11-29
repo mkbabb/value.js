@@ -586,14 +586,16 @@ test("C4 · handle target ≥24×24 and a focus ring that paints, unclipped (fin
         .filter((g) => g.w < 24 || g.h < 24)
         .map((g) => `${g.w}×${g.h}`);
     expect(undersized, "stop handles under the 24×24 target floor").toEqual([]);
-    // The always-on hit inflation (U-F27) survives the box growth, and the 20px
-    // VISUAL silhouette is held (W4.md §5: "its 20×20 visual silhouette may stay
-    // — the target is what must grow").
+    // The always-on hit inflation (U-F27) survives the box growth, and the
+    // VISUAL silhouette is held at its size (W4.md §5: "its 20×20 visual
+    // silhouette may stay — the target is what must grow"). On Gradient the
+    // stops are larger since FIFTY-THIRD I (his [62]: "maybe make them
+    // bigger?"): a 28px face on its 32px seat, bordering the ramp.
     for (const g of geom) {
         expect(g.hitW, "the ::before hit region").toBeGreaterThanOrEqual(24);
         expect(g.hitH, "the ::before hit region").toBeGreaterThanOrEqual(24);
-        expect(g.faceW, "the painted 20px silhouette").toBeGreaterThan(18);
-        expect(g.faceW, "the painted 20px silhouette").toBeLessThan(22);
+        expect(g.faceW, "the painted 28px silhouette").toBeGreaterThan(26);
+        expect(g.faceW, "the painted 28px silhouette").toBeLessThan(30);
     }
 
     // The focus ring: a real Tab (the only thing that gives true :focus-visible

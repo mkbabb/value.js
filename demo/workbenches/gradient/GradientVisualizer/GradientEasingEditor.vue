@@ -34,6 +34,7 @@ import EasingAuthoringStage from "./easing/EasingAuthoringStage.vue";
 import EasingSpecimenStrip from "./easing/EasingSpecimenStrip.vue";
 import type { SpecimenTile } from "./easing/easingCatalogue";
 import { useSpecimenRows } from "./easing/useSpecimenRows";
+import { useRowGrow } from "../composables/useRowGrow";
 import type {
     GradientModelState,
     GradientStop,
@@ -62,6 +63,8 @@ const specimenRows = useSpecimenRows(
     () => intervals.value,
     () => modelState,
 );
+
+const { rowGrowHooks } = useRowGrow();
 
 // ── The accordion ──
 // X.W12U.s3 · UIA-V-605: every interval rests CLOSED — an open first row
@@ -135,7 +138,10 @@ async function copyLiteral(index: number, css: string) {
              item rule (`.disclosure-item`'s block-end hairline) in the
              card-edge ink; the last row drops it, since the panel's edge
              closes the list. Each row strokes the interval's OWN ink through
-             the producer's --motion-accent door. -->
+             the producer's --motion-accent door. A minted or removed
+             stop's interval grows in or folds away (useRowGrow), so the CSS
+             well under the list slides instead of jumping. -->
+        <TransitionGroup name="vj-morph" :css="false" v-bind="rowGrowHooks">
         <AccordionItem
             v-for="row in specimenRows"
             :key="row.index"
@@ -255,6 +261,7 @@ async function copyLiteral(index: number, css: string) {
                 </div>
             </AccordionContent>
         </AccordionItem>
+        </TransitionGroup>
     </Accordion>
 </template>
 
