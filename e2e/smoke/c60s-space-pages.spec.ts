@@ -260,6 +260,123 @@ test("a space change by About's own select lands in one step", async ({ browser 
     }
 });
 
+// c19: a new space goes out, then in. On 1b2172677 the old body left in one
+// frame: the facts were swapped at full strength in the frame the space
+// changed, and the worked sections cut to nothing before fading in.
+
+interface Swap {
+    done: boolean;
+    swapped: number | null;
+    factsAt: number | null;
+    companionAt: number | null;
+    frames: { t: number; space: string | null; facts: number; companion: number }[];
+}
+
+/**
+ * Watch About's body across a space change: the moment the facts take the
+ * new space and how strong the body stands then (opacity under every
+ * ancestor), and each frame's space and strength until the test is done.
+ */
+function watchSwap() {
+    const card = document.querySelector(".about-card")!;
+    const facts = card.querySelector<HTMLElement>("[data-space-facts]")!;
+    const companion = card.querySelector<HTMLElement>(".about-companion")!;
+    const was = facts.getAttribute("data-space-facts");
+    const strength = (el: Element) => {
+        let o = 1;
+        for (let e: Element | null = el; e; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity);
+        return o;
+    };
+    const rec: Swap = { done: false, swapped: null, factsAt: null, companionAt: null, frames: [] };
+    (window as unknown as { __swap: Swap }).__swap = rec;
+    new MutationObserver(() => {
+        if (rec.swapped !== null || facts.getAttribute("data-space-facts") === was) return;
+        rec.swapped = performance.now();
+        rec.factsAt = strength(facts);
+        rec.companionAt = strength(companion);
+    }).observe(facts, { attributes: true, attributeFilter: ["data-space-facts"] });
+    const t0 = performance.now();
+    const frame = () => {
+        rec.frames.push({ t: Math.round(performance.now() - t0), space: facts.getAttribute("data-space-facts"), facts: strength(facts), companion: strength(companion) });
+        if (!rec.done) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+}
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`a new space goes out, then in: the old body has left before the new one shows (desk, ${reducedMotion})`, async ({ browser }) => {
+        const ctx = await browser.newContext({ ...DESK, reducedMotion });
+        try {
+            const page = await ctx.newPage();
+            setupEnvNoise(page);
+            const errors: string[] = [];
+            page.on("pageerror", (e) => errors.push(String(e)));
+            const card = await about(page, "space=oklch");
+            await expect(card.locator("[data-road] .katex").first()).toBeVisible({ timeout: 30_000 });
+            await page.waitForTimeout(1_500);
+            await card.getByRole("combobox", { name: "Select color space" }).click();
+            const option = page.getByRole("option", { name: "Lab", exact: true });
+            await expect(option).toBeVisible();
+            await page.waitForTimeout(400);
+            await page.evaluate(watchSwap);
+            await option.click();
+            await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "lab");
+            // Until a frame paints the new space whole (this machine's
+            // headless frames can be far apart), then stop recording.
+            await page.waitForFunction(() => {
+                const last = (window as unknown as { __swap: Swap }).__swap.frames.at(-1);
+                return last?.space === "lab" && last.facts === 1 && last.companion === 1;
+            }, null, { timeout: 20_000 });
+            const rec = await page.evaluate(() => {
+                const swap = (window as unknown as { __swap: Swap }).__swap;
+                swap.done = true;
+                return swap;
+            });
+            const seen = JSON.stringify(rec);
+            expect(rec.swapped, "the facts took the new space").not.toBeNull();
+            expect(rec.factsAt, `the facts took the new space while the old stood at ${rec.factsAt}: ${seen}`).toBeLessThanOrEqual(0.05);
+            expect(rec.companionAt, `the worked sections took the new space while the old stood at ${rec.companionAt}: ${seen}`).toBeLessThanOrEqual(0.05);
+            const first = rec.frames.find((f) => f.space === "lab");
+            expect(first, `a frame painted the new space: ${seen}`).toBeDefined();
+            expect(Math.max(first!.facts, first!.companion), `the new space's first frame comes in from nothing: ${seen}`).toBeLessThanOrEqual(0.1);
+            expect(errors, "page errors across the change").toEqual([]);
+        } finally {
+            await ctx.close();
+        }
+    });
+}
+
+// c19: ICtCp and Jzazbz, chosen in About's select, snapped back to OKLCh about
+// 300 ms later (on production too). The address sync's own write came back to
+// it as news: it re-committed the colour from its CSS spelling (`oklch(...)`,
+// CSS cannot spell either space), and the picker re-parsed that text into
+// OKLCh. Red on 1b2172677.
+test("ICtCp and Jzazbz chosen in About's select stay chosen (desk)", async ({ browser }) => {
+    const ctx = await browser.newContext(DESK);
+    try {
+        const page = await ctx.newPage();
+        setupEnvNoise(page);
+        const card = await about(page, "space=oklch");
+        await expect(card.locator("[data-road] .katex").first()).toBeVisible({ timeout: 30_000 });
+        const facts = card.locator("[data-space-facts]");
+        for (const [label, id] of [["ICtCp", "ictcp"], ["Jzazbz", "jzazbz"]] as const) {
+            await card.getByRole("combobox", { name: "Select color space" }).click();
+            const option = page.getByRole("option", { name: label, exact: true });
+            await expect(option).toBeVisible();
+            await option.click();
+            await expect(facts).toHaveAttribute("data-space-facts", id);
+            // Well after the address has taken the choice (a 300 ms debounce)
+            // and its write has come back, the choice still stands.
+            await page.waitForTimeout(1_500);
+            expect(new URL(page.url().replace("/#/", "/")).searchParams.get("space"), "the address took the choice").toBe(id);
+            expect(await facts.getAttribute("data-space-facts"), `${label} was chosen and the page went back to another space`).toBe(id);
+            await expect(card.getByRole("combobox", { name: "Select color space" })).toContainText(label);
+        }
+    } finally {
+        await ctx.close();
+    }
+});
+
 // c19 (the judge on dfced4b94): a space change by URL with the reader in the
 // middle of the card moved the section being read by the new space's lengths
 // above it (390: the Mixing section 272 px, the guide 433 px and back). Red on

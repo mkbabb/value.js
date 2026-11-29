@@ -48,6 +48,14 @@ export function useColorUrl(options: {
     // no-ops if it changed (meaning someone else wrote in the interim).
     let syncGen = 0;
 
+    // c19: the address this sync last wrote. Its own replace comes back
+    // through the route watcher below; that echo is not news. Re-reading it
+    // re-committed the colour from its CSS spelling, and the picker re-parsed
+    // that text into the spelling's space: a space CSS cannot spell (ICtCp,
+    // Jzazbz, written as `oklch(...)`) snapped back to OKLCh 300 ms after it
+    // was chosen.
+    let written: { space: string; color: string } | null = null;
+
     // URL → Model.
     //
     // Either half of the pair is enough (⟨ColorNutritionLabel CNL-26⟩): a
@@ -105,6 +113,7 @@ export function useColorUrl(options: {
         if (gen !== syncGen) return;
 
         syncGen++;
+        written = { space, color };
         void router.replace({ query: { ...route.query, space, color } });
     }, 300);
 
@@ -132,7 +141,10 @@ export function useColorUrl(options: {
     // Back/forward navigation — either half of the pair re-reads.
     watch(
         [() => route.query.color, () => route.query.space],
-        () => applyUrlToModel(),
+        ([color, space]) => {
+            if (written && color === written.color && space === written.space) return;
+            applyUrlToModel();
+        },
     );
 
     // Model → URL
