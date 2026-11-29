@@ -29,6 +29,10 @@ import { mainPane } from "../fixtures/dock";
  *     under border-box and the column's gap), then jumped again;
  *   · B3: the pool landed as a disc on the blob-shaped dot (two shapes, one
  *     over the other), with the well's dashed rim beside it.
+ *
+ * Born red against dd7b4b045 (the c20 judge, N2): a second mix cut the shown
+ * result out in one frame (the plate stood empty, then the well faded in), and
+ * under reduced motion the plate blinked (blank for a frame, then whole).
  */
 
 const BROWN = [165, 42, 42];
@@ -346,9 +350,10 @@ test("B1: the press answers on its own frame (the chips' paint), then the plate 
     expect(open!.ms).toBeGreaterThanOrEqual(200);
     expect(open!.frame, "made before the plate's first frame").toBe(i);
     // That frame already shows the controls under the plate moving, by a first
-    // step, never a jump (two fifths of the travel at most).
+    // step, never a jump (a fifth of the travel at most; the step is one 60 Hz
+    // frame of the tween, 9 to 10 px of 146).
     expect(rows[i]!.y - rest, `the plate's first frame moves them: ${trace}`).toBeGreaterThan(2);
-    expect(rows[i]!.y - rest, `a first step, not a jump: ${trace}`).toBeLessThanOrEqual(0.4 * travel);
+    expect(rows[i]!.y - rest, `a first step, not a jump: ${trace}`).toBeLessThanOrEqual(0.2 * travel);
     // And they travel the rest over frames of their own, not in one more.
     const between = rows.slice(i, i + 30).filter((r) => r.y - rest > 2 && r.y - rest < travel - 2);
     expect(between.length, `frames on the way: ${trace}`).toBeGreaterThanOrEqual(3);
@@ -473,3 +478,121 @@ test("B3: the pool lands on the dot's own outline, and the well's rim goes under
     expect(land.rimShown, "the well's rim is gone under the paint: " + JSON.stringify(land)).toBe(0);
     expect(consoleErrors).toEqual([]);
 });
+
+type FaceFrame = { t: number; pooled: boolean; faces: { kind: "inked" | "well"; shown: number }[] };
+type Leave = { display: string; ms: number };
+
+for (const motion of ["no-preference", "reduce"] as const) {
+    test(`N2: a second mix hands the shown result over, one face at a time, never cut out or blinked (${motion})`, async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.emulateMedia({ reducedMotion: motion });
+        const consoleErrors = setupEnvNoise(page);
+        const main = await openMix(page);
+        const mix = main.getByRole("button", { name: "Mix", exact: true });
+        await mix.click();
+        await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 10_000 });
+        await page.waitForTimeout(800);
+
+        // Every frame from the second press: each face of the plate (the inked
+        // result, the awaiting well) at the strength it is drawn with. And the
+        // moment the shown result is sent away: whether it is still drawn, and
+        // the clock it leaves on.
+        await page.evaluate(() => {
+            const w = window as unknown as { __faces: FaceFrame[]; __pressAt: number; __facesOn: boolean; __leaves: Leave[] };
+            w.__faces = [];
+            w.__leaves = [];
+            w.__pressAt = -1;
+            w.__facesOn = true;
+            const main = [...document.querySelectorAll("main")].pop()!;
+            const btn = [...main.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Mix")!;
+            btn.addEventListener("click", () => (w.__pressAt = performance.now()), { capture: true });
+            const strength = (el: Element) => {
+                let k = 1;
+                for (let n: Element | null = el; n && n !== main; n = n.parentElement) {
+                    const style = getComputedStyle(n);
+                    if (style.display === "none") return 0;
+                    k *= Number(style.opacity);
+                }
+                return k;
+            };
+            const tick = (t: number) => {
+                if (!w.__facesOn) return;
+                w.__faces.push({
+                    t,
+                    pooled: main.querySelector("[data-pooled]") !== null,
+                    faces: [...main.querySelectorAll(".mix-plate__inked, .mix-plate__well")].map((el) => ({
+                        kind: el.matches(".mix-plate__well") ? ("well" as const) : ("inked" as const),
+                        shown: strength(el),
+                    })),
+                });
+                requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+            const sent = new WeakSet<Element>();
+            new MutationObserver((records) => {
+                for (const r of records) {
+                    const el = r.target as HTMLElement;
+                    if (sent.has(el) || !el.matches(".mix-plate__inked.vj-morph-leave-active")) continue;
+                    sent.add(el);
+                    w.__leaves.push({
+                        display: getComputedStyle(el).display,
+                        ms: Math.max(0, ...el.getAnimations().map((a) => Number(a.effect?.getTiming().duration) || 0)),
+                    });
+                }
+            }).observe(main, { attributes: true, attributeFilter: ["class"], subtree: true });
+        });
+        await mix.click();
+        await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 10_000 });
+        await page.waitForTimeout(400);
+        const { frames, pressAt, leaves } = await page.evaluate(() => {
+            const w = window as unknown as { __faces: FaceFrame[]; __pressAt: number; __facesOn: boolean; __leaves: Leave[] };
+            w.__facesOn = false;
+            return { frames: w.__faces, pressAt: w.__pressAt, leaves: w.__leaves };
+        });
+        expect(pressAt, "the press was seen").toBeGreaterThan(0);
+        const shown = (f: FaceFrame) => f.faces.filter((x) => x.shown > 0.05);
+        const strongest = (f: FaceFrame) => Math.max(0, ...f.faces.map((x) => x.shown));
+        const trace = (fs: FaceFrame[]) =>
+            JSON.stringify(fs.map((f) => [Math.round(f.t - pressAt), f.faces.map((x) => `${x.kind[0]}${x.shown.toFixed(2)}`).join(" ")]));
+
+        // The shown result is sent away by a hand-over: still drawn as it
+        // goes, on a clock of its own (`--duration-instant`), never hidden in
+        // the frame it is sent.
+        expect(leaves.length, "the shown result is sent away once").toBe(1);
+        expect(leaves[0]!.display, "it is still drawn as it leaves").not.toBe("none");
+        expect(leaves[0]!.ms, "it leaves on the hand-over's clock").toBeGreaterThanOrEqual(80);
+
+        if (motion === "reduce") {
+            // Nothing pours and no well is awaited: the result hands over to
+            // the next in place. On every frame one face shows, at half
+            // strength at least: never a blank plate, never two.
+            const after = frames.filter((f) => f.t >= pressAt);
+            expect(after.length).toBeGreaterThan(0);
+            for (const f of after) {
+                expect(shown(f).length, `one face at a time: ${trace(after)}`).toBe(1);
+                expect(shown(f)[0]!.kind, `no well under reduced motion: ${trace(after)}`).toBe("inked");
+                expect(strongest(f), `never a blank plate: ${trace(after)}`).toBeGreaterThanOrEqual(0.5);
+            }
+        } else {
+            // Until the paint covers the well (its arrival, past a second of
+            // narration), the plate always shows one face: the result hands
+            // over to the well where it stood, never cut out, never two over
+            // each other.
+            const after = frames.filter((f) => f.t >= pressAt);
+            const arrival = after.findIndex((f) => f.pooled);
+            const early = arrival < 0 ? after : after.slice(0, arrival);
+            expect(early.length).toBeGreaterThan(1);
+            for (const f of early) {
+                expect(shown(f).length, `one face at a time: ${trace(early)}`).toBeLessThanOrEqual(1);
+                expect(strongest(f), `never an empty plate: ${trace(early)}`).toBeGreaterThanOrEqual(0.25);
+            }
+            expect(
+                early.some((f) => f.faces.some((x) => x.kind === "well" && x.shown > 0.05)),
+                `the well takes its place: ${trace(early)}`,
+            ).toBe(true);
+        }
+        expect(consoleErrors).toEqual([]);
+    });
+}

@@ -257,9 +257,12 @@ export function useMixingAnimation(
     );
 
     /** The well and the plate around it, when they are laid out. */
-    /** The shown well (a leaving plate's, hidden, comes first on a re-mix), measured; null when none shows. */
+    /** The shown well (a leaving face's comes first on a re-mix, and is passed over), measured; null when none shows. */
     function measureWell(host: HTMLElement, hostBox: DOMRect): HTMLElement | null {
         for (const well of host.parentElement?.querySelectorAll<HTMLElement>("[data-mix-target]") ?? []) {
+            // A re-mix hands the inked result over to the well in its own
+            // place: the leaving dot still has a box while it fades.
+            if (well.closest(".vj-morph-leave-active")) continue;
             const at = rectIn(well, hostBox);
             if (at.r <= 0) continue;
             lastTarget = at;
