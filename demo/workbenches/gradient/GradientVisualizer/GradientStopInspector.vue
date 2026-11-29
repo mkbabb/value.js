@@ -13,8 +13,9 @@
  * seat's geometry tokens (`--rail-gutter`, `--rail-hit`).
  *
  * The colour field takes any CSS colour. Enter or leaving the field applies
- * it; an unreadable colour is refused (the field says so, and the stop keeps
- * its colour). It never rewrites what is being typed.
+ * it; an unreadable colour is refused (the field's ring and a line under it
+ * say so, and the stop keeps its colour). It never rewrites what is being
+ * typed.
  */
 import { computed, ref, watch } from "vue";
 import { X } from "@lucide/vue";
@@ -23,6 +24,7 @@ import { Input } from "@mkbabb/glass-ui/input";
 import { NumberField, NumberFieldInput } from "@mkbabb/glass-ui/number-field";
 import { Button } from "@mkbabb/glass-ui/button";
 import type { GradientStop } from "../model/types";
+import { useReducedFade } from "../../../shell/reducedFade";
 
 const { stop, index, count, refusal, notice } = defineProps<{
     /** The selected stop, or null when nothing is selected. */
@@ -78,6 +80,11 @@ function applyColor() {
 }
 
 const colorStatus = computed(() => (refused.value ? `"${draft.value}" is not a colour.` : ""));
+
+// Reduced motion is a fade, never a cut: the Remove seat and the refusal line.
+const { fadeHooks, fadePresence } = useReducedFade();
+const refusalRow = ref<HTMLElement | null>(null);
+watch(refused, (now) => fadePresence(refusalRow.value, now));
 </script>
 
 <template>
@@ -90,7 +97,7 @@ const colorStatus = computed(() => (refused.value ? `"${draft.value}" is not a c
     >
         <template v-if="stop">
             <!-- The colour, as its literal (the selected stop above shows it). -->
-            <label class="stop-color flex items-center min-w-0">
+            <label class="stop-color flex flex-col min-w-0">
                 <span class="sr-only">Stop {{ index + 1 }} of {{ count }} colour</span>
                 <Input
                     v-model="draft"
@@ -105,6 +112,18 @@ const colorStatus = computed(() => (refused.value ? `"${draft.value}" is not a c
                     @change="applyColor"
                     @keydown.enter.prevent="applyColor"
                 />
+                <!-- A refused colour is said where the eye is, not by the ring
+                     alone (judge, should-fix 6: on a dark accent ground glass's
+                     invalid ring reads as focus). It grows in under the field;
+                     the polite channel below says it to a screen reader. -->
+                <span
+                    ref="refusalRow"
+                    class="row-presence"
+                    :data-present="refused ? '' : undefined"
+                    aria-hidden="true"
+                >
+                    <span><span class="stop-color__refusal">Not a colour</span></span>
+                </span>
             </label>
 
             <label class="stop-inspector-field flex items-center gap-1.5">
@@ -130,7 +149,7 @@ const colorStatus = computed(() => (refused.value ? `"${draft.value}" is not a c
                  only where it can act. At the two-stop floor it is absent; a
                  keyboard Delete there is still answered on the polite channel
                  below. Its arrival and leaving are the morph family's. -->
-            <Transition name="vj-morph">
+            <Transition name="vj-morph" v-bind="fadeHooks">
                 <Button
                     v-if="refusal === null"
                     emphasis="quiet"
@@ -185,6 +204,14 @@ const colorStatus = computed(() => (refused.value ? `"${draft.value}" is not a c
     min-block-size: var(--rail-hit);
 }
 .stop-inspector-remove:hover:not(:disabled) {
+    color: var(--destructive);
+}
+/* The refusal: a line under the field, in the destructive ink at the reading
+   size. */
+.stop-color__refusal {
+    display: block;
+    padding-block-start: 0.25rem;
+    font-size: var(--type-small);
     color: var(--destructive);
 }
 </style>

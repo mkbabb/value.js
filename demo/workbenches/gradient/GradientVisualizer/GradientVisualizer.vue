@@ -96,7 +96,13 @@ const operandColors = computed(() => editorStops.value.map((s) => s.cssColor));
 const selectedStopId = ref<string | null>(null);
 
 // FIFTY-THIRD I: three choices are three seats in view, not a menu behind a
-// press (STUDY 2.3): one press to change the type.
+// press (STUDY 2.3): one press to change the type. Below 640 px glass sets the
+// seats' labels on its 12.2 px caption rung, under the 13 px floor (STUDY §8
+// check 4; FORTY-SECOND A): there the seats take glass's own collapse to its
+// Select (two presses, as production's select was), until glass gives the
+// seats a phone size (judge B2; for glass). Its trigger takes glass's own
+// select type and height, as the space and hue selects beside it have (the
+// collapse sets it a step smaller, 14 px; for glass too).
 const GRADIENT_TYPES: { value: GradientType; label: string }[] = [
     { value: "linear", label: "Linear" },
     { value: "radial", label: "Radial" },
@@ -115,7 +121,10 @@ const ANGLE_MARKS = [0, 45, 90, 135, 180, 225, 270, 315, 360] as const;
 // (a tween, and a fade under reduced motion); for conic it is the sweep's start.
 const takesAngle = computed(() => type.value !== "radial");
 const angleRow = ref<HTMLElement | null>(null);
-const { fadePresence } = useReducedFade();
+const { fadePresence, fadeHooks } = useReducedFade();
+// The row's name: "From" for the conic sweep's start. It is handed over in
+// place (the morph family's hand-over form), never swapped in one frame.
+const angleLabel = computed(() => (type.value === "conic" ? "From" : "Direction"));
 watch(takesAngle, (present) => fadePresence(angleRow.value, present));
 
 // The hero changes its paint by a fade, never a cut (useRenderFade).
@@ -267,6 +276,7 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
                 class="gradient-type"
                 :options="GRADIENT_TYPES"
                 :model-value="type"
+                :responsive="{ ariaLabel: 'Gradient type', triggerClass: 'text-dropdown h-(--control-h-sm)' }"
                 @update:model-value="onType"
             />
             <div
@@ -276,8 +286,14 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
                 :inert="!takesAngle"
             >
                 <div class="angle-row flex items-center gap-3 min-w-0">
-                    <!-- X-DS pass 1 (V1C-04): an inline field label speaks glass's plain label voice. -->
-                    <Label class="shrink-0">{{ type === "conic" ? "From" : "Direction" }}</Label>
+                    <!-- X-DS pass 1 (V1C-04): an inline field label speaks glass's plain label voice.
+                         Its seat keeps the longer word's width, so the slider never moves. -->
+                    <Label class="angle-label shrink-0">
+                        <span class="angle-label__room" aria-hidden="true">Direction</span>
+                        <Transition name="vj-morph" v-bind="fadeHooks">
+                            <span :key="angleLabel" class="angle-label__word vj-morph-handover">{{ angleLabel }}</span>
+                        </Transition>
+                    </Label>
                     <Slider
                         class="angle-slider"
                         :aria-label="type === 'conic' ? 'Conic start angle' : 'Gradient direction'"
@@ -422,6 +438,30 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
     .angle-presence[data-present] {
         grid-template-rows: 1fr;
     }
+}
+/* The row's name: one cell, as wide as its longer word, the words handed over
+   in it. */
+.angle-label {
+    display: inline-grid;
+}
+.angle-label > * {
+    grid-area: 1 / 1;
+}
+.angle-label__room {
+    visibility: hidden;
+}
+.angle-label__word {
+    --vj-morph-scale: 0.9;
+    transform-origin: left center;
+}
+/* A row arrives legible inside the 300 ms that reads as done (judge, should-fix
+   2): its content fades in WITH the growth, not after it (the shared presence
+   waits a fast beat before its fade, which left the stop's row unreadable for
+   half a second). */
+.row-presence[data-present] {
+    transition:
+        grid-template-rows var(--duration-normal) var(--ease-standard),
+        opacity var(--duration-fast) var(--ease-decelerate) 60ms;
 }
 /* The angle: short and thick (FIFTY-THIRD H), its value set beside it at the
    readout's size. */

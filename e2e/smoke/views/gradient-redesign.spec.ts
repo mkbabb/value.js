@@ -19,6 +19,14 @@ import { regionSettled } from "../fixtures/settle";
  *   · the Direction slider was a 6 px line across the whole pane, no dots;
  *   · the CSS copy sat in the well's top corner;
  *   · a type change swapped the render in one frame.
+ *
+ * Born red against 0fdc4bac1 (the judge's verdict, c60g repair):
+ *   · B2: on a phone the type seats read 12.2 px, under the 13 px floor;
+ *   · a selected stop's row faded in only after its growth (legible ~0.5 s);
+ *   · an applied colour snapped the stop's face in one frame;
+ *   · under reduced motion the Remove seat cut in;
+ *   · "Direction" and "From" swapped in one frame and moved the slider;
+ *   · a refused colour was told only by a ring.
  */
 
 test.describe.configure({ timeout: 90_000 });
@@ -132,7 +140,9 @@ test("the angle is a short, thick slider with a dot every 45 degrees; radial fol
             w.__fold.push({ property: e.propertyName, ms: durs[props.indexOf(e.propertyName)] ?? durs[0] ?? 0 });
         });
     });
-    await main.getByRole("group", { name: "Gradient type" }).getByRole("button", { name: "Radial" }).click();
+    // On a phone the type is glass's Select (its seats' labels would sit under the floor).
+    await main.getByRole("combobox", { name: "Gradient type" }).click();
+    await page.getByRole("option", { name: "Radial" }).click();
     await expect.poll(async () => (await row.boundingBox())?.height ?? 0).toBeLessThan(2);
     const fold = await page.evaluate(() => (window as unknown as { __fold: { property: string; ms: number }[] }).__fold);
     const rows = fold.find((f) => f.property === "grid-template-rows");
@@ -190,3 +200,145 @@ for (const width of [1440, 390]) {
         expect(consoleErrors).toEqual([]);
     });
 }
+
+test("B2: under 640 px the type is glass's Select at its select type; from 640 px three seats, none under 14 px", async ({ page }) => {
+    const consoleErrors = setupEnvNoise(page);
+    const size = (l: Locator) => l.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    let main = await openGradient(page, 390, 844);
+    const select = main.getByRole("combobox", { name: "Gradient type" });
+    await expect(select).toBeVisible();
+    await expect(select).toContainText("Linear");
+    // The size of the space select beside it (16 px under a finger: smoke-mobile's field floor).
+    const space = main.locator(".interp-band [role=combobox]").first();
+    expect(await size(select)).toBe(await size(space));
+    expect(await size(select)).toBeGreaterThanOrEqual(14);
+    // Every text in the type control clears the 13 px floor (STUDY §8 check 4).
+    const small = await main.locator(".gradient-type").evaluate((root) =>
+        [...root.querySelectorAll<HTMLElement>("*")]
+            .filter((el) => el.offsetParent !== null && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
+            .map((el) => [el.textContent!.trim(), parseFloat(getComputedStyle(el).fontSize)] as const)
+            .filter(([, px]) => px < 13),
+    );
+    expect(small).toEqual([]);
+
+    main = await openGradient(page, 844, 390);
+    const seats = main.getByRole("group", { name: "Gradient type" });
+    for (const name of ["Linear", "Radial", "Conic"]) {
+        const seat = seats.getByRole("button", { name });
+        await expect(seat).toBeVisible();
+        expect(await size(seat)).toBeGreaterThanOrEqual(14);
+    }
+    expect(consoleErrors).toEqual([]);
+});
+
+test("a selected stop's row arrives legible: its content fades with the growth, not after it", async ({ page }) => {
+    const consoleErrors = setupEnvNoise(page);
+    const main = await openGradient(page, 390, 844);
+    const row = main.locator(".row-presence:has([data-testid=gradient-stop-inspector])");
+    await main.getByTestId("gradient-stop-bar").locator("[data-stop-id]").first().click();
+    await expect(row).toHaveAttribute("data-present", "");
+    const fade = await row.evaluate((el) => {
+        const ms = (s: string) => (s.endsWith("ms") ? parseFloat(s) : parseFloat(s) * 1000);
+        const style = getComputedStyle(el);
+        const props = style.transitionProperty.split(",").map((p) => p.trim());
+        const i = props.indexOf("opacity");
+        return {
+            delay: ms(style.transitionDelay.split(",")[i]!.trim()),
+            duration: ms(style.transitionDuration.split(",")[i]!.trim()),
+        };
+    });
+    // Read as done inside 300 ms (STUDY §8 check 9): legible by the end of the growth.
+    expect(fade.delay + fade.duration, JSON.stringify(fade)).toBeLessThanOrEqual(300);
+    expect(fade.duration, "a fade, not a cut").toBeGreaterThanOrEqual(120);
+    expect(consoleErrors).toEqual([]);
+});
+
+test("an applied colour crosses over on the stop's face, the hero's clock", async ({ page }) => {
+    const consoleErrors = setupEnvNoise(page);
+    const main = await openGradient(page, 1440, 900);
+    const face = main.getByTestId("gradient-stop-bar").locator("[data-stop-id] .rail-handle-face").first();
+    const clock = await face.evaluate((el) => {
+        const style = getComputedStyle(el, "::after");
+        const props = style.transitionProperty.split(",").map((p) => p.trim());
+        const i = props.indexOf("background-color");
+        const ms = (s: string) => (s.endsWith("ms") ? parseFloat(s) : parseFloat(s) * 1000);
+        return i < 0 ? 0 : ms(style.transitionDuration.split(",")[i]!.trim());
+    });
+    expect(clock).toBeGreaterThanOrEqual(150);
+    expect(clock).toBeLessThanOrEqual(220);
+    expect(consoleErrors).toEqual([]);
+});
+
+test("reduced motion: the Remove seat fades in, never cuts", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const consoleErrors = setupEnvNoise(page);
+    const main = await openGradient(page, 1440, 900);
+    await page.evaluate(() => {
+        const w = window as unknown as { __remove: { from: unknown; to: unknown; ms: number }[] };
+        w.__remove = [];
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (this: Element, frames, options) {
+            if (this.matches(".stop-inspector-remove") && Array.isArray(frames) && typeof options === "object")
+                w.__remove.push({ from: frames[0]?.opacity, to: frames[frames.length - 1]?.opacity, ms: Number(options.duration) });
+            return animate.call(this, frames, options);
+        };
+    });
+    // Two stops: Remove is absent (the floor). A third stop makes it arrive.
+    await main.getByTestId("gradient-stop-bar").locator("[data-stop-id]").first().click();
+    await expect(main.getByRole("button", { name: "Remove selected stop" })).toHaveCount(0);
+    const bar = await box(main.getByTestId("gradient-stop-bar"));
+    await page.mouse.click(bar.x + bar.width / 2, bar.y + 6);
+    await expect(main.getByRole("button", { name: "Remove selected stop" })).toBeVisible();
+    const fades = await page.evaluate(() => (window as unknown as { __remove: unknown[] }).__remove);
+    expect(fades, "the seat arrives by a fade").toContainEqual(expect.objectContaining({ from: 0, to: 1 }));
+    expect(consoleErrors).toEqual([]);
+});
+
+test("the angle's name is handed over in place: the slider never moves", async ({ page }) => {
+    const consoleErrors = setupEnvNoise(page);
+    const main = await openGradient(page, 1440, 900);
+    const slider = main.locator(".angle-slider");
+    const before = await box(slider);
+    const label = main.locator(".angle-row label").first();
+    await expect(label).toContainText("Direction");
+    await page.evaluate(() => {
+        const w = window as unknown as { __words: number };
+        w.__words = 0;
+        const label = document.querySelector(".angle-row label")!;
+        new MutationObserver(() => {
+            // While the name changes, the old word and the new one are each animated.
+            const animated = [...label.querySelectorAll("*")].filter((el) => el.getAnimations().length > 0);
+            w.__words = Math.max(w.__words, animated.length);
+        }).observe(label, { childList: true, subtree: true });
+    });
+    await main.getByRole("group", { name: "Gradient type" }).getByRole("button", { name: "Conic" }).click();
+    await expect(label).toHaveText(/^\s*From\s*$/, { timeout: 3000, useInnerText: true });
+    const words = await page.evaluate(() => (window as unknown as { __words: number }).__words);
+    expect(words, "the words are handed over, not swapped in one frame").toBeGreaterThanOrEqual(1);
+    const after = await box(slider);
+    expect(Math.abs(after.x - before.x), "the slider holds its place").toBeLessThan(0.5);
+    expect(consoleErrors).toEqual([]);
+});
+
+test("a refused colour is said under the field, not by the ring alone", async ({ page }) => {
+    const consoleErrors = setupEnvNoise(page);
+    const main = await openGradient(page, 390, 844);
+    await main.getByTestId("gradient-stop-bar").locator("[data-stop-id]").first().click();
+    const field = main.getByRole("textbox", { name: "Selected stop colour" });
+    await field.fill("notacolour");
+    await field.press("Enter");
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    const line = main.getByText("Not a colour", { exact: true });
+    const lineRow = main.locator(".stop-color .row-presence");
+    await expect(lineRow).toHaveAttribute("data-present", "");
+    await expect(line).toBeVisible();
+    await expect.poll(async () => (await lineRow.boundingBox())?.height ?? 0).toBeGreaterThan(14);
+    await expect.poll(() => lineRow.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeGreaterThan(0.95);
+    expect(await line.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
+    // A readable colour takes it away.
+    await field.fill("rebeccapurple");
+    await field.press("Enter");
+    await expect(lineRow).not.toHaveAttribute("data-present", "");
+    await expect.poll(async () => (await lineRow.boundingBox())?.height ?? 99).toBeLessThan(1);
+    expect(consoleErrors).toEqual([]);
+});
