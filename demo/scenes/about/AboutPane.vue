@@ -249,9 +249,11 @@ watch(
 </script>
 
 <style scoped>
-/* c60s repair: the companion is laid out unseen until it can show whole. */
+/* c60s repair: the companion is laid out unseen until it can show whole;
+ * hidden, too, so nothing in it takes focus or a pointer before it shows. */
 .about-companion[data-veiled] {
     opacity: 0;
+    visibility: hidden;
 }
 
 /* O1109 · about-pane (owner 2026-11-09: "the picker explanation pane is too
