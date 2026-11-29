@@ -183,6 +183,8 @@ export function useMixingAnimation(
     // The engine gave no WebGL2 context: every mix settles at once (its fade).
     let noPaint = false;
     let warming = 0;
+    /** Watching the pane's own arrival end, before the idle build is asked for. */
+    let arrival: MutationObserver | null = null;
     let stage: PaintStage | null = null;
     let lastTarget: PaintTarget | null = null;
     let lastRoom: PaintRoom | undefined;
@@ -319,16 +321,43 @@ export function useMixingAnimation(
     }
 
     /**
-     * Build the program while the pane is idle, reading its link only once it
-     * is done. `now`: the visitor is reaching for Mix (a hover, a focus, a
-     * finger down on it; intent before the press), so the build starts at once
-     * rather than waiting for the idle moment, and a press that comes soon
-     * after the pane opens finds it built or linking.
+     * Run `then` once the pane's own arrival has ended (a page change mounts
+     * it in its entrance, its root carrying the swap's enter classes). A
+     * context and a program built in an idle moment of the entrance hold one
+     * of its frames (under a software rasteriser, for a long time), so the
+     * idle build waits for the pane to stand.
+     */
+    function afterArrival(then: () => void) {
+        arrival?.disconnect();
+        arrival = null;
+        const root = hostRef.value?.closest<HTMLElement>("[class*='-enter-']");
+        if (!root) {
+            then();
+            return;
+        }
+        const watcher = new MutationObserver(() => {
+            if (root.isConnected && /-enter-/.test(root.className)) return;
+            watcher.disconnect();
+            if (arrival === watcher) arrival = null;
+            then();
+        });
+        arrival = watcher;
+        watcher.observe(root, { attributes: true, attributeFilter: ["class"] });
+    }
+
+    /**
+     * Build the program while the pane is idle (once it has arrived), reading
+     * its link only once it is done. `now`: the visitor is reaching for Mix (a
+     * hover, a focus, a finger down on it; intent before the press), so the
+     * build starts at once rather than waiting for the idle moment, and a
+     * press that comes soon after the pane opens finds it built or linking.
      */
     function warm(now = false) {
         if (now && renderer && !renderer.lost()) return;
         if (warming) cancelIdle(warming);
         warming = 0;
+        arrival?.disconnect();
+        arrival = null;
         if (noPaint || prefersReducedMotion.value || !hostRef.value) return;
         const step = () => {
             warming = 0;
@@ -340,7 +369,7 @@ export function useMixingAnimation(
             if (!renderer!.complete()) dropRenderer();
         };
         if (now) step();
-        else warming = idle(step);
+        else afterArrival(() => (warming = idle(step)));
     }
 
     /** The narration's end: the clock stops and the canvas gives back its pixels and leaves. */
@@ -378,6 +407,8 @@ export function useMixingAnimation(
     function release() {
         if (warming) cancelIdle(warming);
         warming = 0;
+        arrival?.disconnect();
+        arrival = null;
         park();
         dropRenderer();
     }

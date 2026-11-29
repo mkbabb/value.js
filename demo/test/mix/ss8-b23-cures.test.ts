@@ -26,6 +26,9 @@
  *     build at once (a press soon after the pane opens no longer pays it), and
  *     each chip's paint is measured on the chip's own dot, so it can be seen
  *     to swell out of it on the press's own frame.
+ *   · born red at dd7b4b045: the idle build ran inside the pane's entrance (a
+ *     page change), where a context and a program held one of its frames; it
+ *     now waits for the pane to have arrived.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
@@ -65,12 +68,16 @@ interface Rig {
     warm: (now?: boolean) => void;
     /** The press, as the Mix verb calls it before the mix lands. */
     anticipate: () => boolean;
+    /** The pane's entrance ends (the swap's enter classes leave its root). */
+    arrive: () => void;
     unmount: () => void;
 }
 
-function rig({ leaving = false, dots = false } = {}): Rig {
+function rig({ leaving = false, dots = false, arriving = false } = {}): Rig {
     const phase = ref<AnimationPhase>("idle");
     const show = ref(true);
+    // A page change mounts the pane in its entrance: its root carries the swap's classes.
+    const paneClass = ref(arriving ? "pane vj-enter-enter-from vj-enter-enter-active" : "pane");
     const onSettled = vi.fn();
     let el: HTMLElement | null = null;
     let warm: Rig["warm"] = () => {};
@@ -93,7 +100,7 @@ function rig({ leaving = false, dots = false } = {}): Rig {
                 onSettled,
             }));
             return () =>
-                h("div", { class: "pane" }, [
+                h("div", { class: paneClass.value }, [
                     h("div", {
                         class: "host",
                         ref: (c: unknown) => {
@@ -128,7 +135,17 @@ function rig({ leaving = false, dots = false } = {}): Rig {
     const size = (w: number, h: number) => {
         el!.getBoundingClientRect = () => new DOMRect(0, 0, w, h);
     };
-    return { phase, show, host: () => el!, size, onSettled, warm: (now) => warm(now), anticipate: () => anticipate(), unmount: () => w.unmount() };
+    return {
+        phase,
+        show,
+        host: () => el!,
+        size,
+        onSettled,
+        warm: (now) => warm(now),
+        anticipate: () => anticipate(),
+        arrive: () => (paneClass.value = "pane"),
+        unmount: () => w.unmount(),
+    };
 }
 
 const canvases = (host: HTMLElement) => host.querySelectorAll("canvas").length;
@@ -237,6 +254,19 @@ describe("SS-8 B23 — the narration canvas lives only as long as its narration"
         await nextTick();
         await nextTick();
         expect(renderer.dispose, "given back when the scene leaves").toHaveBeenCalledTimes(1);
+        r.unmount();
+    });
+
+    it("the idle build waits for the pane's own arrival: a build in an idle moment of the entrance would hold one of its frames", async () => {
+        vi.useFakeTimers();
+        const r = rig({ arriving: true });
+        await nextTick();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(created, "nothing is built while the pane arrives").not.toHaveBeenCalled();
+        r.arrive();
+        await nextTick();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(created, "built in the idle moment after it has arrived").toHaveBeenCalledTimes(1);
         r.unmount();
     });
 
