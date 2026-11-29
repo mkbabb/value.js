@@ -294,6 +294,30 @@ describe("SS-8 B23 — the narration canvas lives only as long as its narration"
         r.unmount();
     });
 
+    it("judge B1: a mix that lands after its press's paint began to let go takes the paint back, pours, and settles once", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Date"] });
+        const r = rig({ dots: true });
+        r.size(400, 600);
+        expect(r.anticipate()).toBe(true);
+        // A loaded page: the mix is slow to land, the press's wait runs out and
+        // its paint begins to let go of the chips.
+        await vi.advanceTimersByTimeAsync(1060);
+        const before = renderer.draw.mock.calls.length;
+        const fading = (renderer.draw.mock.calls.at(-1)![0] as { alpha: number }).alpha;
+        expect(fading, "the paint was letting go").toBeLessThan(1);
+        r.phase.value = "mixing";
+        await nextTick();
+        expect(renderer.setLanding, "it pours").toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(2500);
+        expect(r.onSettled, "and the result inks in").toHaveBeenCalledTimes(1);
+        const alphas = renderer.draw.mock.calls.slice(before).map((c) => (c[0] as { alpha: number }).alpha);
+        // Taken back with a fade (never a cut): no frame steps up by more than a fifth.
+        expect(Math.max(...alphas), "drawn whole again").toBeGreaterThan(0.95);
+        const steps = alphas.slice(1).map((a, i) => a - alphas[i]!);
+        expect(Math.max(...steps.slice(0, 8)), "taken back gradually").toBeLessThan(0.2);
+        r.unmount();
+    });
+
     it("a chip its port has scrolled out of view gives no paint", async () => {
         const r = rig({ dots: true });
         r.size(400, 600);

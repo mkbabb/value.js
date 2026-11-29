@@ -167,9 +167,9 @@ export function useMixingAnimation(
     let landed = false;
     /** Frames drawn since the mix landed (the first ones follow its long frame). */
     let calm = 0;
-    /** A narration that will not pour lifts off its chips: asked for, and the frame time it began (-1 until its first frame). */
+    /** A narration that will not pour lifts off its chips: asked for, and how far it has faded (0 to 1; a mix that lands after all takes it back the same way). */
     let lifting = false;
-    let liftedAt = -1;
+    let faded = 0;
     /** The page's time at the press, for an anticipation that the mix never follows. */
     let pressedAt = 0;
     let canvas: HTMLCanvasElement | null = null;
@@ -197,7 +197,7 @@ export function useMixingAnimation(
     }
 
     const loop = useRAFLoop(
-        ({ now, delta, frame }) => {
+        ({ delta, frame }) => {
             // The loop's first frame is the press's own (it starts in the press
             // task), and draws the narration one frame in: the press answers on
             // its own frame (judge B1). Until the mix has landed and drawn a
@@ -217,9 +217,8 @@ export function useMixingAnimation(
                 park();
                 return;
             }
-            if (lifting && liftedAt < 0) liftedAt = now;
-            const lifted = liftedAt < 0 ? 0 : (now - liftedAt) / LIFT_ABORT_MS;
-            if (lifted >= 1) {
+            faded = Math.min(1, Math.max(0, faded + ((lifting ? 1 : -1) * delta) / LIFT_ABORT_MS));
+            if (lifting && faded >= 1) {
                 park();
                 return;
             }
@@ -242,7 +241,7 @@ export function useMixingAnimation(
             if (target) {
                 const dpr = Math.min(window.devicePixelRatio || 1, 2);
                 const f = frameAt(stage, target, elapsed, lastRoom);
-                f.alpha *= 1 - lifted;
+                f.alpha *= 1 - faded;
                 renderer.draw(f, size.w, size.h, dpr);
             }
             if (!landed) return;
@@ -343,7 +342,7 @@ export function useMixingAnimation(
         landed = false;
         calm = 0;
         lifting = false;
-        liftedAt = -1;
+        faded = 0;
         lastTarget = null;
         lastRoom = undefined;
         wellEl?.removeAttribute("data-pooled");
@@ -450,7 +449,7 @@ export function useMixingAnimation(
         landed = false;
         calm = 0;
         lifting = false;
-        liftedAt = -1;
+        faded = 0;
         pressedAt = performance.now();
         loop.start();
         return true;
@@ -486,6 +485,9 @@ export function useMixingAnimation(
         stage = { ...stage!, result: resultLab, ...(outline ? { outline } : {}) };
         renderer!.setLanding(stage);
         landed = true;
+        // A press whose wait ran out (a loaded page) had begun to let its paint
+        // go: the mix has come, so the paint is taken back as it pours.
+        lifting = false;
     }
 
     // flush:"post" — the well ([data-mix-target]) mounts in the same reactive
