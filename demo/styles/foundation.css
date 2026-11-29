@@ -465,8 +465,9 @@
  * behind the track). Layout only: no lighting is touched. Gradient's Direction
  * moved to glass's `lg` rung (FIFTY-THIRD H/I: "thicker, shorter", glass's
  * interim for the discrete form): where the track is taller than the band, the
- * band is the track. */
-[data-slot="slider"]:is([data-size="sm"], [data-size="md"], [data-size="lg"]) {
+ * band is the track. The `md` rung (the picker's channel rails) keeps its own
+ * seat. */
+[data-slot="slider"]:is([data-size="sm"], [data-size="lg"]) {
     --scalar-slider-band: 1.5rem;
     min-block-size: var(--scalar-slider-band);
 }
@@ -484,7 +485,7 @@
  * the row's own label and gap. The touch-intent lock (shared/touch-intent)
  * keeps a vertical swipe on that larger target the page's. */
 @media (pointer: coarse) {
-    [data-slot="slider"]:is([data-size="sm"], [data-size="md"], [data-size="lg"]) {
+    [data-slot="slider"]:is([data-size="sm"], [data-size="lg"]) {
         --slider-touch-target: 2.75rem;
         min-block-size: var(--slider-touch-target);
         margin-block: calc((var(--scalar-slider-band) - var(--slider-touch-target)) / 2);
