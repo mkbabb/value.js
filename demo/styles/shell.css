@@ -383,7 +383,7 @@
  * under reduced transparency. There the pair solved over the bare ambient is
  * the wrong referent: in light with a dark colour every space name and
  * specimen line was near-white on the cream sheet (about 1.1:1). The sheet
- * keeps the scheme's own inks, which glass holds at 4.5:1 on that plate. */
+ * keeps the scheme's own inks, the ones glass sets its rows in on that plate. */
 .glass-floating:not([data-plate="firm"]) {
     --foreground: var(--ink-floating-primary, var(--ink-primary));
     --popover-foreground: var(--ink-floating-primary, var(--ink-primary));
