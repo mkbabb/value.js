@@ -54,51 +54,68 @@ const wellColor = computed(() =>
 // B1): the plate's own 16 px padding held an animated `height: 0` at 32 px
 // under border-box, and the column's gap added 16 more, so the press opened
 // it 48 px in one frame. From a true zero the seat also takes back the gap
-// above it (a negative margin that tweens to none). It shuts as it mounts
-// (after the narration has measured the well where it will stand), so the
-// press's first frame has nothing below it moved.
+// above it (a negative margin that tweens to none).
 //
-// The frame that first draws new content (the press's, the settle's) is the
-// heaviest of the mix: a tween begun in it loses that frame's whole length
-// (at 4x CPU 105 ms, the plate then 84% open in the next frame). So the seat
-// holds where it is through that frame and the tween begins on the next.
+// AT THE PRESS the press's own frame shows the chips' paint beginning to swell
+// (MixPane), and the plate mounts at the start of the next frame (judge B1, the
+// re-judge: a press answered within 100 ms; nothing waits). The tween is made
+// as the seat mounts, and its first frame draws it one 60 Hz frame in: the
+// seat a few px open and the controls under it beginning to slide. That frame
+// is the heaviest of the mix (the plate's style, layout and paint: 60 to
+// 100 ms at 4x CPU), and a clock that counted it would land the tween 80% open
+// on the next frame. So the next frame draws the second step, and only then
+// does the tween run on the page's clock.
+//
+// AT THE SETTLE the frame that draws the inked content is the heaviest of the
+// narration's end (at 4x CPU 60 ms), and the paint covers the dot while it
+// inks: the seat holds through that frame and grows on the next.
+const PRESS_FRAME_MS = 1000 / 60;
 const seat = useTemplateRef<HTMLElement>("seat");
 const plate = useTemplateRef<HTMLElement>("plate");
 const motion = usePreferredReducedMotion();
 const still = () => motion.value === "reduce" || typeof HTMLElement.prototype.animate !== "function";
 const hold = shallowRef<Record<string, string> | undefined>();
-function grow(from: number, gap: number) {
-    hold.value = { blockSize: `${from}px`, marginBlockStart: `${-gap}px`, overflow: "clip" };
-    requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-            const el = seat.value;
-            const inner = plate.value;
-            if (!el || !inner) {
-                hold.value = undefined;
-                return;
-            }
-            const run = el.animate(
-                [
-                    { blockSize: `${from}px`, marginBlockStart: `${-gap}px` },
-                    { blockSize: `${inner.offsetHeight}px`, marginBlockStart: "0px" },
-                ],
-                { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" },
-            );
-            const clipping = { overflow: "clip" };
-            hold.value = clipping;
-            const done = () => {
-                if (hold.value === clipping) hold.value = undefined;
-            };
-            run.finished.then(done, done);
-        }),
+function tween(from: number, gap: number, firstFrame: number) {
+    const el = seat.value;
+    const inner = plate.value;
+    if (!el || !inner) {
+        hold.value = undefined;
+        return;
+    }
+    const run = el.animate(
+        [
+            { blockSize: `${from}px`, marginBlockStart: `${-gap}px` },
+            { blockSize: `${inner.offsetHeight}px`, marginBlockStart: "0px" },
+        ],
+        { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" },
     );
+    if (firstFrame > 0) {
+        // Its first frame draws the first step; the frame after that one has
+        // been shown (the animation is ready), the second; the clock runs on
+        // from there.
+        run.pause();
+        run.currentTime = firstFrame;
+        const next = () =>
+            requestAnimationFrame(() => {
+                if (run.playState !== "paused") return;
+                run.currentTime = 2 * firstFrame;
+                run.play();
+            });
+        run.ready.then(next, () => {});
+    }
+    const clipping = { overflow: "clip" };
+    hold.value = clipping;
+    const done = () => {
+        if (hold.value === clipping) hold.value = undefined;
+    };
+    run.finished.then(done, done);
 }
 onMounted(() => {
     const el = seat.value;
     if (!el || !ghost || still()) return;
     // The column's gap above the seat (it is the column's last child).
     const gap = el.previousElementSibling && el.parentElement ? parseFloat(getComputedStyle(el.parentElement).rowGap) || 0 : 0;
-    grow(0, gap);
+    tween(0, gap, PRESS_FRAME_MS);
 });
 let heightBefore = 0;
 watch(
@@ -111,7 +128,10 @@ watch(
 watch(
     () => ghost,
     () => {
-        if (seat.value && heightBefore && !still()) grow(heightBefore, 0);
+        if (!seat.value || !heightBefore || still()) return;
+        const from = heightBefore;
+        hold.value = { blockSize: `${from}px`, overflow: "clip" };
+        requestAnimationFrame(() => requestAnimationFrame(() => tween(from, 0, 0)));
     },
     { flush: "post" },
 );

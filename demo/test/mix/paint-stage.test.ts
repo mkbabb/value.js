@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
     ANTICIPATE_MS,
+    ANTICIPATE_SWELL,
     ARRIVE_MS,
     END_MS,
     FOLD_END_MS,
@@ -13,6 +14,7 @@ import {
     LIFT_MS,
     OUTLINE_SAMPLES,
     POOL_SWELL,
+    PRESS_FRAME_MS,
     SETTLE_MS,
     outlineAt,
     outlineRadii,
@@ -103,6 +105,80 @@ describe("anticipation and the pour", () => {
         const head = drop.reduce((a, b) => (b.r > a.r ? b : a));
         expect(dist(paintAt(f, stage, head.x, head.y), GOLD)).toBeLessThan(0.02);
         expect(f.mix).toBe(0);
+    });
+});
+
+describe("the press answers on its own frame (judge B1)", () => {
+    // Glass's large chips as color.babb.dev lays them out at 390 (28 Nov): 53 px
+    // dots, 65 px apart, wearing the seeded silhouettes of brown and of
+    // oklch(85% 0.16 95) (their computed corner radii).
+    const D = 53;
+    const pct = (v: string) => (parseFloat(v) / 100) * D;
+    const cornersOf = (radii: string[]) => radii.map((v) => v.split(" ").map(pct) as [number, number]);
+    const brownChip = outlineRadii(D, D, cornersOf(["49.4872% 35.7302%", "50.5128% 68.4317%", "45.2098% 31.5683%", "54.7902% 64.2698%"]));
+    const goldChip = outlineRadii(D, D, cornersOf(["45.5059% 25.4385%", "54.4941% 44.8601%", "23.5472% 55.1399%", "76.4528% 74.5615%"]));
+    const R = D / 2 + 0.75;
+    const chips: PaintStage = {
+        sources: [
+            { x: 56.5, y: 274.9, r: R, lab: BROWN, outline: brownChip },
+            { x: 121.5, y: 274.9, r: R, lab: GOLD, outline: goldChip },
+        ],
+        result: RESULT,
+    };
+    const below: PaintTarget = { x: 70, y: 560, r: 36 };
+    /** The paint's edge from chip `i`'s centre along angle `a`, found by walking out. */
+    const edgeOf = (t: number, i: number, a: number) => {
+        const f = frameAt(chips, below, t);
+        const s = chips.sources[i]!;
+        let r = 0;
+        while (r < 3 * s.r && fieldAt(f, s.x + Math.cos(a) * r, s.y + Math.sin(a) * r) >= 1) r += 0.05;
+        return r;
+    };
+    const angles = Array.from({ length: 36 }, (_, k) => -Math.PI + (2 * Math.PI * k) / 36);
+
+    it("at rest each chip's paint lies on the chip's own outline, a hair past it", () => {
+        for (const [i, s] of chips.sources.entries()) {
+            for (const a of angles) {
+                const chip = (D / 2) * outlineAt(s.outline!, Math.cos(a), Math.sin(a));
+                const e = edgeOf(0, i, a);
+                expect(e, `chip ${i} at ${a.toFixed(2)} rad`).toBeGreaterThanOrEqual(chip);
+                expect(e - chip, `chip ${i} at ${a.toFixed(2)} rad: never a second shape beside it`).toBeLessThan(1.5);
+            }
+        }
+    });
+
+    it("the press's own frame already shows each chip's paint swelling out of it, all the way round", () => {
+        for (const i of [0, 1]) {
+            for (const a of angles) {
+                const rest = edgeOf(0, i, a);
+                expect(edgeOf(PRESS_FRAME_MS, i, a) - rest, `chip ${i} at ${a.toFixed(2)} rad`).toBeGreaterThan(0.5);
+            }
+        }
+    });
+
+    it("by the anticipation's end the swell reads: an eighth of the chip's radius, round its own shape", () => {
+        expect(ANTICIPATE_SWELL).toBeGreaterThanOrEqual(0.1);
+        for (const a of angles) {
+            const rest = edgeOf(0, 0, a);
+            const swollen = edgeOf(ANTICIPATE_MS, 0, a);
+            expect(swollen / rest, `at ${a.toFixed(2)} rad`).toBeCloseTo(1 + ANTICIPATE_SWELL, 1);
+            expect(swollen - rest, `at ${a.toFixed(2)} rad`).toBeGreaterThan(2.5);
+        }
+    });
+
+    it("swollen, two neighbouring chips' paints never touch", () => {
+        const f = frameAt(chips, below, ANTICIPATE_MS);
+        const [a, b] = chips.sources;
+        // Every point between them is outside one of the two (each chip's paint
+        // stays inside its own box grown by the swell).
+        for (let x = a!.x; x <= b!.x; x += 0.5) {
+            for (let y = a!.y - 40; y <= a!.y + 40; y += 0.5) {
+                const inA = Math.hypot(x - a!.x, y - a!.y) <= a!.r * (1 + ANTICIPATE_SWELL) * outlineAt(a!.outline!, x - a!.x, y - a!.y);
+                const inB = Math.hypot(x - b!.x, y - b!.y) <= b!.r * (1 + ANTICIPATE_SWELL) * outlineAt(b!.outline!, x - b!.x, y - b!.y);
+                expect(inA && inB, `${x}, ${y}`).toBe(false);
+            }
+        }
+        expect(fieldAt(f, (a!.x + b!.x) / 2, a!.y)).toBeLessThan(1);
     });
 });
 

@@ -57,6 +57,8 @@ const emit = defineEmits<{
     "update:hueMethod": [value: HueInterpolationMethod];
     "update:leftoverStrategy": [value: LeftoverStrategy];
     mix: [];
+    /** A hover, focus or finger down on Mix: the press is coming. */
+    intent: [];
 }>();
 
 const STRATEGIES: LeftoverStrategy[] = ["discard", "repeat", "distribute"];
@@ -120,6 +122,9 @@ const strategyLabels: Record<LeftoverStrategy, string> = {
             :disabled="!canMix"
             class="mt-3 h-10 gap-2 font-medium"
             data-testid="mix-verb"
+            @pointerenter="emit('intent')"
+            @pointerdown="emit('intent')"
+            @focus="emit('intent')"
             @click="emit('mix')"
         >
             <Blend class="w-4 h-4" />

@@ -7,7 +7,8 @@
  *
  * The narration, in four beats on one clock:
  *
- *   anticipate  0 → ANTICIPATE_MS        each chip's paint bulges
+ *   anticipate  0 → ANTICIPATE_MS        each chip's paint, on the chip's own
+ *                                        outline, swells out of it
  *   pour        → ARRIVE_MS              a drop pulls out of each chip on a
  *                                        neck that stretches and snaps, then
  *                                        flows, stretched along its path, to
@@ -34,6 +35,19 @@ import { clamp, lerp } from "@mkbabb/value.js/math";
 import { easeInOutCubic, easeOutCubic, smoothStep3 } from "@mkbabb/value.js/easing";
 
 export const ANTICIPATE_MS = 120;
+/**
+ * How far a chip's paint swells past the chip in the anticipation: an eighth
+ * of its radius (3 px round a 53 px chip, which then reads 60 px across),
+ * enough to be seen leaving the chip's edge, short of the next chip.
+ */
+export const ANTICIPATE_SWELL = 0.12;
+/**
+ * The press answers on its own frame (judge B1; STUDY 2.11, a press answered
+ * within 100 ms): the narration's first frame is drawn one 60 Hz frame in, so
+ * the frame that follows the press already shows the paint beginning to swell,
+ * never the rest it was pressed from.
+ */
+export const PRESS_FRAME_MS = 1000 / 60;
 /** The drops reach the pool together (a chord, not a queue). */
 export const ARRIVE_MS = 640;
 /** The paints have converged on the mix. */
@@ -72,6 +86,12 @@ export interface PaintSource {
     y: number;
     r: number;
     lab: Lab;
+    /**
+     * The chip's own outline (`outlineRadii`, over `r`): its paint sits on it at
+     * the press and swells out of it, so the chip itself is seen to fill and
+     * bulge. Absent (a palette's pigments), the paint is round.
+     */
+    outline?: readonly number[];
 }
 
 export interface PaintTarget {
@@ -95,7 +115,8 @@ export interface PaintStage {
  * One blob of paint. `group` keeps a source's blobs together (-1 is the pool
  * body, which joins every group); `paint` is the index of the source colour it
  * carries (-1 carries none: the body gives the pool its outline, the drops
- * inside it give it its colours).
+ * inside it give it its colours). An `anchor` (the paint on its chip) takes
+ * its source's outline.
  */
 export interface Blob {
     x: number;
@@ -103,6 +124,7 @@ export interface Blob {
     r: number;
     group: number;
     paint: number;
+    anchor?: boolean;
 }
 
 /** The box the swollen pool must stay inside across (the result plate), stage px. */
@@ -127,6 +149,8 @@ export interface PaintFrame {
     shape: number;
     /** The dot's outline (the stage's), when it has one. */
     outline?: readonly number[];
+    /** Each source's chip outline, by source index, where it has one. */
+    chips?: readonly (readonly number[] | undefined)[];
 }
 
 // ── sRGB bytes ↔ OKLab (Björn Ottosson's matrices) ──────────────────────────
@@ -330,11 +354,12 @@ export function frameAt(stage: PaintStage, well: PaintTarget, t: number, room?: 
         const depart = departAt(i, n);
         const bulge = easeOutCubic(clamp(t / ANTICIPATE_MS, 0, 1));
 
-        // The anchor: the chip's own paint, bulging, then giving itself to the
-        // drop (the neck between them stretches and snaps as the drop leaves).
+        // The anchor: the chip's own paint, on the chip's own outline, swelling
+        // out of it, then giving itself to the drop (the neck between them
+        // stretches and snaps as the drop leaves).
         const leave = smoothStep3(clamp((t - depart) / 300, 0, 1));
-        const anchorR = s.r * (1 + 0.1 * bulge) * (1 - leave);
-        if (anchorR > 0.5) blobs.push({ x: s.x, y: s.y, r: anchorR, group: i, paint: i });
+        const anchorR = s.r * (1 + ANTICIPATE_SWELL * bulge) * (1 - leave);
+        if (anchorR > 0.5) blobs.push({ x: s.x, y: s.y, r: anchorR, group: i, paint: i, ...(s.outline ? { anchor: true } : {}) });
 
         if (t <= depart) continue;
         const seat = ringSeat(i, n, target, swell, Math.max(t, ARRIVE_MS));
@@ -376,6 +401,7 @@ export function frameAt(stage: PaintStage, well: PaintTarget, t: number, room?: 
         pool: { x: target.x, y: target.y, r: Math.max(swell, 1) },
         shape: stage.outline ? shapeAt(t) : 0,
         ...(stage.outline ? { outline: stage.outline } : {}),
+        ...(stage.sources.some((s) => s.outline) ? { chips: stage.sources.map((s) => s.outline) } : {}),
     };
 }
 
@@ -392,8 +418,15 @@ function bodyScale(frame: PaintFrame, dx: number, dy: number): number {
     return lerp(1, outlineAt(frame.outline, dx, dy), frame.shape);
 }
 
+/** A blob's reach along `(dx, dy)`: the body's, an anchor's chip outline, or round. */
+function blobScale(frame: PaintFrame, b: Blob, dx: number, dy: number): number {
+    if (b.group < 0) return bodyScale(frame, dx, dy);
+    const chip = b.anchor ? frame.chips?.[b.group] : undefined;
+    return chip ? outlineAt(chip, dx, dy) : 1;
+}
+
 function kernel(frame: PaintFrame, b: Blob, x: number, y: number): number {
-    const R = b.r * REACH * (b.group < 0 ? bodyScale(frame, x - b.x, y - b.y) : 1);
+    const R = b.r * REACH * blobScale(frame, b, x - b.x, y - b.y);
     const q = 1 - ((x - b.x) ** 2 + (y - b.y) ** 2) / (R * R);
     return q > 0 ? (q * q) / ISO : 0;
 }
@@ -460,7 +493,8 @@ export function frameBounds(frame: PaintFrame): { x0: number; y0: number; x1: nu
     let y1 = -Infinity;
     const widest = frame.outline && frame.shape > 0 ? lerp(1, Math.max(...frame.outline), frame.shape) : 1;
     for (const b of frame.blobs) {
-        const R = b.r * REACH * (b.group < 0 ? widest : 1);
+        const chip = b.anchor ? frame.chips?.[b.group] : undefined;
+        const R = b.r * REACH * (b.group < 0 ? widest : chip ? Math.max(...chip) : 1);
         x0 = Math.min(x0, b.x - R);
         y0 = Math.min(y0, b.y - R);
         x1 = Math.max(x1, b.x + R);

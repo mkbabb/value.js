@@ -22,6 +22,10 @@
  *     across narrations while the pane lives.
  *   · c60g repair: a re-mix narrates although the leaving plate's well (hidden,
  *     no box) still stands first in the document; the shown well is the target.
+ *   · the re-judge's B1 (c60g, born red at 372c5492f): a reach for Mix starts the
+ *     build at once (a press soon after the pane opens no longer pays it), and
+ *     each chip's paint is measured on the chip's own dot, so it can be seen
+ *     to swell out of it on the press's own frame.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
@@ -32,6 +36,7 @@ const renderer = {
     draw: vi.fn(),
     dispose: vi.fn(),
     setStage: vi.fn(),
+    setLanding: vi.fn(),
     pending: () => false,
     complete: () => true,
     lost: () => false,
@@ -46,6 +51,7 @@ vi.mock("../../workbenches/mix/MixAnimationCanvas/composables/paintRenderer", ()
 }));
 
 import { useMixingAnimation } from "../../workbenches/mix/MixAnimationCanvas/composables/useMixingAnimation";
+import { LANDING_COVER, outlineRadii, type PaintStage } from "../../workbenches/mix/MixAnimationCanvas/composables/paintStage";
 import type { AnimationPhase } from "../../workbenches/mix/composables/useMixingState";
 
 interface Rig {
@@ -55,23 +61,37 @@ interface Rig {
     /** Give the host the laid-out box it would have. */
     size: (w: number, h: number) => void;
     onSettled: ReturnType<typeof vi.fn>;
+    /** The composable's build, as the Mix verb's intent calls it. */
+    warm: (now?: boolean) => void;
+    /** The press, as the Mix verb calls it before the mix lands. */
+    anticipate: () => boolean;
     unmount: () => void;
 }
 
-function rig({ leaving = false } = {}): Rig {
+function rig({ leaving = false, dots = false } = {}): Rig {
     const phase = ref<AnimationPhase>("idle");
     const show = ref(true);
     const onSettled = vi.fn();
     let el: HTMLElement | null = null;
+    let warm: Rig["warm"] = () => {};
+    let anticipate: Rig["anticipate"] = () => false;
+    // A chip as glass lays it out: its WatercolorDot inside, wearing its seeded corners.
+    const chip = (css: string) =>
+        h("span", { "data-mix-source": "", "data-mix-color": css }, dots ? [
+            h("span", {
+                class: "watercolor-swatch",
+                style: { borderTopLeftRadius: "30% 60%", borderTopRightRadius: "70% 40%", borderBottomRightRadius: "45% 60%", borderBottomLeftRadius: "55% 40%" },
+            }),
+        ] : []);
 
     const Scene = defineComponent({
         name: "MixScene",
         setup() {
             const hostRef = shallowRef<HTMLElement | null>(null);
-            useMixingAnimation(hostRef, phase, {
+            ({ warm, anticipate } = useMixingAnimation(hostRef, phase, {
                 result: ref({ type: "color", css: "rgb(10 20 30)" } as never),
                 onSettled,
-            });
+            }));
             return () =>
                 h("div", { class: "pane" }, [
                     h("div", {
@@ -81,8 +101,8 @@ function rig({ leaving = false } = {}): Rig {
                             hostRef.value = (c as HTMLElement) ?? null;
                         },
                     }),
-                    h("span", { "data-mix-source": "", "data-mix-color": "rgb(200 40 40)" }),
-                    h("span", { "data-mix-source": "", "data-mix-color": "rgb(240 200 40)" }),
+                    chip("rgb(200 40 40)"),
+                    chip("rgb(240 200 40)"),
                     // A re-mix: the inked plate's well is leaving (hidden, no box), ahead of the new one.
                     ...(leaving ? [h("span", { "data-mix-target": "", class: "leaving" })] : []),
                     h("span", { "data-mix-target": "", class: "shown" }),
@@ -98,10 +118,17 @@ function rig({ leaving = false } = {}): Rig {
     // jsdom lays nothing out: the well is given the box a laid-out 72 px dot has.
     const well = document.querySelector<HTMLElement>("[data-mix-target].shown")!;
     well.getBoundingClientRect = () => new DOMRect(40, 400, 72, 72);
+    // And each chip the box glass's large chip has (its dot 53 px), 65 px apart.
+    document.querySelectorAll<HTMLElement>("[data-mix-source]").forEach((chip, i) => {
+        chip.getBoundingClientRect = () => new DOMRect(29 + 65 * i, 247, 55, 60);
+    });
+    document.querySelectorAll<HTMLElement>("[data-mix-source] .watercolor-swatch").forEach((dot, i) => {
+        dot.getBoundingClientRect = () => new DOMRect(30 + 65 * i, 248, 53, 53);
+    });
     const size = (w: number, h: number) => {
         el!.getBoundingClientRect = () => new DOMRect(0, 0, w, h);
     };
-    return { phase, show, host: () => el!, size, onSettled, unmount: () => w.unmount() };
+    return { phase, show, host: () => el!, size, onSettled, warm: (now) => warm(now), anticipate: () => anticipate(), unmount: () => w.unmount() };
 }
 
 const canvases = (host: HTMLElement) => host.querySelectorAll("canvas").length;
@@ -112,6 +139,7 @@ describe("SS-8 B23 — the narration canvas lives only as long as its narration"
         renderer.draw.mockClear();
         renderer.dispose.mockClear();
         renderer.setStage.mockClear();
+        renderer.setLanding.mockClear();
         created.mockClear();
         vi.useRealTimers();
         document.body.innerHTML = "";
@@ -202,12 +230,102 @@ describe("SS-8 B23 — the narration canvas lives only as long as its narration"
         }
         expect(created, "one build serves every mix").toHaveBeenCalledTimes(1);
         expect(renderer.setStage, "each mix sets its own paints").toHaveBeenCalledTimes(2);
+        expect(renderer.setLanding, "and lands its own mix").toHaveBeenCalledTimes(2);
         expect(renderer.dispose).not.toHaveBeenCalled();
 
         r.show.value = false;
         await nextTick();
         await nextTick();
         expect(renderer.dispose, "given back when the scene leaves").toHaveBeenCalledTimes(1);
+        r.unmount();
+    });
+
+    it("judge B1: a reach for Mix (intent before the press) builds the program at once, before the idle moment", async () => {
+        vi.useFakeTimers();
+        const r = rig();
+        await nextTick();
+        expect(created, "the idle moment has not come").not.toHaveBeenCalled();
+        r.warm(true);
+        expect(created, "built at the reach, not at the press").toHaveBeenCalledTimes(1);
+        // The idle build that was waiting finds it built; a second reach is free.
+        await vi.advanceTimersByTimeAsync(2000);
+        r.warm(true);
+        expect(created).toHaveBeenCalledTimes(1);
+        r.phase.value = "mixing";
+        await nextTick();
+        expect(canvases(r.host()), "the press pours on it").toBe(1);
+        expect(created).toHaveBeenCalledTimes(1);
+        r.unmount();
+    });
+
+    it("judge B1: the press begins the paint on the chips alone, and the mix lands into that same narration", async () => {
+        const r = rig({ dots: true });
+        r.size(400, 600);
+        expect(r.anticipate(), "the press begins the narration").toBe(true);
+        const canvas = r.host().querySelector("canvas");
+        expect(canvas, "drawn on the press's own frame: the canvas is in place").not.toBeNull();
+        expect(renderer.setStage).toHaveBeenCalledTimes(1);
+        expect(renderer.setLanding, "the mix has not landed").not.toHaveBeenCalled();
+        expect(r.onSettled).not.toHaveBeenCalled();
+        // A second press while it stands begins nothing more.
+        expect(r.anticipate()).toBe(false);
+
+        r.phase.value = "mixing";
+        await nextTick();
+        expect(r.host().querySelector("canvas"), "the same narration").toBe(canvas);
+        expect(renderer.setStage, "its paints are not set again").toHaveBeenCalledTimes(1);
+        const landing = renderer.setLanding.mock.calls[0]![0] as PaintStage;
+        expect(landing.outline, "it pours into the well's own dot").toBeDefined();
+        expect(created).toHaveBeenCalledTimes(1);
+        expect(r.onSettled).not.toHaveBeenCalled();
+        r.unmount();
+    });
+
+    it("judge B1: a press whose mix has nowhere to pour lets its paint go and settles once", async () => {
+        const r = rig({ dots: true });
+        r.size(400, 600);
+        expect(r.anticipate()).toBe(true);
+        // The well its port hides: no box.
+        document.querySelector<HTMLElement>("[data-mix-target].shown")!.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+        r.phase.value = "mixing";
+        await nextTick();
+        expect(renderer.setLanding, "nothing pours").not.toHaveBeenCalled();
+        expect(r.onSettled, "the result inks in at once").toHaveBeenCalledTimes(1);
+        r.unmount();
+    });
+
+    it("a chip its port has scrolled out of view gives no paint", async () => {
+        const r = rig({ dots: true });
+        r.size(400, 600);
+        const [first] = document.querySelectorAll<HTMLElement>("[data-mix-source]");
+        first!.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+        expect(r.anticipate()).toBe(true);
+        const stage = renderer.setStage.mock.calls[0]![0] as PaintStage;
+        expect(stage.sources, "only the chip in view").toHaveLength(1);
+        expect(stage.sources[0]!.x).toBe(30 + 65 + 26.5);
+        r.unmount();
+    });
+
+    it("judge B1: each chip's paint takes the chip's own dot, its centre, size and outline", async () => {
+        const r = rig({ dots: true });
+        r.size(400, 600);
+        r.phase.value = "mixing";
+        await nextTick();
+        const stage = renderer.setStage.mock.calls[0]![0] as PaintStage;
+        expect(stage.sources).toHaveLength(2);
+        expect(renderer.setLanding).toHaveBeenCalledTimes(1);
+        for (const [i, s] of stage.sources.entries()) {
+            expect([s.x, s.y], "on the dot's centre").toEqual([30 + 65 * i + 26.5, 248 + 26.5]);
+            expect(s.r, "the dot's radius, a hair past its edge").toBeCloseTo(26.5 + LANDING_COVER, 6);
+            expect(s.outline, "the dot's own outline").toEqual(
+                outlineRadii(53, 53, [
+                    [0.3 * 53, 0.6 * 53],
+                    [0.7 * 53, 0.4 * 53],
+                    [0.45 * 53, 0.6 * 53],
+                    [0.55 * 53, 0.4 * 53],
+                ]),
+            );
+        }
         r.unmount();
     });
 });

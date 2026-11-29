@@ -13,9 +13,18 @@ const emit = defineEmits<{ settled: [] }>();
 
 const hostRef = useTemplateRef<HTMLDivElement>("paintHost");
 
-useMixingAnimation(hostRef, toRef(() => phase), {
+const { warm, anticipate } = useMixingAnimation(hostRef, toRef(() => phase), {
     result: toRef(() => result),
     onSettled: () => emit("settled"),
+});
+
+defineExpose({
+    /** The visitor is reaching for Mix: build the paint's program now if the
+     *  pane's idle moment has not come yet (intent before the press). */
+    warm: () => warm(true),
+    /** The press: each chip's paint begins to swell on this frame; true when
+     *  it has (the mix then lands on the task after the frame is shown). */
+    anticipate,
 });
 </script>
 

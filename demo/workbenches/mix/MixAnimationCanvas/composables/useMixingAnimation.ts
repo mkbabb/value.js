@@ -30,6 +30,16 @@
  * unmounts. A narration cut short SETTLES (the result was computed at
  * `startMix`; the paint is its telling, never its substance).
  *
+ * THE PRESS ANSWERS FIRST (judge B1, the re-judge: a press answered within
+ * 100 ms on the throttled phone). The result plate's entrance restyles the
+ * whole pane (a node joining it makes the engine match the shell's :has()
+ * rules over all of it), and with the plate's own mount that cost the press
+ * 70 to 90 ms at 4x CPU before its first frame could show. So the press
+ * begins the narration on the chips alone (`anticipate`: each chip's paint
+ * swells out of it) and that frame is shown; the mix (the plate, its well)
+ * lands on the task after it (`arm`), and the narration pours into it. The
+ * anticipation holds at its swell until the well is there.
+ *
  * REDUCED MOTION. No pour, no fold: `arm` settles at once and the result
  * plate fades its ink in (MixResultDisplay). No renderer (an engine without
  * WebGL2, a program that does not build) settles the same way.
@@ -42,7 +52,18 @@ import { useRAFLoop } from "@mkbabb/glass-ui/motion-core";
 import { colorToRgb255, parseColorIn } from "../../../../color-session/color-utils";
 import type { AnimationPhase, MixResult } from "../../composables/useMixingState";
 import type { PaintRoom, PaintSource, PaintStage, PaintTarget } from "./paintStage";
-import { ARRIVE_MS, END_MS, MAX_SOURCES, SETTLE_MS, frameAt, outlineRadii, srgbBytesToOklab } from "./paintStage";
+import {
+    ANTICIPATE_MS,
+    ARRIVE_MS,
+    END_MS,
+    LANDING_COVER,
+    MAX_SOURCES,
+    PRESS_FRAME_MS,
+    SETTLE_MS,
+    frameAt,
+    outlineRadii,
+    srgbBytesToOklab,
+} from "./paintStage";
 import { createPaintRenderer, type PaintRenderer } from "./paintRenderer";
 
 export { END_MS as MIX_END_MS, SETTLE_MS as MIX_SETTLE_MS } from "./paintStage";
@@ -92,12 +113,13 @@ function shownShare(el: Element, stage: Element): number {
 }
 
 /**
- * The result dot's own outline, read off the awaiting well's seeded silhouette
- * (the WatercolorDot's four elliptical corners; the inked dot wears the same
- * seed): the shape the pool lands on (judge B3).
+ * A WatercolorDot's own outline, read off its seeded silhouette (its four
+ * elliptical corners): the result well's, which the pool lands on (judge B3;
+ * the inked dot wears the same seed), and each chip's, which its paint swells
+ * out of at the press.
  */
-function outlineOf(well: Element): number[] | undefined {
-    const dot = well.querySelector<HTMLElement>(".watercolor-swatch") ?? well;
+function outlineOf(el: Element): number[] | undefined {
+    const dot = el.querySelector<HTMLElement>(".watercolor-swatch") ?? el;
     const b = dot.getBoundingClientRect();
     if (b.width <= 0 || b.height <= 0) return undefined;
     const cs = getComputedStyle(dot);
@@ -112,6 +134,11 @@ function outlineOf(well: Element): number[] | undefined {
         [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(corner),
     );
 }
+
+/** An anticipation the mix has not followed by then lets its paint go. */
+const ANTICIPATION_WAIT_MS = 1000;
+/** A narration that will not pour lifts off its chips over this long. */
+const LIFT_ABORT_MS = 120;
 
 const idle = (cb: () => void): number =>
     typeof requestIdleCallback === "function" ? requestIdleCallback(cb, { timeout: 1000 }) : window.setTimeout(cb, 120);
@@ -134,6 +161,17 @@ export function useMixingAnimation(
     { result, onSettled }: MixingAnimationOptions,
 ) {
     let settledFired = false;
+    /** The narration's own time (ms), from the press. */
+    let elapsed = 0;
+    /** The mix has landed: its result and its well are known (`arm`). */
+    let landed = false;
+    /** Frames drawn since the mix landed (the first ones follow its long frame). */
+    let calm = 0;
+    /** A narration that will not pour lifts off its chips: asked for, and the frame time it began (-1 until its first frame). */
+    let lifting = false;
+    let liftedAt = -1;
+    /** The page's time at the press, for an anticipation that the mix never follows. */
+    let pressedAt = 0;
     let canvas: HTMLCanvasElement | null = null;
     let renderer: PaintRenderer | null = null;
     // The engine gave no WebGL2 context: every mix settles at once (its fade).
@@ -159,9 +197,29 @@ export function useMixingAnimation(
     }
 
     const loop = useRAFLoop(
-        ({ elapsed }) => {
+        ({ now, delta, frame }) => {
+            // The loop's first frame is the press's own (it starts in the press
+            // task), and draws the narration one frame in: the press answers on
+            // its own frame (judge B1). Until the mix has landed and drawn a
+            // frame past it, a long frame (the plate's mount: 60 to 100 ms at
+            // 4x CPU) counts as one step rather than skip the anticipation
+            // whole; from there the narration keeps the page's clock.
+            elapsed += frame === 0 ? PRESS_FRAME_MS : calm < 2 ? Math.min(delta, PRESS_FRAME_MS) : delta;
+            if (landed) calm++;
+            // The swell holds until the mix lands (its plate's well is the pour's
+            // destination); a press the mix never follows lets its paint go.
+            if (!landed) {
+                elapsed = Math.min(elapsed, ANTICIPATE_MS);
+                if (performance.now() - pressedAt > ANTICIPATION_WAIT_MS) lift();
+            }
             const host = hostRef.value;
             if (!renderer || !stage || !canvas || !host) {
+                park();
+                return;
+            }
+            if (lifting && liftedAt < 0) liftedAt = now;
+            const lifted = liftedAt < 0 ? 0 : (now - liftedAt) / LIFT_ABORT_MS;
+            if (lifted >= 1) {
                 park();
                 return;
             }
@@ -177,10 +235,17 @@ export function useMixingAnimation(
             if (elapsed >= ARRIVE_MS - 60 && wellEl && !wellEl.hasAttribute("data-pooled")) {
                 wellEl.setAttribute("data-pooled", "");
             }
-            if (lastTarget) {
+            // Before the mix lands only the chips' paint is drawn (nothing has
+            // left a chip yet), so the pool's place is not needed: the first
+            // chip stands for it.
+            const target = lastTarget ?? (landed ? null : { x: stage.sources[0]!.x, y: stage.sources[0]!.y, r: 1 });
+            if (target) {
                 const dpr = Math.min(window.devicePixelRatio || 1, 2);
-                renderer.draw(frameAt(stage, lastTarget, elapsed, lastRoom), size.w, size.h, dpr);
+                const f = frameAt(stage, target, elapsed, lastRoom);
+                f.alpha *= 1 - lifted;
+                renderer.draw(f, size.w, size.h, dpr);
             }
+            if (!landed) return;
             if (elapsed >= SETTLE_MS) settle();
             if (elapsed >= END_MS) park();
         },
@@ -246,8 +311,15 @@ export function useMixingAnimation(
         return true;
     }
 
-    /** Build the program while the pane is idle, reading its link only once it is done. */
-    function warm() {
+    /**
+     * Build the program while the pane is idle, reading its link only once it
+     * is done. `now`: the visitor is reaching for Mix (a hover, a focus, a
+     * finger down on it; intent before the press), so the build starts at once
+     * rather than waiting for the idle moment, and a press that comes soon
+     * after the pane opens finds it built or linking.
+     */
+    function warm(now = false) {
+        if (now && renderer && !renderer.lost()) return;
         if (warming) cancelIdle(warming);
         warming = 0;
         if (noPaint || prefersReducedMotion.value || !hostRef.value) return;
@@ -260,13 +332,18 @@ export function useMixingAnimation(
             }
             if (!renderer!.complete()) dropRenderer();
         };
-        warming = idle(step);
+        if (now) step();
+        else warming = idle(step);
     }
 
     /** The narration's end: the clock stops and the canvas gives back its pixels and leaves. */
     function park() {
         loop.stop();
         stage = null;
+        landed = false;
+        calm = 0;
+        lifting = false;
+        liftedAt = -1;
         lastTarget = null;
         lastRoom = undefined;
         wellEl?.removeAttribute("data-pooled");
@@ -298,30 +375,31 @@ export function useMixingAnimation(
         dropRenderer();
     }
 
-    function arm() {
-        park();
-        settledFired = false;
+    /** The paint lets go of its chips (a fade, never a cut) and the canvas is parked. */
+    function lift() {
+        lifting = true;
+    }
 
-        const host = hostRef.value;
-        const mixed = resultCss();
-        if (prefersReducedMotion.value || !host || !host.parentElement || !mixed) {
-            settle();
-            return;
-        }
-        // The canvas joins the host before anything is read. A node joining the
-        // pane makes the engine match the shell's :has() rules over the whole
-        // pane again; joined first, that pass is the one the plate's entrance
-        // needs anyway, and the reads below and after (the plate's own) find
-        // the style worked out. Joined after them, it cost a second pass in
-        // the press (14 ms at 4x CPU).
-        const ready = ensureRenderer() && renderer!.complete();
-        if (ready) host.appendChild(canvas!);
-        const resultLab = labOf(mixed);
-        const hostBox = host.getBoundingClientRect();
+    /** Each selected chip's paint (a palette card's first few pigments) that is in view, measured where it stands. */
+    function sourcesIn(pane: Element, hostBox: DOMRect): PaintSource[] {
         const sources: PaintSource[] = [];
-        for (const el of host.parentElement.querySelectorAll<HTMLElement>("[data-mix-source]")) {
-            const at = rectIn(el, hostBox);
+        for (const el of pane.querySelectorAll<HTMLElement>("[data-mix-source]")) {
+            // A chip its port has scrolled out of view gives no paint: drawn
+            // where it stands, the paint would lie over the pane's head.
+            if (shownShare(el, pane) < 0.5) continue;
             const pigments = pigmentsOf(el);
+            // A chip's paint sits on the chip's own dot, on its outline, a hair
+            // past its wet edge (as the pool lands on the result's), so at the
+            // press the chip itself is seen to fill and swell.
+            const dot = el.dataset.mixColor ? el.querySelector(".watercolor-swatch") : null;
+            const outline = dot ? outlineOf(dot) : undefined;
+            if (dot && outline) {
+                const lab = labOf(pigments[0]!);
+                const at = rectIn(dot, hostBox);
+                if (lab && sources.length < MAX_SOURCES) sources.push({ ...at, r: at.r + LANDING_COVER, lab, outline });
+                continue;
+            }
+            const at = rectIn(el, hostBox);
             pigments.forEach((css, i) => {
                 const lab = labOf(css);
                 if (!lab || sources.length >= MAX_SOURCES) return;
@@ -330,30 +408,84 @@ export function useMixingAnimation(
                 sources.push({ x: at.x + spread, y: at.y, r: Math.max(8, Math.min(at.r, 22)), lab });
             });
         }
-        const well = measureWell(host, hostBox);
-        if (!resultLab || sources.length === 0 || !lastTarget || !well || shownShare(well, host.parentElement) < 0.5) {
-            park();
-            settle();
-            return;
-        }
-        const outline = outlineOf(well);
-        // Normally built while the pane was idle; a press before that built it above.
-        if (!ready) {
-            dropRenderer();
-            park();
-            settle();
-            return;
-        }
+        return sources;
+    }
 
+    /**
+     * THE PRESS: the narration begins on the chips alone, drawn on the press's
+     * own frame (each chip's paint begins to swell). True when it has begun;
+     * false when there is nothing to draw (reduced motion, no paint, no chips, a
+     * narration in flight), and the mix then lands at once.
+     */
+    function anticipate(): boolean {
+        if (stage || prefersReducedMotion.value || noPaint) return false;
+        const host = hostRef.value;
+        if (!host?.parentElement) return false;
+        // Normally built while the pane was idle; a press before that builds it here.
+        if (!ensureRenderer() || !renderer!.complete()) {
+            dropRenderer();
+            return false;
+        }
+        // The canvas joins the host before anything is read: a node joining
+        // the pane makes the engine match the shell's :has() rules over the
+        // whole pane, and the reads below then find that pass done once.
+        host.appendChild(canvas!);
+        const hostBox = host.getBoundingClientRect();
+        const sources = sourcesIn(host.parentElement, hostBox);
+        if (sources.length === 0) {
+            park();
+            return false;
+        }
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         size = { w: hostBox.width, h: hostBox.height };
         canvas!.style.width = `${size.w}px`;
         canvas!.style.height = `${size.h}px`;
         canvas!.width = Math.round(size.w * dpr);
         canvas!.height = Math.round(size.h * dpr);
-        stage = { sources, result: resultLab, ...(outline ? { outline } : {}) };
+        // The mix is not known yet; the chips' own paint is all that is drawn.
+        stage = { sources, result: sources[0]!.lab };
         renderer!.setStage(stage);
+        settledFired = false;
+        elapsed = 0;
+        landed = false;
+        calm = 0;
+        lifting = false;
+        liftedAt = -1;
+        pressedAt = performance.now();
         loop.start();
+        return true;
+    }
+
+    /** THE MIX LANDS: its result and its well; the narration pours into it. */
+    function arm() {
+        settledFired = false;
+        const host = hostRef.value;
+        const mixed = resultCss();
+        if (prefersReducedMotion.value || !host || !host.parentElement || !mixed) {
+            park();
+            settle();
+            return;
+        }
+        // No anticipation came first (a command from the scene's dock): the
+        // narration begins here, in the mix's own task.
+        if ((!stage || landed) && (park(), !anticipate())) {
+            settle();
+            return;
+        }
+        const hostBox = host.getBoundingClientRect();
+        const resultLab = labOf(mixed);
+        const well = measureWell(host, hostBox);
+        if (!resultLab || !lastTarget || !well || shownShare(well, host.parentElement) < 0.5) {
+            // Nowhere to pour (a well its port hides): the paint lets go of
+            // its chips and the result inks in at once.
+            lift();
+            settle();
+            return;
+        }
+        const outline = outlineOf(well);
+        stage = { ...stage!, result: resultLab, ...(outline ? { outline } : {}) };
+        renderer!.setLanding(stage);
+        landed = true;
     }
 
     // flush:"post" — the well ([data-mix-target]) mounts in the same reactive
@@ -368,8 +500,8 @@ export function useMixingAnimation(
     );
     watch(prefersReducedMotion, (reduce) => (reduce ? release() : warm()));
 
-    onMounted(warm);
-    onActivated(warm);
+    onMounted(() => warm());
+    onActivated(() => warm());
     function leaveScene() {
         if (stage !== null) settle();
         release();
@@ -377,5 +509,5 @@ export function useMixingAnimation(
     onDeactivated(leaveScene);
     onBeforeUnmount(leaveScene);
 
-    return { stop: release };
+    return { stop: release, warm, anticipate };
 }

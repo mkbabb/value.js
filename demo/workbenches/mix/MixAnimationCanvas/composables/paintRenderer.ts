@@ -27,8 +27,10 @@ export interface PaintRenderer {
     pending(): boolean;
     /** Finish the build (waits for the link if it is still running); false if it failed. */
     complete(): boolean;
-    /** The narration's paints and its mix (the outline of the dot it lands in). */
+    /** The narration's paints and each chip's outline, at the press. */
     setStage(stage: PaintStage): void;
+    /** The mix, once it has landed: its colour and the outline of the dot it pours into. */
+    setLanding(stage: PaintStage): void;
     /** Draw one frame; `width`/`height` are the canvas's CSS size. */
     draw(frame: PaintFrame, width: number, height: number, dpr: number): void;
     /** The engine took the context back (a GPU reset): make a new renderer. */
@@ -46,8 +48,10 @@ precision highp float;
 #define MAX_BALLS ${MAX_BALLS}
 #define MAX_SOURCES ${MAX_SOURCES}
 #define OUTLINE_N ${OUTLINE_SAMPLES}
-uniform vec4 uBalls[MAX_BALLS];   // x, y, r (css px), group
-uniform float uPaint[MAX_BALLS];  // source index, or -1
+// x, y, r (css px), then the blob's kind: -1 the pool body; g a drop (or its
+// tail, or a palette's pigment) of source g; g + MAX_SOURCES the paint on
+// source g's chip, on the chip's outline. A source blob carries its own paint.
+uniform vec4 uBalls[MAX_BALLS];
 uniform int uCount;
 uniform vec3 uLab[MAX_SOURCES];
 uniform vec3 uResult;
@@ -57,7 +61,9 @@ uniform float uMix;
 uniform float uAlpha;
 uniform float uDpr;
 uniform float uHeight;            // device px
-uniform float uOutline[OUTLINE_N]; // the dot's radius by angle, over its round radius
+// The outlines, OUTLINE_N radii each over the round radius, four to a vec4:
+// first the result dot's, then each source chip's (all 1 where there is none).
+uniform vec4 uOutlines[(MAX_SOURCES + 1) * OUTLINE_N / 4];
 uniform float uShape;             // 0 a round pool body, 1 the dot's own outline
 out vec4 outColor;
 
@@ -76,15 +82,25 @@ vec3 oklabToLinear(vec3 c) {
         -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
 }
 
-// The pool body's reach along e: round, or (by uShape) the dot's outline.
-float bodyScale(vec2 e) {
-    if (uShape <= 0.0) return 1.0;
+float outlineAt(int slot, int i) {
+    int j = slot * OUTLINE_N + i;
+    return uOutlines[j / 4][j % 4];
+}
+
+// The radius of outline slot along e (over the round radius), between samples.
+float outlineScale(int slot, vec2 e) {
     float u = (atan(e.y, e.x) + 3.14159265) / 6.28318531 * float(OUTLINE_N);
     int i = int(floor(u));
     float k = u - float(i);
     int i0 = (i % OUTLINE_N + OUTLINE_N) % OUTLINE_N;
     int i1 = (i0 + 1) % OUTLINE_N;
-    return mix(1.0, mix(uOutline[i0], uOutline[i1], k), uShape);
+    return mix(outlineAt(slot, i0), outlineAt(slot, i1), k);
+}
+
+// The pool body's reach along e: round, or (by uShape) the dot's outline.
+float bodyScale(vec2 e) {
+    if (uShape <= 0.0) return 1.0;
+    return mix(1.0, outlineScale(0, e), uShape);
 }
 
 vec3 encode(vec3 x) {
@@ -113,18 +129,20 @@ void main() {
         if (i >= uCount) break;
         vec4 b = uBalls[i];
         vec2 e = p - b.xy;
-        int grp = int(b.w);
-        float R = b.z * REACH * (grp < 0 ? bodyScale(e) : 1.0);
+        int kind = int(floor(b.w + 0.5));
+        bool anchor = kind >= MAX_SOURCES;
+        int grp = anchor ? kind - MAX_SOURCES : kind;
+        float R = b.z * REACH * (grp < 0 ? bodyScale(e) : anchor ? outlineScale(grp + 1, e) : 1.0);
         float k = max(0.0, 1.0 - dot(e, e) / (R * R));
         k = k * k / ISO;
-        if (grp < 0) body += k;
-        else groups[grp] += k;
-        int paint = int(uPaint[i]);
-        if (paint >= 0) {
+        if (grp < 0) {
+            body += k;
+        } else {
+            groups[grp] += k;
             vec2 eq = q - b.xy;
             float w = b.z * b.z / (dot(eq, eq) + 1.0);
             w = w * w * w;
-            acc += w * uLab[paint];
+            acc += w * uLab[grp];
             wsum += w;
         }
     }
@@ -181,13 +199,12 @@ export function createPaintRenderer(canvas: HTMLCanvasElement): PaintRenderer | 
     let state: "linking" | "ready" | "failed" = "linking";
     let buffer: WebGLBuffer | null = null;
     const u = {} as Record<
-        "uBalls" | "uPaint" | "uCount" | "uLab" | "uResult" | "uPool" | "uSwirl" | "uMix" | "uAlpha" | "uDpr" | "uHeight" | "uOutline" | "uShape",
+        "uBalls" | "uCount" | "uLab" | "uResult" | "uPool" | "uSwirl" | "uMix" | "uAlpha" | "uDpr" | "uHeight" | "uOutlines" | "uShape",
         WebGLUniformLocation | null
     >;
     const balls = new Float32Array(MAX_BALLS * 4);
-    const paints = new Float32Array(MAX_BALLS);
     const labs = new Float32Array(MAX_SOURCES * 3);
-    const outline = new Float32Array(OUTLINE_SAMPLES).fill(1);
+    const outlines = new Float32Array((MAX_SOURCES + 1) * OUTLINE_SAMPLES);
 
     const complete = (): boolean => {
         if (state !== "linking") return state === "ready";
@@ -206,8 +223,8 @@ export function createPaintRenderer(canvas: HTMLCanvasElement): PaintRenderer | 
         gl.enableVertexAttribArray(aPos);
         gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
         for (const name of Object.keys({
-            uBalls: 0, uPaint: 0, uCount: 0, uLab: 0, uResult: 0, uPool: 0, uSwirl: 0,
-            uMix: 0, uAlpha: 0, uDpr: 0, uHeight: 0, uOutline: 0, uShape: 0,
+            uBalls: 0, uCount: 0, uLab: 0, uResult: 0, uPool: 0, uSwirl: 0,
+            uMix: 0, uAlpha: 0, uDpr: 0, uHeight: 0, uOutlines: 0, uShape: 0,
         }) as (keyof typeof u)[]) {
             u[name] = gl.getUniformLocation(program!, name);
         }
@@ -215,6 +232,14 @@ export function createPaintRenderer(canvas: HTMLCanvasElement): PaintRenderer | 
         gl.clearColor(0, 0, 0, 0);
         state = "ready";
         return true;
+    };
+
+    /** The mix's colour and its dot's outline (slot 0), with the chips' outlines as they stand. */
+    const land = (stage: PaintStage) => {
+        gl.uniform3f(u.uResult, stage.result[0], stage.result[1], stage.result[2]);
+        outlines.fill(1, 0, OUTLINE_SAMPLES);
+        if (stage.outline?.length === OUTLINE_SAMPLES) outlines.set(stage.outline);
+        gl.uniform4fv(u.uOutlines, outlines);
     };
 
     return {
@@ -229,14 +254,19 @@ export function createPaintRenderer(canvas: HTMLCanvasElement): PaintRenderer | 
         complete,
         setStage(stage) {
             if (!complete()) return;
-            // The paints, the mix and the dot's outline are fixed for the narration.
+            // The paints and each chip's outline are fixed for the narration;
+            // the mix and its dot's outline come when it lands.
             labs.fill(0);
             stage.sources.slice(0, MAX_SOURCES).forEach((s, i) => labs.set(s.lab, i * 3));
             gl.uniform3fv(u.uLab, labs);
-            gl.uniform3f(u.uResult, stage.result[0], stage.result[1], stage.result[2]);
-            outline.fill(1);
-            if (stage.outline?.length === OUTLINE_SAMPLES) outline.set(stage.outline);
-            gl.uniform1fv(u.uOutline, outline);
+            outlines.fill(1);
+            stage.sources.slice(0, MAX_SOURCES).forEach((s, i) => {
+                if (s.outline?.length === OUTLINE_SAMPLES) outlines.set(s.outline, (i + 1) * OUTLINE_SAMPLES);
+            });
+            land(stage);
+        },
+        setLanding(stage) {
+            if (complete()) land(stage);
         },
         draw(frame, width, height, dpr) {
             if (state !== "ready") return;
@@ -259,11 +289,9 @@ export function createPaintRenderer(canvas: HTMLCanvasElement): PaintRenderer | 
             const count = Math.min(frame.blobs.length, MAX_BALLS);
             for (let i = 0; i < count; i++) {
                 const b = frame.blobs[i]!;
-                balls.set([b.x, b.y, b.r, b.group], i * 4);
-                paints[i] = b.paint;
+                balls.set([b.x, b.y, b.r, b.anchor ? b.group + MAX_SOURCES : b.group], i * 4);
             }
             gl.uniform4fv(u.uBalls, balls);
-            gl.uniform1fv(u.uPaint, paints);
             gl.uniform1i(u.uCount, count);
             gl.uniform3f(u.uPool, frame.pool.x, frame.pool.y, frame.pool.r);
             gl.uniform1f(u.uSwirl, frame.swirl);

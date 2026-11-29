@@ -17,6 +17,11 @@ import { mainPane } from "../fixtures/dock";
  *   · under reduced motion nothing pours: the result plate fades in on its
  *     own clock (a fade, not a cut).
  *
+ * Born red against 372c5492f (the re-judge, B1): the plate's seat held shut
+ * through the press's frame and two more, so the first change the eye saw came
+ * three or more frames after the press. The press now answers on its own frame
+ * (each chip's paint swells out of it), and the plate opens on the next.
+ *
  * Born red against 0fdc4bac1 (the judge's verdict, c60g repair):
  *   · B1: the paint's WebGL2 context and program were built at the press (a
  *     40 to 60 ms task at 4x CPU, its frame over the 100 ms answer band), and
@@ -260,26 +265,37 @@ test("B1: the paint's program is built while the pane is idle, never at the pres
     expect(consoleErrors).toEqual([]);
 });
 
-test("B1: the result plate opens from nothing: the controls under it slide, never jump", async ({ page }) => {
+test("B1: the press answers on its own frame (the chips' paint), then the plate opens from nothing and the controls under it slide", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const consoleErrors = setupEnvNoise(page);
     const main = await openMix(page);
     const mix = main.getByRole("button", { name: "Mix", exact: true });
     await page.waitForTimeout(300);
-    type Row = { y: number; plate: boolean };
+    type Row = { y: number; plate: boolean; draws: number };
     type Tween = { frame: number; from: Keyframe; to: Keyframe; ms: number };
     await page.evaluate(() => {
-        const w = window as unknown as { __rows: Row[]; __tween: Tween[] };
+        const w = window as unknown as { __rows: Row[]; __tween: Tween[]; __draws: number; __pressed: number };
         w.__rows = [];
         w.__tween = [];
+        w.__draws = 0;
+        w.__pressed = -1;
         const main = [...document.querySelectorAll("main")].pop()!;
         const btn = [...main.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Mix")!;
+        // The press's own frame is the next one after its click.
+        btn.addEventListener("click", () => (w.__pressed = w.__rows.length), { capture: true });
+        // One row per frame, read in the frame's first callback: what the
+        // frame shows of everything the tasks before it did.
         const tick = () => {
-            w.__rows.push({ y: btn.getBoundingClientRect().top, plate: main.querySelector(".mix-plate") !== null });
+            w.__rows.push({ y: btn.getBoundingClientRect().top, plate: main.querySelector(".mix-plate") !== null, draws: w.__draws });
             if (w.__rows.length < 2000) requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
-        // The plate's height tweens (on the plate or on a box around it), and the frame they start in.
+        const draw = WebGL2RenderingContext.prototype.drawArrays;
+        WebGL2RenderingContext.prototype.drawArrays = function (this: WebGL2RenderingContext, ...a) {
+            if ((this.canvas as HTMLCanvasElement).classList?.contains("mix-paint-canvas")) w.__draws++;
+            return draw.apply(this, a);
+        };
+        // The plate's height tweens (on the plate or on a box around it), and the frame they are made before.
         const animate = Element.prototype.animate;
         Element.prototype.animate = function (this: Element, frames, options) {
             const kf = Array.isArray(frames) ? frames : [];
@@ -291,8 +307,6 @@ test("B1: the result plate opens from nothing: the controls under it slide, neve
     });
     await mix.click();
     await expect(main.locator(".mix-plate")).toBeVisible();
-    // The plate has opened when its tween has begun and run out (the controls
-    // under it hold still for a frame or two before it begins).
     await expect
         .poll(() => page.evaluate(() => (window as unknown as { __tween: Tween[] }).__tween.length), {
             message: "the plate opens on a tween",
@@ -308,24 +322,33 @@ test("B1: the result plate opens from nothing: the controls under it slide, neve
         { timeout: 10_000 },
     );
     await page.waitForTimeout(100);
-    const { rows, tweens } = await page.evaluate(() => {
-        const w = window as unknown as { __rows: Row[]; __tween: Tween[] };
-        return { rows: w.__rows, tweens: w.__tween };
+    const { rows, tweens, pressed } = await page.evaluate(() => {
+        const w = window as unknown as { __rows: Row[]; __tween: Tween[]; __pressed: number };
+        return { rows: w.__rows, tweens: w.__tween, pressed: w.__pressed };
     });
+    expect(pressed, "the press was seen").toBeGreaterThan(0);
+    // The press's own frame draws the paint (each chip's paint begins to swell;
+    // read at the next frame's start, after the press's frame drew).
+    expect(rows[pressed + 1]!.draws, "the narration draws on the press's own frame").toBeGreaterThan(0);
+    // The plate follows on the next frame: the first that shows it mounted.
     const i = rows.findIndex((r) => r.plate);
-    expect(i, "the plate appears").toBeGreaterThan(0);
+    expect(i, "the plate appears after the press").toBeGreaterThanOrEqual(pressed);
+    expect(i, "on the frame after the press's own").toBeLessThanOrEqual(pressed + 2);
     const rest = rows[i - 1]!.y;
-    // The plate's first frame: the controls below have not moved (a true zero).
-    expect(Math.abs(rows[i]!.y - rest), JSON.stringify(rows.slice(i - 1, i + 6).map((r) => Math.round(r.y)))).toBeLessThan(8);
-    expect(rows[rows.length - 1]!.y - rest, "the plate did open").toBeGreaterThan(60);
-    // They get there on a tween from nothing, begun after the frame that first drew
-    // the plate (a tween begun in that frame, the press's heaviest, loses its length).
+    const travel = rows[rows.length - 1]!.y - rest;
+    const trace = JSON.stringify(rows.slice(i - 1, i + 8).map((r) => Math.round((r.y - rest) * 10) / 10));
+    expect(travel, "the plate did open").toBeGreaterThan(60);
+    // The tween is made as the plate mounts, so the plate's first frame draws it.
     const open = tweens[0];
     expect(open, "the plate opens on a tween").toBeTruthy();
     expect(parseFloat(String(open!.from.blockSize ?? open!.from.height))).toBe(0);
     expect(parseFloat(String(open!.to.blockSize ?? open!.to.height))).toBeGreaterThan(60);
     expect(open!.ms).toBeGreaterThanOrEqual(200);
-    expect(open!.frame, "begun after the plate's first frame").toBeGreaterThan(i);
+    expect(open!.frame, "made before the plate's first frame").toBe(i);
+    // That frame already shows the controls under the plate moving, by a first
+    // step, never a jump (two fifths of the travel at most).
+    expect(rows[i]!.y - rest, `the plate's first frame moves them: ${trace}`).toBeGreaterThan(2);
+    expect(rows[i]!.y - rest, `a first step, not a jump: ${trace}`).toBeLessThanOrEqual(0.4 * travel);
     expect(consoleErrors).toEqual([]);
 });
 
