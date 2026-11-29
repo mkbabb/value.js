@@ -9,8 +9,8 @@ import { dockSettled } from "./fixtures/dock";
  * engine collapses that selection to a caret just after the press (WebKit),
  * the field takes the whole value back. A key's collapse was taken back the
  * same way: a drag that chose part of "brown" and an ArrowLeft 60 ms after the
- * release selected the whole value, where production places the caret. (A
- * key straight after a tap, in WebKit: safari/c60u-colour-field-tap.spec.ts.)
+ * release selected the whole value, where production places the caret. (The
+ * same witness in WebKit: safari/c60u-colour-field-keys.spec.ts.)
  */
 
 test.use({ viewport: { width: 1440, height: 900 } });

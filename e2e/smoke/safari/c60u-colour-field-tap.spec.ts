@@ -65,21 +65,3 @@ test("WebKit: the first tap takes the whole value, typing replaces it, Enter com
     await page.keyboard.press("Enter");
     await expect(page).toHaveTitle(/rgb\(10 200 30\)/, { timeout: 5_000 });
 });
-
-test("WebKit: a key straight after the first tap is the person editing: End places the caret at the end", async ({
-    page,
-}) => {
-    await page.goto("/#/?color=brown", { waitUntil: "load" });
-    await expect(page.locator(".glass-dock").first()).toBeVisible({ timeout: 60_000 });
-    const field = await openColourField(page);
-    await expect(field).toHaveValue("brown");
-
-    await field.tap();
-    await page.waitForTimeout(150);
-    expect(await selection(page), "the first tap selected the whole value").toEqual({ start: 0, end: 5, length: 5 });
-    // Before, WebKit's collapse for the key was taken for the tap's and the
-    // whole value was selected again.
-    await page.keyboard.press("End");
-    await page.waitForTimeout(400);
-    expect(await selection(page), "End placed the caret at the end").toEqual({ start: 5, end: 5, length: 5 });
-});
