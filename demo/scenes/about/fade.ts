@@ -33,3 +33,19 @@ export function fade(el: Element, from: number, to: number, ease: "arrive" | "ch
         fill: "backwards",
     });
 }
+
+/**
+ * c19: fade `el` out from the opacity it stands at, in six tenths of an
+ * arrival (the motion canon's out), and hold it out until the animation is
+ * cancelled: the caller swaps what it shows, starts the fade in, then
+ * cancels this one in the same frame.
+ */
+export function fadeOut(el: Element): Animation | null {
+    if (typeof (el as HTMLElement).animate !== "function") return null;
+    const from = parseFloat(getComputedStyle(el).opacity);
+    return (el as HTMLElement).animate([{ opacity: Number.isFinite(from) ? from : 1 }, { opacity: 0 }], {
+        duration: 0.6 * ms(token("--duration-fast", "0.2s"), 200),
+        easing: token("--ease-accelerate", "ease-in"),
+        fill: "forwards",
+    });
+}

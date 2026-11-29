@@ -67,8 +67,8 @@
                  utility sorts earlier and silently LOSES the cascade (the former
                  `py-[1.618rem]` here never painted — the card's cqi default did;
                  the W4 seed-rider-2 clause, generalized). -->
-            <CardContent class="px-3 sm:px-6 pt-0 pb-phi-3">
-                <ColorNutritionLabel ref="factsEl" class="w-full p-0 m-0" :space="model.selectedColorSpace" />
+            <CardContent ref="factsEl" class="px-3 sm:px-6 pt-0 pb-phi-3">
+                <ColorNutritionLabel class="w-full p-0 m-0" :space="shownSpace" />
             </CardContent>
 
             <!-- c60s (FIFTY-THIRD N): the space worked through for the color
@@ -93,7 +93,7 @@
                 <CardContent class="px-3 sm:px-6 pt-0 pb-phi-3" data-road-section>
                     <component
                         :is="companion.road"
-                        :space="model.selectedColorSpace"
+                        :space="shownSpace"
                         :color="spaceColor"
                         :label="activeSpace.label"
                         :css-color="cssColor"
@@ -105,7 +105,7 @@
                         :is="companion.mix"
                         v-model:partner="partner"
                         v-model:hue="hue"
-                        :space="model.selectedColorSpace"
+                        :space="shownSpace"
                         :color="spaceColor"
                         :label="activeSpace.label"
                     />
@@ -114,7 +114,7 @@
                 <CardContent class="px-3 sm:px-6 pt-0 pb-phi-3" data-code-section>
                     <component
                         :is="companion.code"
-                        :space="model.selectedColorSpace"
+                        :space="shownSpace"
                         :color="spaceColor"
                         :label="activeSpace.label"
                         :partner="partner"
@@ -167,7 +167,7 @@ import { SPACE_CATALOG, type SpaceEntry } from "../../color-session/space-catalo
 import ColorSpaceSelector from "../../shared/ui/ColorSpaceSelector.vue";
 import { Markdown } from "./markdown";
 import { katexSettled } from "./katex/engine";
-import { fade } from "./fade";
+import { fade, fadeOut } from "./fade";
 import { useReaderPlace } from "./useReaderPlace";
 import type { Partner } from "./space-code";
 import { convertColor, type AnyColor, type HueInterpolationMethod } from "@mkbabb/value.js/color";
@@ -179,6 +179,12 @@ defineProps<{
 }>();
 
 /**
+ * c19: the space the card's body shows. It follows the model's once the old
+ * body has faded out (below), so a new space goes out, then in.
+ */
+const shownSpace = ref(model.value.selectedColorSpace);
+
+/**
  * X-W6.f · X:CSS-1 — the guide table lived HERE, keyed by a hand-maintained
  * `MarkdownSpace` union of eleven names, while the selector offered eighteen
  * and the facts table documented thirteen. Three registries, three different
@@ -186,7 +192,7 @@ defineProps<{
  * entry carries its own guide decision, so About reads a row rather than
  * indexing a partial map with a cast.
  */
-const activeSpace = computed<SpaceEntry>(() => SPACE_CATALOG[model.value.selectedColorSpace]);
+const activeSpace = computed<SpaceEntry>(() => SPACE_CATALOG[shownSpace.value]);
 
 /**
  * The colour as the selected space holds it (Hex reads RGB's channels). The
@@ -196,7 +202,7 @@ const activeSpace = computed<SpaceEntry>(() => SPACE_CATALOG[model.value.selecte
  */
 const spaceColor = computed<AnyColor>(() => {
     const color = model.value.color;
-    const target = resolveColorSpace(model.value.selectedColorSpace);
+    const target = resolveColorSpace(shownSpace.value);
     if (color.space === target) return color;
     const converted = convertColor(color, target);
     return converted.ok ? (converted.value as AnyColor) : color;
@@ -254,15 +260,16 @@ const GUIDE_FLOOR_MS = 4000;
 let floorTimer: ReturnType<typeof setTimeout> | undefined;
 const SECTIONS = ":scope > [data-road-section], :scope > [data-mix-section], :scope > [data-code-section], :scope > [data-guide-section]";
 const blocks = (): HTMLElement[] => [
-    ...((factsEl.value?.$el?.children ?? []) as HTMLCollectionOf<HTMLElement>),
+    ...(factsEl.value?.$el?.querySelector<HTMLElement>("[data-space-facts]")?.children ?? []) as HTMLElement[],
     ...(companionEl.value?.querySelectorAll<HTMLElement>(SECTIONS) ?? []),
 ];
-useReaderPlace(() => model.value.selectedColorSpace, blocks);
+const { hold } = useReaderPlace(() => model.value.selectedColorSpace, blocks);
 watch(
     () => model.value.selectedColorSpace,
-    () => {
+    (space) => {
+        const next: SpaceEntry = SPACE_CATALOG[space];
         const guide = companionEl.value?.querySelector<HTMLElement>(":scope > [data-guide-section]");
-        guideFloor.value = guide && activeSpace.value.doc ? guide.getBoundingClientRect().height : null;
+        guideFloor.value = guide && next.doc ? guide.getBoundingClientRect().height : null;
         clearTimeout(floorTimer);
         floorTimer = setTimeout(() => (guideFloor.value = null), GUIDE_FLOOR_MS);
     },
@@ -270,14 +277,36 @@ watch(
 );
 onBeforeUnmount(() => clearTimeout(floorTimer));
 
-// A new space's worked sections arrive by the same fade, in the frame they
-// are laid out.
+/**
+ * c19: a new space goes out, then in (motion canon: content of two sizes
+ * goes out, then in; an exit is never a cut). The body (the facts and the
+ * worked sections) fades out from where it stands in six tenths of an
+ * arrival, still showing the old space; then the new space is laid out, the
+ * reader's place is held, and it fades in over an arrival, in the frame it
+ * is laid out. Before, the old body left in one frame: mid-card on a phone
+ * the whole view went to the bare ground for a frame. A change that lands
+ * while the body is leaving is taken when it has left. Before the worked
+ * sections have shown, the body takes the new space at once.
+ */
+let leaving: Animation[] | null = null;
 watch(
     () => model.value.selectedColorSpace,
-    () => {
-        if (!veiled.value && companionEl.value) fade(companionEl.value, 0, 1);
+    async (space) => {
+        if (leaving) return;
+        const body = [factsEl.value?.$el, companionEl.value].filter((el): el is HTMLElement => !!el);
+        if (veiled.value || body.length < 2) {
+            shownSpace.value = space;
+            return;
+        }
+        leaving = body.map(fadeOut).filter((a): a is Animation => !!a);
+        await Promise.all(leaving.map((a) => a.finished.catch(() => undefined)));
+        shownSpace.value = model.value.selectedColorSpace;
+        await nextTick();
+        hold();
+        for (const el of body) fade(el, 0, 1);
+        for (const a of leaving) a.cancel();
+        leaving = null;
     },
-    { flush: "post" },
 );
 </script>
 

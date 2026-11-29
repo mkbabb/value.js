@@ -109,4 +109,7 @@ export function useReaderPlace(source: WatchSource<unknown>, sections: () => HTM
     );
 
     onScopeDispose(() => release?.());
+
+    /** Hold the place now (a caller that redraws later in the hold calls it after its redraw). */
+    return { hold };
 }
