@@ -7,17 +7,32 @@
  * toward the mix in OKLab and writes premultiplied sRGB. Flat paint: no
  * highlight, no shading.
  *
- * The context lives only for a narration (`useMixingAnimation` creates the
- * canvas at the press and disposes it here): `dispose` deletes the program and
- * buffer and loses the context, so no GPU store outlives the mix.
+ * The program is built BEFORE the press (judge B1: building the context and
+ * linking the program at the press cost the press a 40 to 60 ms task at 4x
+ * CPU, over the 100 ms answer band). `useMixingAnimation` makes the renderer
+ * when the pane is idle and keeps it while the pane lives: the link runs off
+ * the page's thread where the engine offers `KHR_parallel_shader_compile`, and
+ * `complete()` reads the result only once `pending()` says it is ready. The
+ * stage (the paints and the mix) is set per narration, and the drawing buffer
+ * is sized per narration and given back after it (the canvas is parked at
+ * 0 x 0, off the document). `dispose` deletes the program and buffer and loses
+ * the context, when the pane is deactivated or unmounted.
  */
 
 import type { PaintFrame, PaintStage } from "./paintStage";
-import { FOLD_FALLOFF, MAX_BALLS, MAX_SOURCES, REACH, frameBounds } from "./paintStage";
+import { FOLD_FALLOFF, MAX_BALLS, MAX_SOURCES, OUTLINE_SAMPLES, REACH, frameBounds } from "./paintStage";
 
 export interface PaintRenderer {
+    /** True while the engine is still linking the program off the page's thread. */
+    pending(): boolean;
+    /** Finish the build (waits for the link if it is still running); false if it failed. */
+    complete(): boolean;
+    /** The narration's paints and its mix (the outline of the dot it lands in). */
+    setStage(stage: PaintStage): void;
     /** Draw one frame; `width`/`height` are the canvas's CSS size. */
     draw(frame: PaintFrame, width: number, height: number, dpr: number): void;
+    /** The engine took the context back (a GPU reset): make a new renderer. */
+    lost(): boolean;
     dispose(): void;
 }
 
@@ -30,6 +45,7 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 #define MAX_BALLS ${MAX_BALLS}
 #define MAX_SOURCES ${MAX_SOURCES}
+#define OUTLINE_N ${OUTLINE_SAMPLES}
 uniform vec4 uBalls[MAX_BALLS];   // x, y, r (css px), group
 uniform float uPaint[MAX_BALLS];  // source index, or -1
 uniform int uCount;
@@ -41,6 +57,8 @@ uniform float uMix;
 uniform float uAlpha;
 uniform float uDpr;
 uniform float uHeight;            // device px
+uniform float uOutline[OUTLINE_N]; // the dot's radius by angle, over its round radius
+uniform float uShape;             // 0 a round pool body, 1 the dot's own outline
 out vec4 outColor;
 
 const float REACH = ${REACH.toFixed(4)};
@@ -56,6 +74,17 @@ vec3 oklabToLinear(vec3 c) {
         4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
         -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
         -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
+}
+
+// The pool body's reach along e: round, or (by uShape) the dot's outline.
+float bodyScale(vec2 e) {
+    if (uShape <= 0.0) return 1.0;
+    float u = (atan(e.y, e.x) + 3.14159265) / 6.28318531 * float(OUTLINE_N);
+    int i = int(floor(u));
+    float k = u - float(i);
+    int i0 = (i % OUTLINE_N + OUTLINE_N) % OUTLINE_N;
+    int i1 = (i0 + 1) % OUTLINE_N;
+    return mix(1.0, mix(uOutline[i0], uOutline[i1], k), uShape);
 }
 
 vec3 encode(vec3 x) {
@@ -84,10 +113,10 @@ void main() {
         if (i >= uCount) break;
         vec4 b = uBalls[i];
         vec2 e = p - b.xy;
-        float R = b.z * REACH;
+        int grp = int(b.w);
+        float R = b.z * REACH * (grp < 0 ? bodyScale(e) : 1.0);
         float k = max(0.0, 1.0 - dot(e, e) / (R * R));
         k = k * k / ISO;
-        int grp = int(b.w);
         if (grp < 0) body += k;
         else groups[grp] += k;
         int paint = int(uPaint[i]);
@@ -113,24 +142,14 @@ void main() {
 }
 `;
 
-function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
-    const shader = gl.createShader(type);
-    if (!shader) return null;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        gl.deleteShader(shader);
-        return null;
-    }
-    return shader;
-}
-
 /**
- * The renderer for one narration on `canvas`, or null when the engine gives no
- * WebGL2 context or the program does not build (the caller then settles at
- * once: the result inks in with its fade, nothing is stranded).
+ * The renderer on `canvas`, or null when the engine gives no WebGL2 context.
+ * The program's link starts here and is read in `complete()`: where the
+ * engine links off the page's thread, `pending()` says when reading it would
+ * no longer wait. A program that does not build makes `complete()` false (the
+ * caller then settles at once: the result inks in with its fade).
  */
-export function createPaintRenderer(canvas: HTMLCanvasElement, stage: PaintStage): PaintRenderer | null {
+export function createPaintRenderer(canvas: HTMLCanvasElement): PaintRenderer | null {
     const gl = canvas.getContext("webgl2", {
         alpha: true,
         premultipliedAlpha: true,
@@ -141,60 +160,86 @@ export function createPaintRenderer(canvas: HTMLCanvasElement, stage: PaintStage
         powerPreference: "low-power",
     });
     if (!gl) return null;
+    const parallel = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
 
-    const vs = compile(gl, gl.VERTEX_SHADER, VERTEX);
-    const fs = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
     const program = gl.createProgram();
-    if (!vs || !fs || !program) {
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    if (!program || !vs || !fs) {
         gl.getExtension("WEBGL_lose_context")?.loseContext();
         return null;
     }
+    // No status is read here: reading one waits for the build.
+    gl.shaderSource(vs, VERTEX);
+    gl.compileShader(vs);
+    gl.shaderSource(fs, FRAGMENT);
+    gl.compileShader(fs);
     gl.attachShader(program, vs);
     gl.attachShader(program, fs);
     gl.linkProgram(program);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        gl.deleteProgram(program);
-        gl.getExtension("WEBGL_lose_context")?.loseContext();
-        return null;
-    }
-    gl.useProgram(program);
 
-    // One triangle that covers the clip square.
-    const buffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const aPos = gl.getAttribLocation(program, "aPos");
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-
-    const u = (name: string) => gl.getUniformLocation(program, name);
-    const uBalls = u("uBalls");
-    const uPaint = u("uPaint");
-    const uCount = u("uCount");
-    const uLab = u("uLab");
-    const uResult = u("uResult");
-    const uPool = u("uPool");
-    const uSwirl = u("uSwirl");
-    const uMix = u("uMix");
-    const uAlpha = u("uAlpha");
-    const uDpr = u("uDpr");
-    const uHeight = u("uHeight");
-
-    // The paints and the mix are fixed for the narration: set once.
-    const labs = new Float32Array(MAX_SOURCES * 3);
-    stage.sources.slice(0, MAX_SOURCES).forEach((s, i) => labs.set(s.lab, i * 3));
-    gl.uniform3fv(uLab, labs);
-    gl.uniform3f(uResult, stage.result[0], stage.result[1], stage.result[2]);
-
+    let state: "linking" | "ready" | "failed" = "linking";
+    let buffer: WebGLBuffer | null = null;
+    const u = {} as Record<
+        "uBalls" | "uPaint" | "uCount" | "uLab" | "uResult" | "uPool" | "uSwirl" | "uMix" | "uAlpha" | "uDpr" | "uHeight" | "uOutline" | "uShape",
+        WebGLUniformLocation | null
+    >;
     const balls = new Float32Array(MAX_BALLS * 4);
     const paints = new Float32Array(MAX_BALLS);
-    gl.disable(gl.BLEND);
-    gl.clearColor(0, 0, 0, 0);
+    const labs = new Float32Array(MAX_SOURCES * 3);
+    const outline = new Float32Array(OUTLINE_SAMPLES).fill(1);
+
+    const complete = (): boolean => {
+        if (state !== "linking") return state === "ready";
+        if (gl.isContextLost() || !gl.getProgramParameter(program!, gl.LINK_STATUS)) {
+            state = "failed";
+            return false;
+        }
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        gl.useProgram(program);
+        // One triangle that covers the clip square.
+        buffer = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+        const aPos = gl.getAttribLocation(program!, "aPos");
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+        for (const name of Object.keys({
+            uBalls: 0, uPaint: 0, uCount: 0, uLab: 0, uResult: 0, uPool: 0, uSwirl: 0,
+            uMix: 0, uAlpha: 0, uDpr: 0, uHeight: 0, uOutline: 0, uShape: 0,
+        }) as (keyof typeof u)[]) {
+            u[name] = gl.getUniformLocation(program!, name);
+        }
+        gl.disable(gl.BLEND);
+        gl.clearColor(0, 0, 0, 0);
+        state = "ready";
+        return true;
+    };
 
     return {
+        pending() {
+            return (
+                state === "linking" &&
+                parallel !== null &&
+                !gl.isContextLost() &&
+                gl.getProgramParameter(program!, parallel.COMPLETION_STATUS_KHR) === false
+            );
+        },
+        complete,
+        setStage(stage) {
+            if (!complete()) return;
+            // The paints, the mix and the dot's outline are fixed for the narration.
+            labs.fill(0);
+            stage.sources.slice(0, MAX_SOURCES).forEach((s, i) => labs.set(s.lab, i * 3));
+            gl.uniform3fv(u.uLab, labs);
+            gl.uniform3f(u.uResult, stage.result[0], stage.result[1], stage.result[2]);
+            outline.fill(1);
+            if (stage.outline?.length === OUTLINE_SAMPLES) outline.set(stage.outline);
+            gl.uniform1fv(u.uOutline, outline);
+        },
         draw(frame, width, height, dpr) {
+            if (state !== "ready") return;
             const W = Math.round(width * dpr);
             const H = Math.round(height * dpr);
             gl.viewport(0, 0, W, H);
@@ -217,19 +262,23 @@ export function createPaintRenderer(canvas: HTMLCanvasElement, stage: PaintStage
                 balls.set([b.x, b.y, b.r, b.group], i * 4);
                 paints[i] = b.paint;
             }
-            gl.uniform4fv(uBalls, balls);
-            gl.uniform1fv(uPaint, paints);
-            gl.uniform1i(uCount, count);
-            gl.uniform3f(uPool, frame.pool.x, frame.pool.y, frame.pool.r);
-            gl.uniform1f(uSwirl, frame.swirl);
-            gl.uniform1f(uMix, frame.mix);
-            gl.uniform1f(uAlpha, frame.alpha);
-            gl.uniform1f(uDpr, dpr);
-            gl.uniform1f(uHeight, H);
+            gl.uniform4fv(u.uBalls, balls);
+            gl.uniform1fv(u.uPaint, paints);
+            gl.uniform1i(u.uCount, count);
+            gl.uniform3f(u.uPool, frame.pool.x, frame.pool.y, frame.pool.r);
+            gl.uniform1f(u.uSwirl, frame.swirl);
+            gl.uniform1f(u.uMix, frame.mix);
+            gl.uniform1f(u.uAlpha, frame.alpha);
+            gl.uniform1f(u.uDpr, dpr);
+            gl.uniform1f(u.uHeight, H);
+            gl.uniform1f(u.uShape, frame.shape);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
         },
+        lost() {
+            return gl.isContextLost();
+        },
         dispose() {
-            gl.deleteBuffer(buffer);
+            if (buffer) gl.deleteBuffer(buffer);
             gl.deleteProgram(program);
             gl.getExtension("WEBGL_lose_context")?.loseContext();
         },

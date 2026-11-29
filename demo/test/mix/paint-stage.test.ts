@@ -11,8 +11,11 @@ import {
     FOLD_END_MS,
     FOLD_TURN,
     LIFT_MS,
+    OUTLINE_SAMPLES,
     POOL_SWELL,
     SETTLE_MS,
+    outlineAt,
+    outlineRadii,
     poolCentre,
     alphaAt,
     departAt,
@@ -178,5 +181,61 @@ describe("the settle", () => {
         expect(f.blobs.filter((b) => b.group >= 0)).toEqual([]);
         expect(fieldAt(f, well.x + well.r * 0.97, well.y)).toBeGreaterThanOrEqual(1);
         expect(fieldAt(f, well.x + well.r * 1.05, well.y)).toBeLessThan(1);
+    });
+});
+
+describe("the landing takes the dot's own shape (judge B3)", () => {
+    // The WatercolorDot's seeded silhouette: each side's two corner radii sum
+    // to the side (prng.ts), so no side keeps a straight run; a 72 px dot.
+    const pct = [28, 72, 63, 37, 41, 66, 34, 59];
+    const S = 72;
+    const corners = [
+        [(pct[0]! / 100) * S, (pct[4]! / 100) * S],
+        [(pct[1]! / 100) * S, (pct[5]! / 100) * S],
+        [(pct[2]! / 100) * S, (pct[6]! / 100) * S],
+        [(pct[3]! / 100) * S, (pct[7]! / 100) * S],
+    ] as const;
+    const outline = outlineRadii(S, S, corners);
+    const shaped: PaintStage = { ...stage, outline };
+    // Points on the dot's own outline (screen axes, y down), from its centre.
+    const edge = (a: number) => well.r * outlineAt(outline, Math.cos(a), Math.sin(a));
+
+    it("the outline is the CSS shape: on the box's edge where a side's corners meet, inside it at the corners", () => {
+        expect(outline).toHaveLength(OUTLINE_SAMPLES);
+        // The top's two corners meet on the box's edge, 28% across: the outline reaches it there.
+        const [mx, my] = [0.28 * S - S / 2, -S / 2];
+        expect(outlineAt(outline, mx, my)).toBeCloseTo(Math.hypot(mx, my) / (S / 2), 1);
+        // Straight up it is inside the box (the top-right corner's arc).
+        expect(outlineAt(outline, 0, -1)).toBeLessThan(0.97);
+        // Toward the top-left corner the 28%/41% corner's arc keeps it well in from the box's corner.
+        const tl = outlineAt(outline, -Math.SQRT1_2, -Math.SQRT1_2);
+        expect(tl).toBeGreaterThan(1);
+        expect(tl).toBeLessThan(Math.SQRT2 - 0.05);
+        // It is not a circle: the radii differ by more than a tenth around it.
+        expect(Math.max(...outline) - Math.min(...outline)).toBeGreaterThan(0.1);
+    });
+
+    it("from the settle the pool's edge is the dot's edge, all the way round", () => {
+        for (const t of [SETTLE_MS, LIFT_MS, (LIFT_MS + END_MS) / 2]) {
+            const f = frameAt(shaped, well, t);
+            for (let k = 0; k < 36; k++) {
+                const a = -Math.PI + (2 * Math.PI * k) / 36;
+                const r = edge(a);
+                const at = (s: number) => fieldAt(f, well.x + Math.cos(a) * r * s, well.y + Math.sin(a) * r * s);
+                expect(at(0.97), `inside at ${t} ms, ${a.toFixed(2)} rad`).toBeGreaterThanOrEqual(1);
+                // A hair past the outline (the wet edge's cover), never a step beside it.
+                expect(at(1) , `covers the edge at ${t} ms`).toBeGreaterThanOrEqual(1);
+                expect(at(1.05), `nothing beside it at ${t} ms, ${a.toFixed(2)} rad`).toBeLessThan(1);
+            }
+        }
+    });
+
+    it("the pool is round while it folds and takes the shape only as it contracts", () => {
+        const folding = frameAt(shaped, well, FOLD_END_MS - 250);
+        expect(folding.shape).toBe(0);
+        const settled = frameAt(shaped, well, SETTLE_MS);
+        expect(settled.shape).toBe(1);
+        expect(poolRadiusAt(SETTLE_MS, well.r)).toBeGreaterThan(well.r);
+        expect(poolRadiusAt(SETTLE_MS, well.r) - well.r).toBeLessThan(1);
     });
 });

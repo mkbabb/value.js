@@ -16,6 +16,14 @@ import { mainPane } from "../fixtures/dock";
  *     real share of the pool at one moment), before the pool becomes the mix;
  *   · under reduced motion nothing pours: the result plate fades in on its
  *     own clock (a fade, not a cut).
+ *
+ * Born red against 0fdc4bac1 (the judge's verdict, c60g repair):
+ *   · B1: the paint's WebGL2 context and program were built at the press (a
+ *     40 to 60 ms task at 4x CPU, its frame over the 100 ms answer band), and
+ *     the result plate opened 48 px in the press's first frame (its padding
+ *     under border-box and the column's gap), then jumped again;
+ *   · B3: the pool landed as a disc on the blob-shaped dot (two shapes, one
+ *     over the other), with the well's dashed rim beside it.
  */
 
 const BROWN = [165, 42, 42];
@@ -44,13 +52,32 @@ async function bytesOf(page: Page, css: string): Promise<number[]> {
 
 test.describe.configure({ timeout: 90_000 });
 
+/** Every context a paint canvas is given, from the page's start. */
+function trackPaintContexts() {
+    const w = window as unknown as { __earlyKinds: string[] };
+    w.__earlyKinds = [];
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+        if (this.classList.contains("mix-paint-canvas")) w.__earlyKinds.push(kind);
+        return (orig as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof orig;
+}
+
 test("the mix pours as paint: two paints fold in the pool, then the canvas is gone", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(trackPaintContexts);
     const consoleErrors = setupEnvNoise(page);
     const main = await openMix(page);
     const gold = await bytesOf(page, GOLD_CSS);
 
-    // Record the paint canvas's life and context type from the page itself,
+    // Record the paint canvas's context type from the page itself, from the
+    // page's start (the program is built while the pane is idle, before the
+    // press: an instrument installed later would miss it).
+    await page.evaluate(() => {
+        const w = window as unknown as { __kinds: string[] };
+        w.__kinds = (window as unknown as { __earlyKinds?: string[] }).__earlyKinds ?? [];
+    });
+    // Record the paint canvas's life from the page itself,
     // and read its own pixels as each frame is drawn (right after the draw
     // call, while the frame is still in its buffer): around the well, how much
     // of the paint is brown and how much gold. The screenshot clock of a
@@ -61,11 +88,7 @@ test("the mix pours as paint: two paints fold in the pool, then the canvas is go
             type Paint = { seen: number; kinds: string[]; best: { brown: number; gold: number }; frames: number };
             const w = window as unknown as { __paint: Paint };
             w.__paint = { seen: 0, kinds: [], best: { brown: 0, gold: 0 }, frames: 0 };
-            const orig = HTMLCanvasElement.prototype.getContext;
-            HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
-                if (this.classList.contains("mix-paint-canvas")) w.__paint.kinds.push(kind);
-                return (orig as (...a: unknown[]) => unknown).call(this, kind, ...rest);
-            } as typeof orig;
+            w.__paint.kinds = (window as unknown as { __kinds: string[] }).__kinds;
             const near = (d: Uint8ClampedArray, i: number, c: number[]) =>
                 Math.abs(d[i]! - c[0]!) <= 28 && Math.abs(d[i + 1]! - c[1]!) <= 28 && Math.abs(d[i + 2]! - c[2]!) <= 28;
             const read = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
@@ -163,7 +186,7 @@ test("reduced motion: nothing pours, the result fades in", async ({ page }) => {
             if (document.querySelector(".mix-paint-canvas")) w.__canvas++;
             for (const r of records)
                 for (const node of r.addedNodes) {
-                    if (!(node instanceof HTMLElement) || !node.matches(".mix-plate")) continue;
+                    if (!(node instanceof HTMLElement) || !node.matches(".mix-plate-seat, .mix-plate")) continue;
                     const a = node.getAnimations().find((x) => !(x as CSSTransition).transitionProperty);
                     const kf = (a?.effect as KeyframeEffect | null)?.getKeyframes() ?? [];
                     if (a && kf.length === 2)
@@ -187,5 +210,240 @@ test("reduced motion: nothing pours, the result fades in", async ({ page }) => {
     expect(seen.canvas, "no paint under reduced motion").toBe(0);
     expect(seen.fade, "the result plate fades in").toMatchObject({ from: "0", to: "1" });
     expect((seen.fade as { ms: number }).ms, "a fade, not a cut").toBeGreaterThanOrEqual(120);
+    expect(consoleErrors).toEqual([]);
+});
+
+test("B1: the paint's program is built while the pane is idle, never at the press", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => {
+        const w = window as unknown as { __gl: { contexts: number[]; links: number[]; draws: number } };
+        w.__gl = { contexts: [], links: [], draws: 0 };
+        const paint = (cv: unknown) => cv instanceof HTMLCanvasElement && cv.classList.contains("mix-paint-canvas");
+        const getContext = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+            if (paint(this)) w.__gl.contexts.push(performance.now());
+            return (getContext as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+        } as typeof getContext;
+        const link = WebGL2RenderingContext.prototype.linkProgram;
+        WebGL2RenderingContext.prototype.linkProgram = function (this: WebGL2RenderingContext, program) {
+            if (paint(this.canvas)) w.__gl.links.push(performance.now());
+            return link.call(this, program);
+        };
+        const draw = WebGL2RenderingContext.prototype.drawArrays;
+        WebGL2RenderingContext.prototype.drawArrays = function (this: WebGL2RenderingContext, ...a) {
+            if (paint(this.canvas)) w.__gl.draws++;
+            return draw.apply(this, a);
+        };
+    });
+    const consoleErrors = setupEnvNoise(page);
+    const main = await openMix(page);
+    type GL = { contexts: number[]; links: number[]; draws: number };
+    const gl = () => page.evaluate(() => (window as unknown as { __gl: GL }).__gl);
+    // The pane has had its idle moment: the program is built, nothing drawn.
+    await expect.poll(async () => (await gl()).links.length, { timeout: 10_000 }).toBe(1);
+    expect((await gl()).draws).toBe(0);
+
+    const mix = main.getByRole("button", { name: "Mix", exact: true });
+    await mix.scrollIntoViewIfNeeded();
+    for (let n = 0; n < 2; n++) {
+        const pressAt = await page.evaluate(() => performance.now());
+        await mix.click();
+        await expect.poll(async () => (await gl()).draws, { message: "the narration draws" }).toBeGreaterThan(0);
+        const after = await gl();
+        expect(after.contexts.filter((t) => t >= pressAt), "no context is made at the press").toEqual([]);
+        expect(after.links.filter((t) => t >= pressAt), "no program is linked at the press").toEqual([]);
+        await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: 5000 });
+        await expect(page.locator(".mix-paint-canvas"), "parked after the narration").toHaveCount(0, { timeout: 5000 });
+        await page.evaluate(() => ((window as unknown as { __gl: GL }).__gl.draws = 0));
+    }
+    expect((await gl()).links, "one build serves every mix").toHaveLength(1);
+    expect(consoleErrors).toEqual([]);
+});
+
+test("B1: the result plate opens from nothing: the controls under it slide, never jump", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const consoleErrors = setupEnvNoise(page);
+    const main = await openMix(page);
+    const mix = main.getByRole("button", { name: "Mix", exact: true });
+    await page.waitForTimeout(300);
+    type Row = { y: number; plate: boolean };
+    type Tween = { frame: number; from: Keyframe; to: Keyframe; ms: number };
+    await page.evaluate(() => {
+        const w = window as unknown as { __rows: Row[]; __tween: Tween[] };
+        w.__rows = [];
+        w.__tween = [];
+        const main = [...document.querySelectorAll("main")].pop()!;
+        const btn = [...main.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Mix")!;
+        const tick = () => {
+            w.__rows.push({ y: btn.getBoundingClientRect().top, plate: main.querySelector(".mix-plate") !== null });
+            if (w.__rows.length < 2000) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        // The plate's height tweens (on the plate or on a box around it), and the frame they start in.
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (this: Element, frames, options) {
+            const kf = Array.isArray(frames) ? frames : [];
+            const k0 = kf[0] as Record<string, unknown> | undefined;
+            if ((this.matches(".mix-plate") || this.querySelector(":scope > .mix-plate")) && k0 && ("height" in k0 || "blockSize" in k0))
+                w.__tween.push({ frame: w.__rows.length, from: kf[0]!, to: kf[kf.length - 1]!, ms: Number((options as KeyframeAnimationOptions).duration) });
+            return animate.call(this, frames, options);
+        };
+    });
+    await mix.click();
+    await expect(main.locator(".mix-plate")).toBeVisible();
+    // The plate has opened when its tween has begun and run out (the controls
+    // under it hold still for a frame or two before it begins).
+    await expect
+        .poll(() => page.evaluate(() => (window as unknown as { __tween: Tween[] }).__tween.length), {
+            message: "the plate opens on a tween",
+            timeout: 10_000,
+        })
+        .toBeGreaterThan(0);
+    await page.waitForFunction(
+        () => {
+            const plate = [...document.querySelectorAll("main")].pop()!.querySelector(".mix-plate");
+            return !!plate && [plate, plate.parentElement!].every((el) => el.getAnimations().length === 0);
+        },
+        null,
+        { timeout: 10_000 },
+    );
+    await page.waitForTimeout(100);
+    const { rows, tweens } = await page.evaluate(() => {
+        const w = window as unknown as { __rows: Row[]; __tween: Tween[] };
+        return { rows: w.__rows, tweens: w.__tween };
+    });
+    const i = rows.findIndex((r) => r.plate);
+    expect(i, "the plate appears").toBeGreaterThan(0);
+    const rest = rows[i - 1]!.y;
+    // The plate's first frame: the controls below have not moved (a true zero).
+    expect(Math.abs(rows[i]!.y - rest), JSON.stringify(rows.slice(i - 1, i + 6).map((r) => Math.round(r.y)))).toBeLessThan(8);
+    expect(rows[rows.length - 1]!.y - rest, "the plate did open").toBeGreaterThan(60);
+    // They get there on a tween from nothing, begun after the frame that first drew
+    // the plate (a tween begun in that frame, the press's heaviest, loses its length).
+    const open = tweens[0];
+    expect(open, "the plate opens on a tween").toBeTruthy();
+    expect(parseFloat(String(open!.from.blockSize ?? open!.from.height))).toBe(0);
+    expect(parseFloat(String(open!.to.blockSize ?? open!.to.height))).toBeGreaterThan(60);
+    expect(open!.ms).toBeGreaterThanOrEqual(200);
+    expect(open!.frame, "begun after the plate's first frame").toBeGreaterThan(i);
+    expect(consoleErrors).toEqual([]);
+});
+
+test("B3: the pool lands on the dot's own outline, and the well's rim goes under the paint", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const consoleErrors = setupEnvNoise(page);
+    const main = await openMix(page);
+    await page.evaluate(() => {
+        type Land = { frames: number; misses: number; worst: string; rimShown: number; pooledFrames: number; coveredAt: number };
+        const w = window as unknown as { __land: Land };
+        w.__land = { frames: 0, misses: 0, worst: "", rimShown: 0, pooledFrames: 0, coveredAt: 0 };
+        const read = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+        // The dot's outline: its box rounded by its four elliptical corners.
+        const outline = (el: HTMLElement) => {
+            const b = el.getBoundingClientRect();
+            const cs = getComputedStyle(el);
+            const len = (v: string, side: number) => (v.endsWith("%") ? (parseFloat(v) / 100) * side : parseFloat(v) || 0);
+            const c = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(
+                (v) => {
+                    const [x = "0", y = x] = v.trim().split(/\s+/);
+                    return [len(x, b.width), len(y, b.height)] as const;
+                },
+            );
+            const [w0, h0] = [b.width, b.height];
+            const corner = (x: number, y: number, cx: number, cy: number, rx: number, ry: number) =>
+                rx <= 0 || ry <= 0 || ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+            const inside = (x: number, y: number) => {
+                if (x < 0 || y < 0 || x > w0 || y > h0) return false;
+                const [a, bb, d, e] = c as [readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number]];
+                if (x < a[0] && y < a[1]) return corner(x, y, a[0], a[1], a[0], a[1]);
+                if (x > w0 - bb[0] && y < bb[1]) return corner(x, y, w0 - bb[0], bb[1], bb[0], bb[1]);
+                if (x > w0 - d[0] && y > h0 - d[1]) return corner(x, y, w0 - d[0], h0 - d[1], d[0], d[1]);
+                if (x < e[0] && y > h0 - e[1]) return corner(x, y, e[0], h0 - e[1], e[0], e[1]);
+                return true;
+            };
+            return (a: number) => {
+                let [lo, hi] = [0, Math.hypot(w0, h0)];
+                for (let k = 0; k < 24; k++) {
+                    const m = (lo + hi) / 2;
+                    if (inside(w0 / 2 + Math.cos(a) * m, h0 / 2 + Math.sin(a) * m)) lo = m;
+                    else hi = m;
+                }
+                return { r: lo, cx: b.left + w0 / 2, cy: b.top + h0 / 2, size: Math.max(w0, h0) };
+            };
+        };
+        const draw = WebGL2RenderingContext.prototype.drawArrays;
+        WebGL2RenderingContext.prototype.drawArrays = function (this: WebGL2RenderingContext, ...args) {
+            draw.apply(this, args);
+            const cv = this.canvas;
+            if (!(cv instanceof HTMLCanvasElement) || !cv.classList.contains("mix-paint-canvas") || cv.width === 0) return;
+            const ghost = document.querySelector<HTMLElement>("[data-mix-target] > [data-variant='ghost']");
+            const cb = cv.getBoundingClientRect();
+            const k = cv.width / cb.width;
+            const grab = (x0: number, y0: number, size: number) => {
+                const [x, y, s] = [Math.round((x0 - cb.left) * k), Math.round((y0 - cb.top) * k), Math.round(size * k)];
+                read.canvas.width = s;
+                read.canvas.height = s;
+                read.clearRect(0, 0, s, s);
+                read.drawImage(cv, x, y, s, s, 0, 0, s, s);
+                const d = read.getImageData(0, 0, s, s).data;
+                return (px: number, py: number) => d[(Math.round((py - y0) * k) * s + Math.round((px - x0) * k)) * 4 + 3] ?? 0;
+            };
+            if (ghost) {
+                // Once the paint has covered the whole well, its rim is not shown
+                // again, wherever the pool then moves (after the rim's own short fade).
+                const b = ghost.getBoundingClientRect();
+                const alpha = grab(b.left - 4, b.top - 4, b.width + 8);
+                const rim = outline(ghost);
+                const covered = Array.from({ length: 16 }, (_, n) => (2 * Math.PI * n) / 16).every((a) => {
+                    const { r, cx, cy } = rim(a);
+                    return alpha(cx + Math.cos(a) * r * 0.95, cy + Math.sin(a) * r * 0.95) > 250;
+                });
+                const now = performance.now();
+                if (covered && !w.__land.coveredAt) w.__land.coveredAt = now;
+                if (w.__land.coveredAt && now > w.__land.coveredAt + 150) {
+                    w.__land.pooledFrames++;
+                    if (Number(getComputedStyle(ghost).opacity) > 0.05) w.__land.rimShown++;
+                }
+                return;
+            }
+            const dot = document.querySelector<HTMLElement>(".mix-plate__inked [data-testid='watercolor-swatch']");
+            if (!dot) return;
+            const shape = outline(dot);
+            const { cx, cy, size } = shape(0);
+            const x0 = cx - size;
+            const y0 = cy - size;
+            const alpha = grab(x0, y0, size * 2);
+            if (alpha(cx, cy) < 250) return; // the paint is lifting: the landing is judged while it is whole
+            w.__land.frames++;
+            for (let n = 0; n < 32; n++) {
+                const a = -Math.PI + (2 * Math.PI * n) / 32;
+                const { r } = shape(a);
+                const inner = alpha(cx + Math.cos(a) * r * 0.9, cy + Math.sin(a) * r * 0.9);
+                const outer = alpha(cx + Math.cos(a) * (r * 1.08 + 1.5), cy + Math.sin(a) * (r * 1.08 + 1.5));
+                if (inner < 200 || outer > 40) {
+                    w.__land.misses++;
+                    w.__land.worst ||= `angle ${a.toFixed(2)}: r ${r.toFixed(1)}, inside ${inner}, beside ${outer}`;
+                }
+            }
+        };
+    });
+    // Slow the narration's clock (as the first test does) so the landing is drawn in several frames.
+    await page.evaluate((slow) => {
+        const native = window.requestAnimationFrame.bind(window);
+        let base: number | null = null;
+        window.requestAnimationFrame = (cb) =>
+            native((t) => {
+                base ??= t;
+                cb(base + (t - base) * slow);
+            });
+    }, SLOW);
+    await main.getByRole("button", { name: "Mix", exact: true }).click();
+    await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: 3000 / SLOW });
+    await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 3000 / SLOW });
+    const land = await page.evaluate(() => (window as unknown as { __land: Record<string, unknown> }).__land);
+    expect(land.frames, JSON.stringify(land)).toBeGreaterThan(0);
+    expect(land.misses, "the paint's edge is the dot's edge: " + JSON.stringify(land)).toBe(0);
+    expect(land.pooledFrames, JSON.stringify(land)).toBeGreaterThan(0);
+    expect(land.rimShown, "the well's rim is gone under the paint: " + JSON.stringify(land)).toBe(0);
     expect(consoleErrors).toEqual([]);
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Copy, Check, Save, RotateCcw } from "@lucide/vue";
 import { DockControl, DockSeparator } from "@mkbabb/glass-ui/dock";
-import { computed, onMounted, useTemplateRef, watch } from "vue";
+import { computed, onMounted, shallowRef, useTemplateRef, watch } from "vue";
 import { usePreferredReducedMotion } from "@vueuse/core";
 import { useClipboard } from "@mkbabb/glass-ui/dom";
 import { WatercolorDot } from "../../shared/ui/watercolor-dot";
@@ -49,36 +49,69 @@ const wellColor = computed(() =>
 // inked plate (the caption and actions), so the controls under it slide
 // rather than jump. Under reduced motion nothing pours and nothing travels:
 // the plate arrives whole and fades in (MixPane).
+//
+// The tween runs on the SEAT, a box with no padding around the plate (judge
+// B1): the plate's own 16 px padding held an animated `height: 0` at 32 px
+// under border-box, and the column's gap added 16 more, so the press opened
+// it 48 px in one frame. From a true zero the seat also takes back the gap
+// above it (a negative margin that tweens to none). It shuts as it mounts
+// (after the narration has measured the well where it will stand), so the
+// press's first frame has nothing below it moved.
+//
+// The frame that first draws new content (the press's, the settle's) is the
+// heaviest of the mix: a tween begun in it loses that frame's whole length
+// (at 4x CPU 105 ms, the plate then 84% open in the next frame). So the seat
+// holds where it is through that frame and the tween begins on the next.
+const seat = useTemplateRef<HTMLElement>("seat");
 const plate = useTemplateRef<HTMLElement>("plate");
 const motion = usePreferredReducedMotion();
-function grow(el: HTMLElement, from: number) {
-    const to = el.offsetHeight;
-    if (motion.value === "reduce" || typeof el.animate !== "function" || Math.abs(to - from) < 1) return;
-    el.style.overflow = "clip";
-    const run = el.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-        duration: 240,
-        easing: "cubic-bezier(0.2, 0, 0, 1)",
-    });
-    const done = () => {
-        el.style.overflow = "";
-    };
-    run.finished.then(done, done);
+const still = () => motion.value === "reduce" || typeof HTMLElement.prototype.animate !== "function";
+const hold = shallowRef<Record<string, string> | undefined>();
+function grow(from: number, gap: number) {
+    hold.value = { blockSize: `${from}px`, marginBlockStart: `${-gap}px`, overflow: "clip" };
+    requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+            const el = seat.value;
+            const inner = plate.value;
+            if (!el || !inner) {
+                hold.value = undefined;
+                return;
+            }
+            const run = el.animate(
+                [
+                    { blockSize: `${from}px`, marginBlockStart: `${-gap}px` },
+                    { blockSize: `${inner.offsetHeight}px`, marginBlockStart: "0px" },
+                ],
+                { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+            );
+            const clipping = { overflow: "clip" };
+            hold.value = clipping;
+            const done = () => {
+                if (hold.value === clipping) hold.value = undefined;
+            };
+            run.finished.then(done, done);
+        }),
+    );
 }
 onMounted(() => {
-    if (plate.value && ghost) grow(plate.value, 0);
+    const el = seat.value;
+    if (!el || !ghost || still()) return;
+    // The column's gap above the seat (it is the column's last child).
+    const gap = el.previousElementSibling && el.parentElement ? parseFloat(getComputedStyle(el.parentElement).rowGap) || 0 : 0;
+    grow(0, gap);
 });
 let heightBefore = 0;
 watch(
     () => ghost,
     () => {
-        heightBefore = plate.value?.offsetHeight ?? 0;
+        heightBefore = seat.value?.offsetHeight ?? 0;
     },
     { flush: "pre" },
 );
 watch(
     () => ghost,
     () => {
-        if (plate.value && heightBefore) grow(plate.value, heightBefore);
+        if (seat.value && heightBefore && !still()) grow(heightBefore, 0);
     },
     { flush: "post" },
 );
@@ -95,6 +128,7 @@ async function onCopy() {
     <!-- T.W3-1 (D1 rung-2 WELL): an in-plate fixture — the floating-rung
          glass (heavier than its host, the RC-2 inversion) drops to the
          opaque well tone-step. -->
+    <div ref="seat" class="mix-plate-seat" :style="hold">
     <div
         ref="plate"
         class="mix-plate flex flex-col gap-3 p-4 rounded-xl bg-well"
@@ -133,11 +167,15 @@ async function onCopy() {
             <div v-else key="content" class="mix-plate__inked flex flex-col gap-3">
                 <!-- Single color result -->
                 <div v-if="result.type === 'color' && result.css" class="flex items-center gap-3">
-                    <WatercolorDot
-                        :color="result.css"
-                        class="mix-result__dot shrink-0"
-                        seed="mix-result"
-                    />
+                    <!-- The inked dot is where the paint lands too: the pool
+                         follows it if the plate moves while the paint lifts. -->
+                    <span data-mix-target class="inline-flex shrink-0 mix-result__dot" aria-hidden="true">
+                        <WatercolorDot
+                            :color="result.css"
+                            class="w-full h-full"
+                            seed="mix-result"
+                        />
+                    </span>
                     <span class="text-mono-small text-foreground select-all break-all">
                         {{ formatCssCaption(result.css) }}
                     </span>
@@ -204,6 +242,7 @@ async function onCopy() {
             </div>
         </Transition>
     </div>
+    </div>
 </template>
 
 <style scoped>
@@ -212,6 +251,15 @@ async function onCopy() {
  * inked content morphs in in its place: the plate never holds both. */
 .mix-plate > .vj-morph-leave-active {
     display: none;
+}
+/* Once the paint covers the well (useMixingAnimation marks it), its dashed rim
+ * and faint fill go under the pool, so the pool never lands beside an outline
+ * (judge B3). */
+[data-mix-target] > * {
+    transition: opacity var(--duration-instant) var(--ease-standard);
+}
+[data-mix-target][data-pooled] > * {
+    opacity: 0;
 }
 /* The destination at reduced presence while the drops are in flight; full
  * presence as the pool dissolves into the inked plate. */

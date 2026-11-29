@@ -17,7 +17,10 @@
  *                                        a spiral that tightens while every
  *                                        paint converges on the true mix
  *   settle      → SETTLE_MS (settled)    the pool contracts into the result
- *               → LIFT_MS → END_MS       dot with a damped wobble; once the dot
+ *               → LIFT_MS → END_MS       dot with a damped wobble, taking the
+ *                                        dot's own outline as it lands (judge
+ *                                        B3: a round pool over the blob-shaped
+ *                                        dot showed two shapes); once the dot
  *                                        has inked in beneath it, the paint
  *                                        fades off it
  *
@@ -37,10 +40,12 @@ export const ARRIVE_MS = 640;
 export const FOLD_END_MS = 1350;
 /** The completion event: the result dot inks in under the contracting pool. */
 export const SETTLE_MS = 1400;
-/** The dot is fully inked under the pool; the paint lifts off it. */
-export const LIFT_MS = 1560;
-/** The paint is gone; the canvas is released. */
-export const END_MS = 1760;
+/** The dot is fully inked under the pool (its plate's 200 ms ink is done); the paint lifts off it. */
+export const LIFT_MS = 1600;
+/** The paint is gone; the canvas is parked. */
+export const END_MS = 1800;
+/** The pool begins to contract onto the dot. */
+export const CONTRACT_MS = FOLD_END_MS - 200;
 
 /** The drops a narration pours; further sources still mix, unpoured. */
 export const MAX_SOURCES = 8;
@@ -53,6 +58,11 @@ export const POOL_SWELL = 1.55;
 export const FOLD_TURN = Math.PI * 3;
 /** How fast the turn falls off from the pool's centre (in squared pool radii). */
 export const FOLD_FALLOFF = 1.1;
+/** The dot's outline is carried as this many radii, one per equal step of angle. */
+export const OUTLINE_SAMPLES = 48;
+/** The landed pool reaches this far past the dot's outline (css px), so the
+ *  dot's wet edge (a 1.3 px displacement) inks in under paint, never beside it. */
+export const LANDING_COVER = 0.75;
 
 export type Lab = readonly [number, number, number];
 
@@ -73,6 +83,12 @@ export interface PaintTarget {
 export interface PaintStage {
     sources: PaintSource[];
     result: Lab;
+    /**
+     * The result dot's own outline (`outlineRadii`): its radius at each of
+     * `OUTLINE_SAMPLES` equal steps of angle from -π (screen axes, y down),
+     * over the round radius. The pool lands on it; absent, it lands round.
+     */
+    outline?: readonly number[];
 }
 
 /**
@@ -107,6 +123,10 @@ export interface PaintFrame {
     alpha: number;
     /** The pool: its centre and the radius the fold falls off over. */
     pool: PaintTarget;
+    /** How far the pool body has taken the dot's outline (0 round, 1 the dot's). */
+    shape: number;
+    /** The dot's outline (the stage's), when it has one. */
+    outline?: readonly number[];
 }
 
 // ── sRGB bytes ↔ OKLab (Björn Ottosson's matrices) ──────────────────────────
@@ -175,8 +195,10 @@ export function alphaAt(t: number): number {
 
 /**
  * The pool's radius at `t`: nothing until the first drop is near, a swell to
- * `POOL_SWELL` times the dot as the drops meet, then a damped contraction onto
- * the dot itself (a goo morph: it overshoots a little and comes back).
+ * `POOL_SWELL` times the dot as the drops meet, then a contraction onto the
+ * dot with one damped wobble (a goo morph: it gives a little under the dot and
+ * comes back), landing on it exactly at the settle and holding there, a hair
+ * past it (`LANDING_COVER`), while the dot inks in beneath and the paint lifts.
  */
 export function poolRadiusAt(t: number, dot: number): number {
     const swell = dot * POOL_SWELL;
@@ -184,16 +206,80 @@ export function poolRadiusAt(t: number, dot: number): number {
     if (t < ARRIVE_MS + 80) {
         return swell * easeOutCubic((t - (ARRIVE_MS - 120)) / 200);
     }
-    const contractFrom = FOLD_END_MS - 200;
-    if (t < contractFrom) {
+    if (t < CONTRACT_MS) {
         // A breath while it folds: the pool is alive, not a disc.
         return swell * (1 + 0.025 * Math.sin(((t - ARRIVE_MS) / 260) * Math.PI));
     }
-    const tau = (t - contractFrom) / 1000;
-    const omega = 2 * Math.PI * 2.6;
-    const zeta = 0.42;
-    const decay = Math.exp(-zeta * omega * tau);
-    return dot + (swell - dot) * decay * Math.cos(omega * Math.sqrt(1 - zeta * zeta) * tau);
+    const landed = dot + LANDING_COVER;
+    const u = clamp((t - CONTRACT_MS) / (SETTLE_MS - CONTRACT_MS), 0, 1);
+    // From the swell to the dot: under it once (u 0.2 to 0.6), a breath over,
+    // and still at the settle (the wobble's envelope and slope both reach 0).
+    return landed + (swell - landed) * (1 - u) ** 3 * Math.cos(2.5 * Math.PI * u);
+}
+
+/** How far the pool has taken the dot's outline at `t` (0 round, 1 the dot's). */
+export function shapeAt(t: number): number {
+    return smoothStep3(clamp((t - CONTRACT_MS) / (SETTLE_MS - CONTRACT_MS), 0, 1));
+}
+
+/**
+ * The outline of a box rounded by CSS `border-radius` (the WatercolorDot's
+ * seeded silhouette: four elliptical corners), as its radius from the box's
+ * centre at `OUTLINE_SAMPLES` equal steps of angle from -π (screen axes, y
+ * down), over `min(w, h) / 2`. `corners` are [horizontal, vertical] radii in
+ * px, in CSS order: top-left, top-right, bottom-right, bottom-left. Radii
+ * that overfill a side are scaled down together, as CSS does.
+ */
+export function outlineRadii(
+    w: number,
+    h: number,
+    corners: readonly (readonly [number, number])[],
+    samples = OUTLINE_SAMPLES,
+): number[] {
+    const [tl, tr, br, bl] = corners as [readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number]];
+    const f = Math.min(
+        1,
+        w / Math.max(1e-9, tl[0] + tr[0]),
+        w / Math.max(1e-9, bl[0] + br[0]),
+        h / Math.max(1e-9, tl[1] + bl[1]),
+        h / Math.max(1e-9, tr[1] + br[1]),
+    );
+    const c = [tl, tr, br, bl].map(([rx, ry]) => [rx * f, ry * f] as const);
+    // Inside one elliptical corner whose centre is (cx, cy): or not in its square.
+    const corner = (x: number, y: number, cx: number, cy: number, rx: number, ry: number) =>
+        rx <= 0 || ry <= 0 ? true : ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+    const inside = (x: number, y: number) => {
+        if (x < 0 || y < 0 || x > w || y > h) return false;
+        const [a, b, d, e] = c as [readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number]];
+        if (x < a[0] && y < a[1]) return corner(x, y, a[0], a[1], a[0], a[1]);
+        if (x > w - b[0] && y < b[1]) return corner(x, y, w - b[0], b[1], b[0], b[1]);
+        if (x > w - d[0] && y > h - d[1]) return corner(x, y, w - d[0], h - d[1], d[0], d[1]);
+        if (x < e[0] && y > h - e[1]) return corner(x, y, e[0], h - e[1], e[0], e[1]);
+        return true;
+    };
+    const round = Math.min(w, h) / 2;
+    const far = Math.hypot(w, h) / 2;
+    return Array.from({ length: samples }, (_, k) => {
+        const a = -Math.PI + (2 * Math.PI * k) / samples;
+        const [dx, dy] = [Math.cos(a), Math.sin(a)];
+        // The outline is convex about the centre: one crossing, found by halving.
+        let [lo, hi] = [0, far];
+        for (let i = 0; i < 24; i++) {
+            const mid = (lo + hi) / 2;
+            if (inside(w / 2 + dx * mid, h / 2 + dy * mid)) lo = mid;
+            else hi = mid;
+        }
+        return lo / round;
+    });
+}
+
+/** The outline's radius (over the round radius) along `(dx, dy)`, between samples. */
+export function outlineAt(outline: readonly number[], dx: number, dy: number): number {
+    const n = outline.length;
+    const u = ((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI)) * n;
+    const i = Math.floor(u);
+    const k = u - i;
+    return lerp(outline[((i % n) + n) % n]!, outline[(((i + 1) % n) + n) % n]!, k);
 }
 
 /**
@@ -208,7 +294,7 @@ export function poolCentre(well: PaintTarget, swell: number, t: number, room?: P
     const fit = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : clamp(v, lo, hi));
     // Across only: the plate is short, and the pool may spill over its head.
     const x = fit(well.x, room.x0 + swell + margin, room.x1 - swell - margin);
-    const home = smoothStep3(clamp((t - (FOLD_END_MS - 200)) / (SETTLE_MS - FOLD_END_MS + 200), 0, 1));
+    const home = smoothStep3(clamp((t - CONTRACT_MS) / (SETTLE_MS - CONTRACT_MS), 0, 1));
     return { x: lerp(x, well.x, home), y: well.y, r: well.r };
 }
 
@@ -267,8 +353,8 @@ export function frameAt(stage: PaintStage, well: PaintTarget, t: number, room?: 
         // and closes on the centre); in flight it rides its arc.
         const head = travel < 1 ? at(u) : ringSeat(i, n, target, swell, t);
         // Once the paints have become the mix the drops melt into the body, so
-        // the pool's last outline is the result dot's own circle.
-        const melt = 1 - smoothStep3(clamp((t - (FOLD_END_MS - 200)) / (SETTLE_MS - FOLD_END_MS + 200), 0, 1));
+        // the pool's last outline is the result dot's own.
+        const melt = 1 - smoothStep3(clamp((t - CONTRACT_MS) / (SETTLE_MS - CONTRACT_MS), 0, 1));
         const headR = lerp(s.r * 0.8, swell * 0.62, u) * melt;
         if (headR < 0.5) continue;
         blobs.push({ x: head.x, y: head.y, r: headR, group: i, paint: i });
@@ -288,6 +374,8 @@ export function frameAt(stage: PaintStage, well: PaintTarget, t: number, room?: 
         mix: mixAt(t),
         alpha: alphaAt(t),
         pool: { x: target.x, y: target.y, r: Math.max(swell, 1) },
+        shape: stage.outline ? shapeAt(t) : 0,
+        ...(stage.outline ? { outline: stage.outline } : {}),
     };
 }
 
@@ -298,8 +386,14 @@ export const REACH = 1.6;
 /** One blob alone is drawn out to exactly its radius. */
 const ISO = (1 - 1 / (REACH * REACH)) ** 2;
 
-function kernel(b: Blob, x: number, y: number): number {
-    const R = b.r * REACH;
+/** The pool body's reach along `(dx, dy)`: round, or (by `shape`) the dot's outline. */
+function bodyScale(frame: PaintFrame, dx: number, dy: number): number {
+    if (!frame.outline || frame.shape <= 0) return 1;
+    return lerp(1, outlineAt(frame.outline, dx, dy), frame.shape);
+}
+
+function kernel(frame: PaintFrame, b: Blob, x: number, y: number): number {
+    const R = b.r * REACH * (b.group < 0 ? bodyScale(frame, x - b.x, y - b.y) : 1);
     const q = 1 - ((x - b.x) ** 2 + (y - b.y) ** 2) / (R * R);
     return q > 0 ? (q * q) / ISO : 0;
 }
@@ -313,7 +407,7 @@ export function fieldAt(frame: PaintFrame, x: number, y: number): number {
     let body = 0;
     const groups = new Map<number, number>();
     for (const b of frame.blobs) {
-        const k = kernel(b, x, y);
+        const k = kernel(frame, b, x, y);
         if (k === 0) continue;
         if (b.group < 0) body += k;
         else groups.set(b.group, (groups.get(b.group) ?? 0) + k);
@@ -364,8 +458,9 @@ export function frameBounds(frame: PaintFrame): { x0: number; y0: number; x1: nu
     let y0 = Infinity;
     let x1 = -Infinity;
     let y1 = -Infinity;
+    const widest = frame.outline && frame.shape > 0 ? lerp(1, Math.max(...frame.outline), frame.shape) : 1;
     for (const b of frame.blobs) {
-        const R = b.r * REACH;
+        const R = b.r * REACH * (b.group < 0 ? widest : 1);
         x0 = Math.min(x0, b.x - R);
         y0 = Math.min(y0, b.y - R);
         x1 = Math.max(x1, b.x + R);
