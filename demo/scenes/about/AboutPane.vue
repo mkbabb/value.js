@@ -162,16 +162,15 @@ import { Separator } from "@mkbabb/glass-ui/separator";
 import { CardContent } from "@mkbabb/glass-ui/card";
 import PaneShell from "../../shell/PaneShell.vue";
 import ColorNutritionLabel from "./ColorNutritionLabel.vue";
-import type { ColorModel } from "../../color-session/color-model";
+import { resolveColorSpace, type ColorModel } from "../../color-session/color-model";
 import { SPACE_CATALOG, type SpaceEntry } from "../../color-session/space-catalog";
 import ColorSpaceSelector from "../../shared/ui/ColorSpaceSelector.vue";
 import { Markdown } from "./markdown";
 import { katexSettled } from "./katex/engine";
 import { fade } from "./fade";
 import { useReaderPlace } from "./useReaderPlace";
-import { inSpace } from "./useHeldOffScreen";
 import type { Partner } from "./space-code";
-import type { AnyColor, HueInterpolationMethod } from "@mkbabb/value.js/color";
+import { convertColor, type AnyColor, type HueInterpolationMethod } from "@mkbabb/value.js/color";
 const model = defineModel<ColorModel>({ required: true });
 const aboutSelectOpen = ref(false);
 
@@ -195,7 +194,13 @@ const activeSpace = computed<SpaceEntry>(() => SPACE_CATALOG[model.value.selecte
  * arrives in another (a pasted string mid-switch) is carried across here, so
  * the road always starts from this space's own numbers.
  */
-const spaceColor = computed<AnyColor>(() => inSpace(model.value.color, model.value.selectedColorSpace));
+const spaceColor = computed<AnyColor>(() => {
+    const color = model.value.color;
+    const target = resolveColorSpace(model.value.selectedColorSpace);
+    if (color.space === target) return color;
+    const converted = convertColor(color, target);
+    return converted.ok ? (converted.value as AnyColor) : color;
+});
 
 /** The mixing figure's two choices; the code's mixing block follows them. */
 const partner = ref<Partner["id"]>("opposite");
