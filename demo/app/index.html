@@ -204,18 +204,16 @@
              (`__vjsUrlSeed`); the derive is the same module built as a hashed
              classic script (`__vjsSeededGround`), written in below —
              parser-blocking, so it runs before the boot script — ONLY when the
-             URL carries a seed. An unseeded document never fetches it. -->
+             URL carries a seed. An unseeded document never fetches it.
+             O60 (c17): a returning visit whose ground record cannot paint
+             this load (written by an older derive, or under the other scheme)
+             derives its STORED colour the same way, so the first frame is the
+             saved colour, never the first-visit pink. The scheme, the record
+             and the seed are therefore read once, in the first script, before
+             the derive is written in; the second paints from that reading. -->
         <script>
             __GROUND_URL_SEED__
-            if (__vjsUrlSeed.parseUrlSeed(location.hash)) {
-                document.write('<script src="__GROUND_SEEDED_DERIVE_SRC__"><\/script>');
-            }
-        </script>
-        <script>
-            (function() {
-                // B0 — the ground beat (the overture's origin mark; O-4 reads it).
-                if (window.performance && performance.mark) performance.mark('overture:b0');
-                var s = document.documentElement.style;
+            var __vjsBootGround = (function() {
                 // Scheme resolution MIRRORS useColorMode (the producer's own
                 // darkModeSyncScript semantics): the app persists "auto" by
                 // default, so "auto" MUST honor prefers-dark — the T.W4.5 R1
@@ -224,40 +222,64 @@
                 var stored = localStorage.getItem('vueuse-color-scheme');
                 var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
                 var dark = stored === 'dark' || ((stored === 'auto' || !stored) && prefersDark);
+                // The version + the stop count are SINGLE-SOURCED from
+                // boot/ground.ts (U-F23): the `__GROUND_*__` tokens are
+                // injected by vite's `injectGroundTokens` at build/serve time,
+                // so a GROUND_RECORD_VERSION bump propagates here and never
+                // strands the boot.
+                var record = null;
+                try {
+                    var rec = JSON.parse(localStorage.getItem('color-picker-ground'));
+                    if (rec && rec.deriveVersion === __GROUND_RECORD_VERSION__ &&
+                        rec.scheme === (dark ? 'dark' : 'light') &&
+                        Array.isArray(rec.stops) && rec.stops.length === __GROUND_STOP_COUNT__ &&
+                        rec.stops.every(function (x) { return /^#[0-9a-fA-F]{6}$/.test(String(x)); })) {
+                        record = rec.stops;
+                    }
+                } catch (e) { /* malformed record → none */ }
+                // The colour the boot derives, in hydrate's order: a share
+                // link's; else, when the record cannot paint this load, the
+                // stored colour's (the `color-picker` record — COLOR_STORE_KEY,
+                // read as hydrate reads it).
+                var url = __vjsUrlSeed.parseUrlSeed(location.hash);
+                var derive = url ? url.color : null;
+                if (!derive && !record) try {
+                    var saved = JSON.parse(localStorage.getItem('color-picker'));
+                    if (saved && typeof saved.inputColor === 'string' && saved.inputColor.trim()) derive = saved.inputColor;
+                } catch (e) { /* an unreadable record → the constants */ }
+                if (derive) document.write('<script src="__GROUND_SEEDED_DERIVE_SRC__"><\/script>');
+                return { dark: dark, record: record, derive: derive };
+            })();
+        </script>
+        <script>
+            (function() {
+                // B0 — the ground beat (the overture's origin mark; O-4 reads it).
+                if (window.performance && performance.mark) performance.mark('overture:b0');
+                var s = document.documentElement.style;
+                var boot = __vjsBootGround;
+                var dark = boot.dark;
                 if (dark) document.documentElement.classList.add('dark');
                 s.colorScheme = dark ? 'dark' : 'light';
 
-                // The first-visit constant PAIR + the version + the stop count
-                // are SINGLE-SOURCED from boot/ground.ts (U-F23): the
-                // `__GROUND_*__` tokens are injected by vite's
-                // `injectGroundTokens` at build/serve time, so a
-                // GROUND_RECORD_VERSION bump propagates here and never strands
-                // the boot. (Since §0hk OD-12 both members are the field's
-                // own palette — one derive, banded by scheme.)
+                // The first-visit constant PAIR is SINGLE-SOURCED from
+                // boot/ground.ts (U-F23), like the version and the stop count
+                // the first script reads the record with. (Since §0hk OD-12
+                // both members are the field's own palette — one derive,
+                // banded by scheme.)
                 var FIRST_VISIT = __GROUND_FIRST_VISIT__;
-                var VERSION = __GROUND_RECORD_VERSION__;
-                var scheme = dark ? 'dark' : 'light';
-                var stops = FIRST_VISIT[scheme];
-                // A share-link seed wins, in hydrate's order (URL, then the
-                // record, then the constants): the same pure derive the app's
-                // sink runs, over the same `parseUrlSeed` hydrate reads with.
-                // The derive script is written in above exactly when the URL
-                // carries a seed; a seed whose derive script did not load
-                // (offline, a failed fetch) paints like a refused seed.
-                var url = __vjsUrlSeed.parseUrlSeed(location.hash);
-                var seeded = url && window.__vjsSeededGround &&
+                var stops = FIRST_VISIT[dark ? 'dark' : 'light'];
+                // A derived seed wins, in hydrate's order (URL, then the
+                // record, then the stored colour, then the constants): the
+                // same pure derive the app's sink runs, over the same
+                // `parseUrlSeed` hydrate reads with. The derive script is
+                // written in above exactly when there is a colour to derive; a
+                // seed whose derive script did not load (offline, a failed
+                // fetch) paints like a refused seed.
+                var seeded = boot.derive && window.__vjsSeededGround &&
                     window.__vjsSeededGround.seededGroundStops(
-                        url.color.trim().toLowerCase(), dark);
+                        boot.derive.trim().toLowerCase(), dark);
                 if (seeded) stops = seeded;
-                else try {
-                    var rec = JSON.parse(localStorage.getItem('color-picker-ground'));
-                    if (rec && rec.deriveVersion === VERSION &&
-                        rec.scheme === scheme &&
-                        Array.isArray(rec.stops) && rec.stops.length === __GROUND_STOP_COUNT__ &&
-                        rec.stops.every(function (x) { return /^#[0-9a-fA-F]{6}$/.test(String(x)); })) {
-                        stops = rec.stops;
-                    }
-                } catch (e) { /* malformed record → the constants */ }
+                else if (boot.record) stops = boot.record;
                 for (var i = 0; i < __GROUND_STOP_COUNT__; i++) {
                     s.setProperty('--saved-bg-' + i, stops[i]);
                 }
