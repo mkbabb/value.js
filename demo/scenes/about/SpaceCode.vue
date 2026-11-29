@@ -25,7 +25,7 @@
             </div>
             <div class="code-well">
                 <FadingScroll axis="x" class="code-port" :aria-label="block.lang === 'css' ? 'CSS' : 'value.js code'">
-                    <pre class="hljs code-pre"><code v-html="highlight(block)"></code></pre>
+                    <pre class="hljs code-pre"><code v-html="block.html"></code></pre>
                 </FadingScroll>
             </div>
         </div>
@@ -33,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref, useId } from "vue";
+import { computed, inject, ref, shallowRef, useId, watch } from "vue";
 import { Check, Copy } from "@lucide/vue";
 import { DockControl } from "@mkbabb/glass-ui/dock";
 import { FadingScroll } from "@mkbabb/glass-ui/fading-scroll";
@@ -65,8 +65,32 @@ const live = inject(COLOR_MODEL_KEY, null)?.colourLive;
 const source = computed(() => props.color);
 const held = live ? useHeldWhileLive(source, live) : source;
 
+// A new partner or hue path reaches the code a frame after the figure, so the
+// press answers on the strip first and the highlighting runs in the next
+// frame (same lines, so nothing below moves). A new space takes both at once.
+const choice = shallowRef({ partner: props.partner, hue: props.hue });
+let pending = 0;
+watch(
+    () => [props.partner, props.hue] as const,
+    ([partner, hue]) => {
+        cancelAnimationFrame(pending);
+        pending = requestAnimationFrame(() => (choice.value = { partner, hue }));
+    },
+);
+watch(
+    () => props.space,
+    () => {
+        cancelAnimationFrame(pending);
+        choice.value = { partner: props.partner, hue: props.hue };
+    },
+    { flush: "sync" },
+);
+
+/** The blocks, highlighted once per change (not once per render). */
 const blocks = computed(() =>
-    spaceBlocks(props.space, held.value, props.label, partnerFor(props.partner, held.value), props.hue),
+    spaceBlocks(props.space, held.value, props.label, partnerFor(choice.value.partner, held.value), choice.value.hue).map(
+        (block) => ({ ...block, html: highlight(block) }),
+    ),
 );
 
 function highlight(block: Block): string {
