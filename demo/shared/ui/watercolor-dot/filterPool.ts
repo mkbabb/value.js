@@ -17,18 +17,21 @@
 // put a displacement step between neighbouring pixels, so the displaced edge
 // was cut into a ragged, aliased line with stray specks off it. Two octaves at
 // a lower frequency keep the slow wobble that makes the dot hand-painted, and
-// a third of a pixel of blur after the displacement antialiases the edge the
-// displacement map leaves hard. The blur is inside the filter, rasterised once
-// with it; nothing else on the page is blurred by it.
+// the edge is smooth from the displacement alone.
+//
+// No blur step after the displacement. A third of a pixel of feGaussianBlur
+// antialiased the edge in Chromium, but WebKit (Safari, the iPhone's engine)
+// blurred every swatch and the seal's wax over about three device pixels,
+// at stdDeviation 0.3 and 0.1 alike. Without it the two-octave edge is crisp
+// in both engines (`e2e/smoke/safari/c60u-swatch-edge.spec.ts`).
 
 export const POOL_SIZE = 8;
 
-/** The wet edge's recipe (O60 J): the noise, its displacement, the antialias. */
+/** The wet edge's recipe (O60 J): the noise and its displacement. */
 export const WET_EDGE = {
     baseFrequency: 0.04,
     numOctaves: 2,
     scale: 1.4,
-    antialias: 0.3,
 } as const;
 
 /** The pool's seeds: spread over the feTurbulence seed's comfortable range. */
@@ -49,8 +52,8 @@ function filterEl(doc: Document, i: number): SVGFilterElement {
     filter.setAttribute("y", "-15%");
     filter.setAttribute("width", "130%");
     filter.setAttribute("height", "130%");
-    // sRGB, which is how WebKit renders SVG filters regardless: the blur's
-    // edge blends the same in every engine.
+    // sRGB, the space WebKit reads the noise in regardless: the map displaces
+    // the edge the same in every engine.
     filter.setAttribute("color-interpolation-filters", "sRGB");
     const noise = doc.createElementNS(SVG_NS, "feTurbulence");
     noise.setAttribute("type", "fractalNoise");
@@ -65,11 +68,7 @@ function filterEl(doc: Document, i: number): SVGFilterElement {
     displace.setAttribute("scale", String(WET_EDGE.scale));
     displace.setAttribute("xChannelSelector", "R");
     displace.setAttribute("yChannelSelector", "G");
-    displace.setAttribute("result", "wet");
-    const antialias = doc.createElementNS(SVG_NS, "feGaussianBlur");
-    antialias.setAttribute("in", "wet");
-    antialias.setAttribute("stdDeviation", String(WET_EDGE.antialias));
-    filter.append(noise, displace, antialias);
+    filter.append(noise, displace);
     return filter;
 }
 

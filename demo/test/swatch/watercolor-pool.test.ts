@@ -35,7 +35,7 @@ describe("the wet-edge pool", () => {
         w.unmount();
     });
 
-    it("O60 J: the wet edge undulates without teeth (two octaves, an antialiased displacement)", () => {
+    it("O60 J: the wet edge undulates without teeth (two octaves), and nothing blurs it", () => {
         const w = mount(List, { props: { n: 2 }, attachTo: document.body });
         for (const filter of document.querySelectorAll(`#${POOL_HOST_ID} filter`)) {
             const noise = filter.querySelector("feTurbulence")!;
@@ -43,16 +43,13 @@ describe("the wet-edge pool", () => {
             // wobble lives in the first two.
             expect(Number(noise.getAttribute("numOctaves"))).toBeLessThanOrEqual(2);
             expect(Number(noise.getAttribute("baseFrequency"))).toBeLessThanOrEqual(0.04);
-            // The displacement's hard edge is antialiased by the step after it,
-            // a fraction of a pixel, never a visible blur.
+            // The displacement is the last step. A blur after it (even
+            // stdDeviation 0.1) blurs the swatch over about three device pixels
+            // in WebKit, Safari's engine; the device-scale witness is
+            // e2e/smoke/safari/c60u-swatch-edge.spec.ts.
             const steps = [...filter.children].map((c) => c.localName);
-            expect(steps).toEqual(["feTurbulence", "feDisplacementMap", "feGaussianBlur"]);
-            const blur = Number(filter.querySelector("feGaussianBlur")!.getAttribute("stdDeviation"));
-            expect(blur).toBeGreaterThan(0);
-            expect(blur).toBeLessThanOrEqual(0.5);
-            expect(filter.querySelector("feGaussianBlur")!.getAttribute("in")).toBe(
-                filter.querySelector("feDisplacementMap")!.getAttribute("result"),
-            );
+            expect(steps).toEqual(["feTurbulence", "feDisplacementMap"]);
+            expect(filter.querySelector("feGaussianBlur")).toBeNull();
         }
         w.unmount();
     });
