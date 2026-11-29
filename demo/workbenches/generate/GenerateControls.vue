@@ -414,10 +414,11 @@ defineExpose({ regenerate, save, copyColors });
              register. SS8-0705 (EC-16): the row carries its O-18 hook, so the
              contrast census reads this RANGE as it reads Extract's twin. -->
         <!-- O60 H (the owner, 23 Nov: "thicker, shorter slider. with stops as
-             dots"): the count is a short, thicker bar (glass's `md` rung,
-             16rem at most) whose counts are glass's value marks, a dot at
-             each between the rail's ends; the fill passes over the dots it
-             has reached. -->
+             dots"): the count is a short, thicker bar (glass's `lg` rung, the
+             rung the order places for the discrete sliders and the Gradient
+             page's Direction wears; 16rem at most) whose counts are glass's
+             value marks, a dot at each between the rail's ends; the fill
+             passes over the dots it has reached. -->
         <div data-o18="generate-count" class="generate-count flex flex-col gap-1 w-full min-w-0">
             <div class="flex items-center justify-between gap-2">
                 <Label>Colors</Label>
@@ -426,7 +427,7 @@ defineExpose({ regenerate, save, copyColors });
             <Slider
                 aria-label="Number of colors"
                 variant="scrubber"
-                size="md"
+                size="lg"
                 :model-value="[count]"
                 :min="COUNT_MIN"
                 :max="COUNT_MAX"
@@ -485,12 +486,13 @@ defineExpose({ regenerate, save, copyColors });
     max-inline-size: 16rem;
 }
 /* A phone's finger target: glass's 44 px floor, seated as the `sm` rung's
- * (foundation.css, THE SCALAR SLIDERS' TOUCH TARGET), the row's pitch kept. */
+ * (foundation.css, THE SCALAR SLIDERS' TOUCH TARGET), the row's pitch kept:
+ * the band reaches past the track by the same amount above and below. */
 @media (pointer: coarse) {
     .generate-count :deep([data-slot="slider"]) {
         --slider-touch-target: 2.75rem;
         min-block-size: var(--slider-touch-target);
-        margin-block: calc((1.25rem - var(--slider-touch-target)) / 2);
+        margin-block: calc((var(--slider-track-height) - var(--slider-touch-target)) / 2);
     }
 }
 </style>
