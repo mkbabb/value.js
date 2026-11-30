@@ -10,8 +10,29 @@
 // the dot's own, unchanged: fractal-noise turbulence displacing the source
 // graphic, rasterised once and cached (the §H Safari rule: nothing under the
 // filter is repainted per frame by the filter's own doing).
+//
+// O60 J (the owner, 23 Nov, on Generate's swatches and one dot drawn large:
+// "the edges of the swaches should not be so jagged", "smoother ehre too"):
+// the edge keeps its wet undulation and loses its teeth. Five octaves of noise
+// put a displacement step between neighbouring pixels, so the displaced edge
+// was cut into a ragged, aliased line with stray specks off it. Two octaves at
+// a lower frequency keep the slow wobble that makes the dot hand-painted, and
+// the edge is smooth from the displacement alone.
+//
+// No blur step after the displacement. A third of a pixel of feGaussianBlur
+// antialiased the edge in Chromium, but WebKit (Safari, the iPhone's engine)
+// blurred every swatch and the seal's wax over about three device pixels,
+// at stdDeviation 0.3 and 0.1 alike. Without it the two-octave edge is crisp
+// in both engines (`e2e/smoke/safari/c60u-swatch-edge.spec.ts`).
 
 export const POOL_SIZE = 8;
+
+/** The wet edge's recipe (O60 J): the noise and its displacement. */
+export const WET_EDGE = {
+    baseFrequency: 0.04,
+    numOctaves: 2,
+    scale: 1.4,
+} as const;
 
 /** The pool's seeds: spread over the feTurbulence seed's comfortable range. */
 const SEEDS = [17, 53, 89, 127, 163, 199, 229, 251] as const;
@@ -31,20 +52,20 @@ function filterEl(doc: Document, i: number): SVGFilterElement {
     filter.setAttribute("y", "-15%");
     filter.setAttribute("width", "130%");
     filter.setAttribute("height", "130%");
-    // linearRGB: smoother edge antialiasing on Chrome and Firefox (WebKit
-    // renders SVG filters in sRGB regardless; the small scale keeps it fine).
-    filter.setAttribute("color-interpolation-filters", "linearRGB");
+    // sRGB, the space WebKit reads the noise in regardless: the map displaces
+    // the edge the same in every engine.
+    filter.setAttribute("color-interpolation-filters", "sRGB");
     const noise = doc.createElementNS(SVG_NS, "feTurbulence");
     noise.setAttribute("type", "fractalNoise");
-    noise.setAttribute("baseFrequency", "0.05");
-    noise.setAttribute("numOctaves", "5");
+    noise.setAttribute("baseFrequency", String(WET_EDGE.baseFrequency));
+    noise.setAttribute("numOctaves", String(WET_EDGE.numOctaves));
     noise.setAttribute("seed", String(SEEDS[i]));
     noise.setAttribute("stitchTiles", "stitch");
     noise.setAttribute("result", "noise");
     const displace = doc.createElementNS(SVG_NS, "feDisplacementMap");
     displace.setAttribute("in", "SourceGraphic");
     displace.setAttribute("in2", "noise");
-    displace.setAttribute("scale", "1.3");
+    displace.setAttribute("scale", String(WET_EDGE.scale));
     displace.setAttribute("xChannelSelector", "R");
     displace.setAttribute("yChannelSelector", "G");
     filter.append(noise, displace);

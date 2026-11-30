@@ -584,6 +584,17 @@ async function bootAtOwnerColor(page: Page, url: string = OWNER_URL) {
     }
 }
 
+/**
+ * c60s: About's worked sections (the road, mixing, code and guide) mount once
+ * the browser is idle and arrive by a fade; the census reads their inks at
+ * rest, once the fade has finished.
+ */
+async function aboutAtRest(page: Page) {
+    const companion = page.locator(".about-companion:not([data-veiled])");
+    await companion.waitFor({ timeout: 20000 });
+    await companion.evaluate((el) => Promise.all(el.getAnimations().map((run) => run.finished)));
+}
+
 /** Boot the DEFAULT SEED (no color param → useColorParsing DEFAULT_COLOR
  *  "lavendi") and wait for the view-accent writer to stamp `--accent-view`. */
 async function bootAtDefaultSeed(page: Page) {
@@ -868,6 +879,7 @@ for (const scheme of ["light", "dark"] as const) {
             page,
         }) => {
             await bootAtOwnerColor(page);
+            await aboutAtRest(page);
 
             const node = page.locator('[data-o18="graph-node"]').first();
             await expect(node).toBeVisible();
@@ -919,6 +931,7 @@ for (const scheme of ["light", "dark"] as const) {
             page,
         }) => {
             await bootAtOwnerColor(page);
+            await aboutAtRest(page);
 
             const body = page.locator(".markdown-wrapper .markdown-body").first();
             await expect(body).toBeVisible({ timeout: 15000 });

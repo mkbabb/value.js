@@ -12,9 +12,11 @@ import { openView, mainPane } from "../fixtures/dock";
  * The choreography under test: startMix computes the result synchronously and
  * mounts the result plate GHOSTED (the awaiting well, `[data-mix-target]` —
  * the announced destination the canvas convergence lands on); the canvas
- * timeline is the ONE clock (MIX_CONVERGE_MS = 900ms) and its completion
- * event — not a parallel setTimeout — inks the plate in. Total choreography
- * ≤ 1.2s (§6.2 "Mix choreography wall clock" gate).
+ * timeline is the ONE clock and its completion event — not a parallel
+ * setTimeout — inks the plate in. Since FIFTY-THIRD L the narration is paint
+ * (pour, fold, settle: `paintStage.ts`), which settles at 1.4 s and is gone
+ * by 1.76 s; it was a 0.9 s convergence of soft discs (the §6.2 1.2 s budget
+ * was that narration's).
  *
  * Honest assertions vs the REPLACED choreography (enumerated per the Q10
  * commit discipline):
@@ -22,8 +24,8 @@ import { openView, mainPane } from "../fixtures/dock";
  *     `.animate-spin`) is asserted ABSENT — the animation IS the progress;
  *   - the result must reveal within 2.5s of the click — the retired
  *     choreography could not reveal before its hard-coded 2.9s timer chain,
- *     so this bound both proves the ≤1.2s re-work (plus test-runner slack)
- *     and would catch a regression to timer-driven choreography.
+ *     so this bound both proves the clock-driven settle (plus test-runner
+ *     slack) and would catch a regression to timer-driven choreography.
  */
 test("mix flow: convergence lands at the result plate within budget", async ({
     page,
@@ -71,9 +73,9 @@ test("mix flow: convergence lands at the result plate within budget", async ({
     // The spinner grammar is retired: no parallel progress row, ever.
     await expect(main.locator(".animate-spin")).toHaveCount(0);
 
-    // The plate inks in on the canvas clock's settle — within the ≤1.2s
-    // choreography budget plus runner slack (2.5s; the retired 2.9s-timer
-    // choreography cannot pass this bound).
+    // The plate inks in on the canvas clock's settle (1.4s) plus runner
+    // slack (2.5s; the retired 2.9s-timer choreography cannot pass this
+    // bound).
     await expect(main.getByText(/^oklab\(/).first()).toBeVisible({
         timeout: 2500,
     });

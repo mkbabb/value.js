@@ -149,7 +149,10 @@
  * strength in `--duration-instant` and is gone; the new, hidden until then,
  * grows out of that point at the same strength over the next
  * `--duration-instant`. One glyph shows at every moment, never under half
- * strength; done by 200 ms. Under reduced motion glass's guard zeroes both. */
+ * strength; done by 200 ms. Each holds its edge to the instant (step-end), so
+ * the two never share even a sliver of a frame. Under reduced motion glass's
+ * guard zeroes both, and a site binds `handoverHooks` (shell/reducedFade.ts),
+ * the same clock in opacity alone. */
 .vj-morph-handover.vj-morph-enter-active,
 .vj-morph-handover.vj-morph-leave-active {
     transition: none;
@@ -169,6 +172,7 @@
     99.9% {
         opacity: 0.55;
         transform: scale(var(--vj-morph-scale, 0.97));
+        animation-timing-function: step-end;
     }
     to {
         opacity: 0;
@@ -180,6 +184,7 @@
     49.9% {
         opacity: 0;
         transform: scale(var(--vj-morph-scale, 0.97));
+        animation-timing-function: step-end;
     }
     50% {
         opacity: 0.55;

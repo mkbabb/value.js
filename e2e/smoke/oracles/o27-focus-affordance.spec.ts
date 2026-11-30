@@ -105,7 +105,7 @@ test("BR-1 · focus affordance PAINTS a ring layer over the stop fill", async ({
     expect(consoleErrors).toEqual([]);
 });
 
-test("BR-3 · fine pointer: effective target ≥ 24px, the 20px visual dot HELD", async ({
+test("BR-3 · fine pointer: effective target ≥ 24px, the 28px visual dot HELD", async ({
     page,
 }) => {
     const consoleErrors = setupEnvNoise(page);
@@ -132,11 +132,12 @@ test("BR-3 · fine pointer: effective target ≥ 24px, the 20px visual dot HELD"
     // Effective (pointer-events) target clears the WCAG 2.5.8 24px floor…
     expect(geom.hitW).toBeGreaterThanOrEqual(24);
     expect(geom.hitH).toBeGreaterThanOrEqual(24);
-    // …while the VISUAL dot stays 20×20 (the mount box HELD — no reflow).
-    expect(geom.visualW).toBeGreaterThan(18);
-    expect(geom.visualW).toBeLessThan(22);
-    expect(geom.visualH).toBeGreaterThan(18);
-    expect(geom.visualH).toBeLessThan(22);
+    // …while the VISUAL dot holds its size (the mount box HELD — no reflow):
+    // 28×28 on Gradient since FIFTY-THIRD I (his [62]: the stops larger).
+    expect(geom.visualW).toBeGreaterThan(26);
+    expect(geom.visualW).toBeLessThan(30);
+    expect(geom.visualH).toBeGreaterThan(26);
+    expect(geom.visualH).toBeLessThan(30);
 
     expect(consoleErrors).toEqual([]);
 });

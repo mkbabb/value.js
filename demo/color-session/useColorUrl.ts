@@ -48,6 +48,18 @@ export function useColorUrl(options: {
     // no-ops if it changed (meaning someone else wrote in the interim).
     let syncGen = 0;
 
+    // c19: the address this sync last wrote. Its own replace comes back
+    // through the route watcher below; that echo is not news. Re-reading it
+    // re-committed the colour from its CSS spelling, and the picker re-parsed
+    // that text into the spelling's space: a space CSS cannot spell (ICtCp,
+    // Jzazbz, written as `oklch(...)`) snapped back to OKLCh 300 ms after it
+    // was chosen.
+    // c19 repair (the judge on 72e75034a): the echo is consumed when it
+    // comes back, the first time the address changes after the write, so an
+    // address the sync once wrote is news again when the reader returns to it
+    // (a link, the back button) before the sync writes again.
+    let written: { space: string; color: string } | null = null;
+
     // URL → Model.
     //
     // Either half of the pair is enough (⟨ColorNutritionLabel CNL-26⟩): a
@@ -104,7 +116,11 @@ export function useColorUrl(options: {
         // in the interim — skip to avoid circular update
         if (gen !== syncGen) return;
 
+        // The address already says it: nothing to write, and no echo to wait for.
+        if (route.query.space === space && route.query.color === color) return;
+
         syncGen++;
+        written = { space, color };
         void router.replace({ query: { ...route.query, space, color } });
     }, 300);
 
@@ -132,7 +148,12 @@ export function useColorUrl(options: {
     // Back/forward navigation — either half of the pair re-reads.
     watch(
         [() => route.query.color, () => route.query.space],
-        () => applyUrlToModel(),
+        ([color, space]) => {
+            const echo = written;
+            written = null;
+            if (echo && color === echo.color && space === echo.space) return;
+            applyUrlToModel();
+        },
     );
 
     // Model → URL

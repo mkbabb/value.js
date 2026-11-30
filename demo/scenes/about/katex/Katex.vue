@@ -1,12 +1,12 @@
 <template>
     <FadingScroll v-if="displayMode" axis="x" class="katex-row" aria-label="Formula">
-        <div ref="katexElement"></div>
+        <div ref="katexElement" v-html="html"></div>
     </FadingScroll>
-    <div v-else class="inline-block" ref="katexElement"></div>
+    <div v-else class="inline-block" ref="katexElement" v-html="html"></div>
 </template>
 
 <script setup lang="ts">
-import { useTemplateRef, onMounted, onBeforeUnmount, watch } from "vue";
+import { computed, useTemplateRef, onMounted, onBeforeUnmount, onUpdated, shallowRef } from "vue";
 // SS8-0267 (X-W6 R1/R10): a display formula is a scroll ROW on glass's scroll
 // primitive. Wide derivations overflow the card (26 of 37 rows at 390 px, up
 // to 352 px off the edge); the port feathers whichever edge holds more of the
@@ -38,7 +38,12 @@ import { FadingScroll } from "@mkbabb/glass-ui/fading-scroll";
 // the guide asks for its whole layout (Markdown.vue). Once the engine is in,
 // every formula renders on it, seen or not, so the guide's length settles
 // once instead of growing formula by formula as it is scrolled.
-import { katexEngine, loadKatex } from "./engine";
+//
+// c19 repair: a formula typesets in its own render (engine.ts `typesetNow`),
+// from markup kept per formula, so a road drawn for a new space is one patch
+// with its formulas in it, never a patch and then a typeset per formula
+// after it (a second layout of the whole card in the same frame).
+import { katexEngine, katexIn, loadKatex, typesetNow } from "./engine";
 
 const { expression, displayMode = true } = defineProps<{
     expression: string;
@@ -47,49 +52,27 @@ const { expression, displayMode = true } = defineProps<{
 
 const katexElement = useTemplateRef<HTMLElement>("katexElement");
 
-let engineIn = false;
-const renderKatex = async () => {
-    if (!engineIn) return;
-    const katex = await katexEngine;
-    if (katexElement.value) {
-        katex.render(expression, katexElement.value, {
-            displayMode,
-            throwOnError: false,
-            // SS8-0272 (R5): a formula KaTeX cannot parse prints its source in
-            // the error colour. KaTeX's #cc0000 read 2.35:1 light / 2.03:1 dark
-            // on the tinted card; the in-pane destructive ink is certified on
-            // this plate (shell.css `--destructive: var(--ink-destructive)`).
-            errorColor: "var(--destructive)",
-            // htmlAndMathml (P2-1 / S-22): the KaTeX HTML layer renders with the
-            // self-hosted KaTeX fonts (shipped via the katex.min.css import
-            // above) for cross-browser typeset consistency; the MathML layer
-            // remains for the accessibility tree (hidden by the same stylesheet
-            // — `.katex-mathml { clip; position: absolute }`). MathML-only
-            // delegated glyph metrics to each browser's math engine — WebKit's
-            // MathML-Core is the least mature, an S-22 (Safari-truth) risk.
-            output: "htmlAndMathml",
-        });
-        // SS8-0272 (VC:83): an error is never colour-only. The failed source
-        // is named for assistive tech, and the wavy underline (below) marks it
-        // for sight.
-        for (const error of katexElement.value.querySelectorAll(".katex-error")) {
-            error.setAttribute("role", "img");
-            error.setAttribute(
-                "aria-label",
-                `Formula could not be rendered: ${error.textContent ?? ""}`,
-            );
-        }
+/** Set once the engine is in, so a formula drawn before it typesets then. */
+const engineIn = shallowRef(katexIn());
+const html = computed(() => (engineIn.value ? (typesetNow(expression, displayMode) ?? "") : ""));
+
+// SS8-0272 (VC:83): an error is never colour-only. The failed source is named
+// for assistive tech, and the wavy underline (below) marks it for sight.
+const nameErrors = () => {
+    if (!html.value.includes("katex-error")) return;
+    for (const error of katexElement.value?.querySelectorAll(".katex-error") ?? []) {
+        error.setAttribute("role", "img");
+        error.setAttribute("aria-label", `Formula could not be rendered: ${error.textContent ?? ""}`);
     }
 };
+onUpdated(nameErrors);
 
 let observer: IntersectionObserver | null = null;
 onMounted(() => {
-    void katexEngine.then(() => {
-        engineIn = true;
-        void renderKatex();
-    });
+    nameErrors();
+    if (!engineIn.value) void katexEngine.then(() => (engineIn.value = true));
     const el = katexElement.value;
-    if (!el) return;
+    if (!el || engineIn.value) return;
     observer = new IntersectionObserver(
         (entries) => {
             if (!entries.some((e) => e.isIntersecting)) return;
@@ -102,8 +85,6 @@ onMounted(() => {
     observer.observe(el);
 });
 onBeforeUnmount(() => observer?.disconnect());
-
-watch(() => expression, renderKatex);
 </script>
 
 <style scoped>

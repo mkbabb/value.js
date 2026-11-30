@@ -9,23 +9,30 @@ import { mainPane } from "./fixtures/dock";
  *
  * Before: the ramp was a 40 px strip in an 830 px pane; "Stops" and "CSS"
  * headed the rail and the code well, the copy action on the CSS title's row.
+ *
+ * FIFTY-THIRD I: the gradient that leads is the gradient drawn TRUE (its type
+ * and angle applied), across the pane above the ramp; the ramp is the
+ * instrument under it (gradient-redesign.spec holds the ramp's own seat).
  */
 
 for (const width of [1440, 390]) {
-    test(`the ramp leads the pane; no Stops or CSS title (${width})`, async ({ page }) => {
+    test(`the gradient leads the pane; no Stops or CSS title (${width})`, async ({ page }) => {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
         await page.goto("/#/gradient");
         const main = mainPane(page);
         const rail = main.locator(".gradient-rail");
         await expect(rail).toBeVisible({ timeout: 60_000 });
+        const render = main.getByTestId("gradient-render-tile");
 
+        const renderBox = (await render.boundingBox())!;
         const railBox = (await rail.boundingBox())!;
-        expect(railBox.height).toBeGreaterThanOrEqual(width === 390 ? 56 : 72);
-        // Taller than any control on the pane (the selects and the slider).
+        expect(renderBox.height).toBeGreaterThanOrEqual(width === 390 ? 56 : 72);
+        expect(renderBox.width).toBeGreaterThanOrEqual(railBox.width - 1);
+        // Taller than any other thing on the pane: the ramp, the selects, the slider.
         const fieldHeights = await main
-            .locator("[role=combobox], .glass-slider")
+            .locator("[role=combobox], .glass-slider, .gradient-rail")
             .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
-        expect(Math.max(...fieldHeights)).toBeLessThan(railBox.height);
+        expect(Math.max(...fieldHeights)).toBeLessThan(renderBox.height);
 
         await expect(main.getByRole("heading", { name: /^(Stops|CSS)$/ })).toHaveCount(0);
 

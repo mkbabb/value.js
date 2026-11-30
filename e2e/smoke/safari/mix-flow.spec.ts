@@ -5,10 +5,11 @@ import { openView, mainPane } from "../fixtures/dock";
 /**
  * S.W3-6 / Q10 — the Safari-true proof (WebKit engine, iPhone 14 descriptor).
  *
- * The mix convergence is Safari-true BY CONSTRUCTION: pure geometry —
- * radial-gradient soft discs + source-over compositing, no `ctx.filter`
- * (never shipped in WebKit), no engine-conditional path, NO degraded
- * fallback. This spec drives the real flow on WebKit and asserts the same
+ * Since FIFTY-THIRD L the narration is paint drawn by one WebGL2 program
+ * (`paintRenderer.ts`: GLSL ES 3.00, no extensions), which every WebKit that glass
+ * supports has; an engine that gives no WebGL2 context settles at once and
+ * the plate fades in, so the flow is the same either way. No `ctx.filter`
+ * (never shipped in WebKit). This spec drives the real flow on WebKit and asserts the same
  * choreography contract the Chromium spec asserts: the destination well is
  * announced, no spinner grammar, the plate inks in, zero console errors.
  *
