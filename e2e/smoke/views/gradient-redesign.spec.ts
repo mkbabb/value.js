@@ -34,6 +34,11 @@ import { regionSettled } from "../fixtures/settle";
  *     each other ("Fromtion");
  *   · a minted stop's easing interval appeared in one frame, and the CSS well
  *     under it jumped.
+ *
+ * Born red against 402f5d330 (the c20 judge, round 2):
+ *   · N1b: Conic pressed within a quarter second of Radial found the row still
+ *     folding (a trace of opacity), handed its name over inside the row's
+ *     return, and the row came back reading "Direction" before "From".
  */
 
 test.describe.configure({ timeout: 90_000 });
@@ -500,6 +505,65 @@ for (const motion of ["no-preference", "reduce"] as const) {
         expect(arrivals, "the new word is handed in").toContainEqual(expect.objectContaining({ text: "From", ms: 200 }));
         expect(consoleErrors).toEqual([]);
     });
+}
+
+// N1b: the second press lands while the row is still on its way out. The two
+// presses are the seats' own clicks, made in the page so the gap is the one
+// named (a round trip from the runner would add its own).
+for (const motion of ["no-preference", "reduce"] as const) {
+    for (const gap of [80, 120, 200] as const) {
+        test(`N1b: Conic ${gap} ms after Radial: the row still folding comes back named "From" (${motion})`, async ({ page }) => {
+            await page.emulateMedia({ reducedMotion: motion });
+            const consoleErrors = setupEnvNoise(page);
+            const main = await openGradient(page, 1440, 900);
+            const row = main.locator(".angle-presence");
+            await expect(main.getByRole("group", { name: "Gradient type" })).toBeVisible();
+            await angleRowRests(page);
+            await recordAngleName(page);
+            const pressed = await page.evaluate(async (gap) => {
+                const w = window as unknown as { __name: NameFrame[] };
+                const seats = document.querySelector<HTMLElement>("[role=group][aria-label='Gradient type']")!;
+                const seat = (name: string) => [...seats.querySelectorAll("button")].find((b) => b.textContent!.trim() === name)!;
+                const at: { t: number; frame: number; row: number }[] = [];
+                const press = (name: string) => {
+                    const el = document.querySelector<HTMLElement>(".angle-presence")!;
+                    at.push({ t: performance.now(), frame: w.__name.length, row: Number(getComputedStyle(el).opacity) });
+                    seat(name).click();
+                };
+                press("Radial");
+                await new Promise((r) => setTimeout(r, gap));
+                press("Conic");
+                return at;
+            }, gap);
+            await expect(row).toHaveAttribute("data-present", "");
+            await expect.poll(() => row.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1);
+            await angleRowRests(page);
+            const frames = await angleNameFrames(page);
+            const [radial, conic] = pressed;
+            const took = conic!.t - radial!.t;
+            // Conic comes inside the row's fold (300 ms; under reduced motion
+            // its 100 ms fade, which the 200 ms cell has passed).
+            expect(took, "the presses are as far apart as named").toBeGreaterThanOrEqual(gap - 1);
+            expect(took, "the presses are as far apart as named").toBeLessThan(gap + 90);
+            const after = frames.slice(conic!.frame);
+            const trace = JSON.stringify({ gap: Math.round(took), rowAtPress: conic!.row, frames: after.slice(0, 40) });
+            expect(after.length, "frames after the press").toBeGreaterThan(3);
+            // The returning row takes "From" at once: the old name is never
+            // kept to be handed over inside the row's return.
+            const arrivals = await page.evaluate(
+                () => (window as unknown as { __arrivals: { text: string; held: string[] }[] }).__arrivals,
+            );
+            expect(arrivals.map((a) => a.text), `the row is named once: ${trace}`).toEqual(["From"]);
+            expect(arrivals[0]!.held, `nothing is handed over inside the return: ${trace}`).toEqual(["From"]);
+            // And no frame after the press shows "Direction", or two words.
+            for (const f of after) {
+                expect(shownWords(f).length, `one word at a time: ${trace}`).toBeLessThanOrEqual(1);
+                expect(shownWords(f).map((x) => x.text), `the row comes back named "From": ${trace}`).not.toContain("Direction");
+            }
+            await expect(main.locator(".angle-row label")).toHaveText(/^\s*From\s*$/, { useInnerText: true });
+            expect(consoleErrors).toEqual([]);
+        });
+    }
 }
 
 test("a minted stop's easing interval grows in: the CSS well under the list slides, never jumps", async ({ page }) => {
