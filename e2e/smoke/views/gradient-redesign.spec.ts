@@ -538,6 +538,14 @@ for (const motion of ["no-preference", "reduce"] as const) {
             await expect(row).toHaveAttribute("data-present", "");
             await expect.poll(() => row.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1);
             await angleRowRests(page);
+            // Every frame of the return is read, however slowly the page draws
+            // them (software GL under load): a dozen frames after the press at
+            // least, the row at rest by then.
+            await page.waitForFunction(
+                (n) => (window as unknown as { __name: NameFrame[] }).__name.length >= n,
+                pressed[1]!.frame + 12,
+                { timeout: 60_000 },
+            );
             const frames = await angleNameFrames(page);
             const [radial, conic] = pressed;
             const took = conic!.t - radial!.t;

@@ -623,14 +623,19 @@ test.describe("844x390, touch", () => {
         await mix.tap();
         await expect(main.getByText(/^oklab\(/).first()).toBeAttached({ timeout: 10_000 });
         await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 10_000 });
-        // The result scrolled into view, at the port's end.
-        await main.locator(".mix-plate").evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }));
-        await page.waitForFunction(() => {
-            const plate = [...document.querySelectorAll("main")].pop()!.querySelector(".mix-plate");
-            return !!plate && [plate, plate.parentElement!].every((el) => el.getAnimations().length === 0);
-        });
+        // The plate whole, then scrolled into the middle of the port (the
+        // port is shorter than the plate; the port stands at its end).
+        const plateRests = () =>
+            page.waitForFunction(() => {
+                const plate = [...document.querySelectorAll("main")].pop()!.querySelector(".mix-plate");
+                return !!plate && [plate, plate.parentElement!].every((el) => el.getAnimations().length === 0);
+            });
+        await plateRests();
+        await page.waitForTimeout(300);
+        await main.locator(".mix-plate").evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+        await plateRests();
         await page.waitForTimeout(400);
-        type Frame = { top: number; dot: number; band: [number, number]; pooled: boolean; faces: { kind: string; shown: number }[] };
+        type Frame = { top: number; dot: [number, number]; band: [number, number]; pooled: boolean; faces: { kind: string; shown: number }[] };
         await page.evaluate(() => {
             const w = window as unknown as { __f: Frame[]; __on: boolean; __pressed: number };
             w.__f = [];
@@ -658,7 +663,7 @@ test.describe("844x390, touch", () => {
                 const band = port!.getBoundingClientRect();
                 w.__f.push({
                     top: p ? p.getBoundingClientRect().top : NaN,
-                    dot: dot ? dot.getBoundingClientRect().top : NaN,
+                    dot: dot ? [dot.getBoundingClientRect().top, dot.getBoundingClientRect().bottom] : [NaN, NaN],
                     band: [band.top, band.bottom],
                     pooled: main.querySelector("[data-pooled]") !== null,
                     faces: [...main.querySelectorAll(".mix-plate__inked, .mix-plate__well")].map((el) => ({
@@ -689,9 +694,11 @@ test.describe("844x390, touch", () => {
             after.slice(0, 30).map((f) => [Math.round(f.top - rest.top), f.faces.map((x) => `${x.kind[0]}${x.shown.toFixed(2)}`).join(" ")]),
         );
         expect(after.length).toBeGreaterThan(5);
-        // The case: the result in view, and nothing poured.
-        expect(rest.dot, "the result is in view before the press").toBeGreaterThanOrEqual(rest.band[0]);
-        expect(rest.dot, "the result is in view before the press").toBeLessThan(rest.band[1]);
+        // The case: the result's dot in view (its middle inside the port's
+        // band), and nothing poured.
+        const middle = (f: Frame) => (f.dot[0] + f.dot[1]) / 2;
+        expect(middle(rest), `the result is in view before the press: ${JSON.stringify(rest)}`).toBeGreaterThanOrEqual(rest.band[0]);
+        expect(middle(rest), `the result is in view before the press: ${JSON.stringify(rest)}`).toBeLessThan(rest.band[1]);
         expect(after.some((f) => f.pooled), "nothing pours here").toBe(false);
         for (const f of after) {
             // The plate stands where it stood (the seat holds; the port never clamps).
@@ -705,8 +712,8 @@ test.describe("844x390, touch", () => {
         }
         // The new result inks in where the old one stood, in view.
         const last = after[after.length - 1]!;
-        expect(last.dot, "the result stays in view").toBeGreaterThanOrEqual(last.band[0]);
-        expect(last.dot, "the result stays in view").toBeLessThan(last.band[1]);
+        expect(middle(last), `the result stays in view: ${JSON.stringify(last)}`).toBeGreaterThanOrEqual(last.band[0]);
+        expect(middle(last), `the result stays in view: ${JSON.stringify(last)}`).toBeLessThan(last.band[1]);
         expect(consoleErrors).toEqual([]);
     });
 });
