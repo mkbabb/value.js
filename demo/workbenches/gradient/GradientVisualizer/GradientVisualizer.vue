@@ -1,21 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, ref, shallowRef, watch } from "vue";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@mkbabb/glass-ui/select";
 import { Slider } from "@mkbabb/glass-ui/slider";
+import { SegmentedTabs } from "@mkbabb/glass-ui/tabs";
 import { Check, Copy } from "@lucide/vue";
 import { useClipboard } from "@mkbabb/glass-ui/dom";
-// X-W4 · X.W4.b (CC-047) — the producer's published field composition
-// (`@mkbabb/glass-ui/labeled-field`, 7.0.0): `controlLabelable: false` for the
-// non-labelable combobox root, and the slot's `labelledBy` names the trigger. The
-// three control-bar captions stop floating unassociated above their triggers and
-// the duplicated literal `aria-label` retires.
-import { LabeledField } from "@mkbabb/glass-ui/labeled-field";
 import { Label } from "@mkbabb/glass-ui/label";
 import { DockControl } from "@mkbabb/glass-ui/dock";
 import GradientStopRail from "./GradientStopRail.vue";
@@ -28,8 +16,8 @@ import type { GradientModelState, GradientStop, GradientType } from "../model/ty
 import { useSettle } from "../../../color-session/useAtmosphereFrameCoalesce";
 import InterpolationFields from "../../../shared/ui/InterpolationFields.vue";
 import { LIBRARY_PORT_KEY } from "../../../palettes";
-import type { AcceptableValue } from "reka-ui";
-import { usePanePopups } from "../../../shell/usePanePopups";
+import { useReducedFade } from "../../../shell/reducedFade";
+import { useRenderFade } from "../composables/useRenderFade";
 import {
     enumCodec,
     hueMethodCodec,
@@ -38,9 +26,6 @@ import {
     useUrlState,
 } from "../../../shell/urlState";
 import { stopsCodec, stopsHistory } from "../model/stopsUrl";
-
-// A2-VA-L2-11 — this pane's popups close when the pane deactivates.
-const popups = usePanePopups();
 
 const pm = inject(LIBRARY_PORT_KEY);
 
@@ -59,6 +44,7 @@ const {
     removeStop,
     setStopPosition,
     setStopEasing,
+    setStopColor,
     setStopsFromColors,
     applyCSS,
 } = useGradientModel();
@@ -109,11 +95,78 @@ const operandColors = computed(() => editorStops.value.map((s) => s.cssColor));
 // public-API costume.
 const selectedStopId = ref<string | null>(null);
 
-const GRADIENT_TYPES: { value: GradientType; label: string; description: string }[] = [
-    { value: "linear", label: "Linear", description: "Left-to-right or angled" },
-    { value: "radial", label: "Radial", description: "Center-outward circle" },
-    { value: "conic", label: "Conic", description: "Angular sweep" },
+// FIFTY-THIRD I: three choices are three seats in view, not a menu behind a
+// press (STUDY 2.3): one press to change the type. Below 640 px glass sets the
+// seats' labels on its 12.2 px caption rung, under the 13 px floor (STUDY §8
+// check 4; FORTY-SECOND A): there the seats take glass's own collapse to its
+// Select (two presses, as production's select was), until glass gives the
+// seats a phone size (judge B2; for glass). Its trigger takes glass's own
+// select type and height, as the space and hue selects beside it have (the
+// collapse sets it a step smaller, 14 px; for glass too).
+const GRADIENT_TYPES: { value: GradientType; label: string }[] = [
+    { value: "linear", label: "Linear" },
+    { value: "radial", label: "Radial" },
+    { value: "conic", label: "Conic" },
 ];
+function onType(v: string | string[]) {
+    const next = Array.isArray(v) ? v[0] : v;
+    if (next === "linear" || next === "radial" || next === "conic") type.value = next;
+}
+
+// The angle's checkpoints: a dot every 45 degrees on the slider (his "stops
+// as dots"); they mark, they never snap.
+const ANGLE_MARKS = [0, 45, 90, 135, 180, 225, 270, 315, 360] as const;
+
+// A radial render takes no angle (X.W12.u2 · UIA-V-147), so its row folds away
+// (a tween, and a fade under reduced motion); for conic it is the sweep's start.
+const takesAngle = computed(() => type.value !== "radial");
+const angleRow = ref<HTMLElement | null>(null);
+const { fadePresence, handoverHooks } = useReducedFade();
+// The row's name: "From" for the conic sweep's start, "Direction" for a
+// linear one. While the row shows, a new name is handed over in place (the
+// morph family's hand-over form; under reduced motion its opacity alone), one
+// word at a time, never swapped in one frame. A row folded away shows nothing:
+// it takes its new name at once and comes back already wearing it (judge N1:
+// from Radial, Conic's row came in reading "Direction" and turned to "From"
+// inside its entrance). A row that folds away keeps the name it showed.
+const angleLabel = ref(type.value === "conic" ? "From" : "Direction");
+const labelHandsOver = ref(true);
+watch(type, (next) => {
+    if (next === "radial") return;
+    const word = next === "conic" ? "From" : "Direction";
+    if (word === angleLabel.value) return;
+    const row = angleRow.value;
+    labelHandsOver.value = !!row && Number(getComputedStyle(row).opacity) > 0;
+    angleLabel.value = word;
+});
+const labelHooks = computed(() => (labelHandsOver.value ? handoverHooks.value : {}));
+watch(takesAngle, (present) => fadePresence(angleRow.value, present));
+
+// The hero changes its paint by a fade, never a cut (useRenderFade).
+const heroWas = ref<HTMLElement | null>(null);
+useRenderFade(heroWas, () => coalescedCSS.value);
+
+// The inspector row shows the selected stop, and keeps showing the last one
+// while it folds away on a deselect (a removed stop included: the model has
+// already dropped it), so it leaves by shape rather than emptying first.
+// Under reduced motion it fades in and out.
+const shownStop = shallowRef<GradientStop | null>(null);
+watch(
+    () => editorStop(selectedStopId.value ?? undefined),
+    (stop) => {
+        if (stop) shownStop.value = stop;
+    },
+    { immediate: true },
+);
+const inspectorRow = ref<HTMLElement | null>(null);
+watch(selectedStopId, (id, was) => {
+    if (Boolean(id) !== Boolean(was)) fadePresence(inspectorRow.value, Boolean(id));
+});
+
+/** The inspector's colour: written through the model's own colour mutator. */
+function onStopColor(id: string | undefined, css: string) {
+    if (id) setStopColor(id, css);
+}
 
 // A bar press mints through the model's own mint path (X-W6 · X.W6.c): the
 // model samples its ramp through the one sampling law and prints the stop in
@@ -168,13 +221,27 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
 </script>
 
 <template>
-    <div class="flex flex-col gap-5">
-        <!-- X-W6 · X.W6.b: the outline was FLAT — "Interpolation", "Easing" and
-             "CSS" each announced themselves while the instrument's protagonist,
-             the stop rail, was the one unnamed section on the route. It is named
-             here, at the same rank as the sections that serve it. -->
-        <!-- R-08: the rail needs no "Stops" title over it; it is plainly the
-             stops, and the pane title above names the instrument. -->
+    <div class="gradient-editor flex flex-col gap-4">
+        <!-- ── The gradient, drawn true (FIFTY-THIRD I) ──
+             The render (type and angle applied) leads the pane at its width:
+             before, the true gradient lived only in a 96 px tile beside the
+             selects, and the largest thing on the pane was the editing ramp,
+             which is always the 90° projection. One sampling law feeds both;
+             the hero paints the CSS-output truth (`coalescedCSS`) over the
+             alpha checker, and a discrete change fades its old paint off. -->
+        <div
+            data-testid="gradient-render-tile"
+            role="img"
+            aria-label="Gradient render with type and direction applied"
+            class="gradient-render-tile gradient-hero relative rounded-card"
+            :style="{ '--tile-render': coalescedCSS }"
+        >
+            <span ref="heroWas" class="render-was" aria-hidden="true" />
+        </div>
+
+        <!-- ── The stops ── the editing ramp under the render, the stops
+             bordering its lower edge (his [62]), and the selected stop's row.
+             R-08: no "Stops" title; it is plainly the stops. -->
         <section class="gradient-stops flex flex-col gap-2" aria-label="Stops">
             <GradientStopRail
                 :stops="stops"
@@ -190,138 +257,105 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
                 v-slot="seat"
             >
                 <!-- A2-VA-L1-11: the rail owns the stops, the selection, the
-                     removal rule and the polite channel; the inspector is its
-                     own component, seated in the rail's slot. -->
-                <GradientStopInspector
-                    :stop="editorStop(seat.selectedStop?.id)"
-                    :index="editorStops.findIndex((s) => s.id === seat.selectedStop?.id)"
-                    :count="seat.count"
-                    :refusal="seat.removalRefusal"
-                    :notice="seat.notice"
-                    @position="seat.commitPosition"
-                    @remove="seat.requestRemove()"
-                />
+                     removal rule and the polite channel; the inspector row is
+                     its own component, seated in the rail's slot, and grows in
+                     and out with the selection. -->
+                <div
+                    ref="inspectorRow"
+                    class="row-presence"
+                    :data-present="seat.selectedStop ? '' : undefined"
+                    :inert="!seat.selectedStop"
+                >
+                    <GradientStopInspector
+                        :stop="shownStop"
+                        :index="seat.selectedIndex"
+                        :count="seat.count"
+                        :refusal="seat.removalRefusal"
+                        :notice="seat.notice"
+                        @position="seat.commitPosition"
+                        @color="(css: string) => onStopColor(seat.selectedStop?.id, css)"
+                        @remove="seat.requestRemove()"
+                    />
+                </div>
             </GradientStopRail>
         </section>
 
-        <!-- ── Interpolation ── -->
-        <h3 class="font-display text-subheading">
-            Interpolation
-        </h3>
-
-        <!-- T.W6-2 / T-21b: the controls band carries the RENDER TILE as its
-             right rail — the honest surface for what Type + Direction DO
-             (the rail below normalizes to 90° for editing; before this tile
-             the direction slider's only visible effect was corrupting the
-             rail). One sampling law feeds both; the tile paints the
-             CSS-output truth (`coalescedCSS`). -->
-        <!-- X.W12.u2 (UIA-V-44, consumer half): a narrow band stacks the
-             three fields in one column, so no trigger overlaps its neighbour
-             or the tile. (The glass half — SelectTrigger's value span cannot
-             shrink — is O-59.)
-             X-DS pass 7 (V7C-01): the tile no longer LEADS the narrow band,
-             where it stood as a second full-width slab under the Stops rail
-             and showed the result before the controls that shape it. The
-             fields span the band's two tracks; the tile follows them, a small
-             tile beside the Direction row it illustrates (the row sets its
-             height). A wide band keeps the tile spanning both rows of the
-             right track. -->
-        <!-- The band lays itself out by its own width, not the viewport's
-             (the sideways census, C-1): at 844x390 the pane's column is 243 px,
-             and the viewport's `sm` set the three fields side by side in 73 px
-             each, so every trigger ran 15 to 26 px into its neighbour or past
-             the tile. The band is the query container; the fields go side by
-             side only where each holds its widest value (`.interp-band` below). -->
-        <div class="interp-band grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-5">
-            <div class="interp-fields col-span-2 grid grid-cols-1 gap-3 min-w-0">
-                <!-- W5-7 (P1-11): the per-select subtitle rows are EXCISED — they
-                 truncated at every viewport and duplicated the descriptions
-                 already carried inside each dropdown's items. -->
-                <LabeledField
-                    class="min-w-0"
-                    label="Type"
-                    :control-labelable="false"
-                    v-slot="{ labelledBy }"
-                >
-                    <Select
-                        v-bind="popups.bind('type')"
-                        :model-value="type"
+        <!-- ── The shape: the type as three seats, the angle as a short,
+             thick slider with a dot every 45 degrees (FIFTY-THIRD H/I). On a
+             wide pane they share a row and a radial type fades the angle out
+             in place; on a narrow one they stack and the angle's row folds. -->
+        <div class="gradient-shape-host">
+        <div class="gradient-shape">
+            <div class="type-row flex items-center gap-3 min-w-0">
+                <!-- Under 640 px the seats collapse to glass's Select, which
+                     shows only the value: the row is named as the angle's is,
+                     in a seat as wide as the angle's name, so the select and
+                     the slider start on one line. The seats name themselves. -->
+                <Label class="type-label angle-label shrink-0">
+                    <span class="angle-label__room" aria-hidden="true">Direction</span>
+                    <span>Type</span>
+                </Label>
+                <SegmentedTabs
+                    aria-label="Gradient type"
+                    class="gradient-type"
+                    :options="GRADIENT_TYPES"
+                    :model-value="type"
+                    :responsive="{ ariaLabel: 'Gradient type', triggerClass: 'text-dropdown h-(--control-h-sm)' }"
+                    @update:model-value="onType"
+                />
+            </div>
+            <div
+                ref="angleRow"
+                class="row-presence angle-presence"
+                :data-present="takesAngle ? '' : undefined"
+                :inert="!takesAngle"
+            >
+                <div class="angle-row flex items-center gap-3 min-w-0">
+                    <!-- X-DS pass 1 (V1C-04): an inline field label speaks glass's plain label voice.
+                         Its seat keeps the longer word's width, so the slider never moves. -->
+                    <Label class="angle-label shrink-0">
+                        <span class="angle-label__room" aria-hidden="true">Direction</span>
+                        <Transition name="vj-morph" :css="labelHandsOver" v-bind="labelHooks">
+                            <span :key="angleLabel" class="angle-label__word vj-morph-handover">{{ angleLabel }}</span>
+                        </Transition>
+                    </Label>
+                    <Slider
+                        class="angle-slider"
+                        :aria-label="type === 'conic' ? 'Conic start angle' : 'Gradient direction'"
+                        size="lg"
+                        :marks="ANGLE_MARKS"
+                        :model-value="[direction]"
+                        :min="0"
+                        :max="360"
+                        :step="1"
+                        :value-text="(v: number) => `${v} degrees`"
                         @update:model-value="
-                            (v: AcceptableValue) => (type = v as GradientType)
+                            (v: number[] | undefined) => {
+                                if (v?.[0] !== undefined) direction = v[0];
+                            }
                         "
-                    >
-                        <SelectTrigger class="h-(--control-h-sm)" :aria-labelledby="labelledBy">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem
-                                v-for="t in GRADIENT_TYPES"
-                                :key="t.value"
-                                :value="t.value"
-                            >
-                                {{ t.label }}
-                                <template #description>
-                                    <span class="text-micro text-muted-foreground">{{
-                                        t.description
-                                    }}</span>
-                                </template>
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
-                </LabeledField>
+                    />
+                    <!-- X-DS value pass 15 (V15C-06): the unit is spelled as the
+                         CSS well spells it ("90deg"), one spelling per angle. -->
+                    <span class="angle-readout plate-ink tabular-nums" aria-hidden="true">{{ direction }}deg</span>
+                </div>
+            </div>
+        </div>
+        </div>
 
-                <!-- A2-VA-L1-3: the space + hue pair is the app's one
-                     InterpolationFields (shared with Mix): one label
-                     vocabulary, and the library-sampled specimens drawn with
-                     this gradient's own stops. -->
+        <!-- ── Interpolation ── the space and the hue arc, side by side. -->
+        <h3 class="font-display text-subheading">Interpolation</h3>
+        <!-- A2-VA-L1-3: the space + hue pair is the app's one
+             InterpolationFields (shared with Mix): one label vocabulary, and
+             the library-sampled specimens drawn with this gradient's stops.
+             The band lays itself out by its own width (the sideways census,
+             C-1): two fields side by side, each sized to its values. -->
+        <div class="interp-host">
+            <div class="interp-band grid gap-3">
                 <InterpolationFields
                     v-model:space="interpolationSpace"
                     v-model:hue-method="hueMethod"
                     :operand-colors="operandColors"
-                />
-            </div>
-
-            <!-- The render tile: type + direction APPLIED — a square-ish surface
-             spanning both control rows (an angled/radial/conic render cannot
-             live in a horizontal strip). Same owned paint-stack contract as
-             the rail: render layer no-repeat over the full border-box,
-             alpha-checker ground beneath. -->
-            <div
-                data-testid="gradient-render-tile"
-                role="img"
-                aria-label="Gradient render with type and direction applied"
-                class="gradient-render-tile order-last col-start-2 w-12 min-h-10 rounded-card border border-card-edge"
-                :style="{ '--tile-render': coalescedCSS }"
-            />
-
-            <!-- X.W12.u2 (UIA-V-147): a radial render takes no angle, so the
-                 control leaves; for conic the angle is the sweep's start ("From"). -->
-            <div v-if="type !== 'radial'" class="flex flex-col gap-1">
-                <div class="flex items-center justify-between">
-                    <!-- X-DS pass 1 (V1C-04): an inline field label speaks glass's plain label voice.
-                         X-DS pass 2 (V2C-02 / V2C-06): this is the app's ONE scalar row (name
-                         left, value right, track below); the readout sits at plate ink and the
-                         range takes the one scalar range ink (utils.css). -->
-                    <Label>{{ type === "conic" ? "From" : "Direction" }}</Label>
-                    <!-- X-DS value pass 15 (V15C-06): the unit is spelled as the CSS
-                         well below spells it ("90deg"), one spelling per angle. -->
-                    <span class="text-mono-small plate-ink tabular-nums"
-                        >{{ direction }}deg</span
-                    >
-                </div>
-                <!-- X-DS pass 5 (V5C-09): the scalar rail rung (utils.css). -->
-                <Slider
-                    :aria-label="type === 'conic' ? 'Conic start angle' : 'Gradient direction'"
-                    size="sm"
-                    :model-value="[direction]"
-                    :min="0"
-                    :max="360"
-                    :step="1"
-                    @update:model-value="
-                        (v: number[] | undefined) => {
-                            if (v?.[0] !== undefined) direction = v[0];
-                        }
-                    "
                 />
             </div>
         </div>
@@ -337,8 +371,9 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
             />
         </template>
 
-        <!-- ── CSS ── R-08: no "CSS" title over plainly CSS; the copy action
-             sits in the well's own corner. -->
+        <!-- ── CSS ── R-08: no "CSS" title over plainly CSS. The copy seat
+             sits in the well's bottom-right corner (FIFTY-THIRD G/I: "toolbar
+             should be the bottom right corner"). -->
         <div class="gradient-css relative">
             <GradientCodeEditor
                 :model-value="simpleCSS"
@@ -349,6 +384,7 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
                 compact
                 class="gradient-css__copy"
                 :aria-label="cssCopyStatus === 'success' ? 'Copied rendered CSS' : 'Copy rendered CSS (easing baked in)'"
+                :title="cssCopyStatus === 'success' ? 'Copied' : 'Copy CSS'"
                 @click="copyCSS"
             >
                 <Check v-if="cssCopyStatus === 'success'" class="w-5 h-5" />
@@ -359,56 +395,15 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
 </template>
 
 <style scoped>
-/* R-05: the gradient is the pane's subject, so its ramp is the pane's largest
-   thing: 3.5rem on a phone, 4.5rem from sm up (it was the rail's 2.5rem, a strip
-   under the selects and the code well). The embed keeps its own size. */
-.gradient-stops {
-    --rail-seat-height: 3.5rem;
-}
-@media (min-width: 640px) {
-    .gradient-stops {
-        --rail-seat-height: 4.5rem;
-    }
-}
-
-/* The interpolation band's two layouts, by the band's own width. Narrow, the
-   fields stack in one column over both tracks and the tile sits small beside
-   the Direction row. Wide, the three fields share the first track and the
-   tile spans both rows of the second. "Wide" is where each of the three
-   equal fields holds the widest value any of the selects offers (a trigger
-   cannot shrink below its value: glass's LabeledField track, the census's
-   glass item 2). The widest is Hue method's "Decreasing", 131 px at 1440
-   (Type's widest 90, Color space's 98): three fields of 131 px, two 0.75rem
-   gaps between them, the 0.75rem gap to the tile and the tile's 6rem make
-   526 px, so 33rem. */
-.interp-band {
-    container: interp / inline-size;
-}
-@container interp (min-width: 33rem) {
-    .interp-fields {
-        grid-column: span 1 / span 1;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .gradient-render-tile {
-        order: 0;
-        grid-row: span 2 / span 2;
-        width: 6rem;
-    }
-}
-
-/* The copy action in the code well's top inline-end corner; the well's text
-   keeps clear of it (GradientCodeEditor pads its end for the seat). */
-.gradient-css__copy {
-    position: absolute;
-    inset-block-start: 0.25rem;
-    inset-inline-end: 0.25rem;
-}
-
-/* The render tile's owned paint stack (T.W6-2 — the rail's material
-   contract, same shape): the render string is a border-box layer, no-repeat,
-   over the alpha-checker ground; silhouette and render agree at every edge.
-   Never a per-callsite `background` shorthand assembly. */
-.gradient-render-tile {
+/* ── The hero (FIFTY-THIRD I) ── the true render across the pane: about 16:9
+   on a phone, wider and capped on a desk so the controls stay in view. Its
+   paint stack is the owned material contract the rail uses (T.W6-2): the
+   render is a border-box layer, no-repeat, over the alpha-checker ground, and
+   the card's hairline is an inset ring, never a border. */
+.gradient-hero {
+    aspect-ratio: 16 / 9;
+    max-block-size: 13rem;
+    inline-size: 100%;
     background: var(--tile-render), var(--alpha-checker);
     background-origin: border-box;
     background-clip: border-box;
@@ -416,5 +411,121 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
     background-size:
         100% 100%,
         16px 16px;
+    box-shadow: inset 0 0 0 1px var(--card-edge);
+    overflow: hidden;
+}
+/* On a desk the whole pane, the CSS well and its copy seat included, fits a
+   900 px screen: the hero takes a sixth of the height, and sits a little closer
+   to the ramp it is drawn from than the sections sit to each other. */
+@media (min-width: 640px) {
+    .gradient-hero {
+        aspect-ratio: auto;
+        block-size: clamp(8rem, 16vh, 12rem);
+        margin-block-end: -0.375rem;
+    }
+}
+/* ── The ramp and its stops ── the instrument under the render: a little
+   shorter than it was (the render now carries the gradient), the stops larger
+   and seated on its lower edge (`--rail-border`, GradientStopRail). */
+.gradient-stops {
+    --rail-seat-height: 2.5rem;
+    --rail-border: 1;
+    --rail-seat-size: 2rem;
+    --rail-seat-face: 1.75rem;
+}
+@media (pointer: coarse) {
+    .gradient-stops {
+        --rail-seat-size: 2.25rem;
+        --rail-seat-face: 2rem;
+    }
+}
+
+/* ── The shape row ── the type's seats and the angle. Narrow: stacked, the
+   angle's row folding (a row presence, utils.css). Wide: one row, and the
+   angle only fades (it keeps its place, so nothing on the row moves). */
+.gradient-shape-host {
+    container: shape / inline-size;
+}
+.gradient-shape {
+    display: grid;
+    gap: 0.75rem;
+    align-items: center;
+}
+.type-row {
+    justify-self: start;
+}
+@media (min-width: 640px) {
+    .type-label.angle-label {
+        display: none;
+    }
+}
+@container shape (min-width: 34rem) {
+    .gradient-shape {
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 1.5rem;
+    }
+    .angle-presence,
+    .angle-presence[data-present] {
+        grid-template-rows: 1fr;
+    }
+}
+/* The row's name: one cell, as wide as its longer word, the words handed over
+   in it. */
+.angle-label {
+    display: inline-grid;
+}
+.angle-label > * {
+    grid-area: 1 / 1;
+}
+.angle-label__room {
+    visibility: hidden;
+}
+.angle-label__word {
+    --vj-morph-scale: 0.9;
+    transform-origin: left center;
+}
+/* A row arrives legible inside the 300 ms that reads as done (judge, should-fix
+   2): its content fades in WITH the growth, not after it (the shared presence
+   waits a fast beat before its fade, which left the stop's row unreadable for
+   half a second). */
+.row-presence[data-present] {
+    transition:
+        grid-template-rows var(--duration-normal) var(--ease-standard),
+        opacity var(--duration-fast) var(--ease-decelerate) 60ms;
+}
+/* The angle: short and thick (FIFTY-THIRD H), its value set beside it at the
+   readout's size. */
+.angle-slider {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    max-inline-size: 20rem;
+}
+.angle-readout {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: var(--text-body, 1rem);
+    min-inline-size: 5ch;
+    text-align: end;
+}
+
+/* ── Interpolation ── two fields side by side wherever both fit, each no
+   wider than its values need. */
+.interp-host {
+    container: interp / inline-size;
+}
+.interp-band {
+    grid-template-columns: minmax(0, 1fr);
+}
+@container interp (min-width: 18rem) {
+    .interp-band {
+        grid-template-columns: repeat(2, minmax(0, 14rem));
+    }
+}
+
+/* The copy seat in the code well's bottom inline-end corner; the well's text
+   keeps clear of it (GradientCodeEditor pads its end for the seat). */
+.gradient-css__copy {
+    position: absolute;
+    inset-block-end: 0.25rem;
+    inset-inline-end: 0.25rem;
 }
 </style>

@@ -7,12 +7,13 @@ import { decodePng } from "./fixtures/frame-diff";
  *
  *   · R-1 (SS8-0577): each section heading's ink clears 4.5:1 over the ground
  *     painted just past its text run (the aurora field), both schemes.
- *   · R-6 (SS8-0582): at phone width the interpolation band stacks; no trigger's
- *     value is clipped, overlaps the render tile, or runs off the right edge
- *     (UIA-V-44 + V7C-01).
- *   · R-15 (SS8-0591), phone limb: the render tile is a near-square beside the
- *     Direction row (V7C-01). The desktop limb (no aspect-ratio) is GV-19's
- *     frame, routed to X-W6.b, and is not asserted here.
+ *   · R-6 (SS8-0582): at phone width no interpolation trigger's value is
+ *     clipped, overlaps the render, or runs off the right edge (UIA-V-44 +
+ *     V7C-01). The two fields share a row where both fit and stack where they
+ *     do not; either way they line up (FIFTY-THIRD I).
+ *   · R-15 (SS8-0591), phone limb: the render has a fixed shape. It was a
+ *     near-square tile beside the Direction row (V7C-01); since FIFTY-THIRD I
+ *     it is the 16:9 hero across the pane, above the ramp.
  */
 
 test.describe.configure({ timeout: 90_000 });
@@ -79,17 +80,20 @@ for (const dark of [false, true]) {
 }
 
 for (const width of [390, 320]) {
-    test(`R-6 + R-15 · the interpolation band stacks unclipped and the tile is near-square (${width})`, async ({ page }) => {
+    test(`R-6 + R-15 · the interpolation fields line up unclipped and the render leads at 16:9 (${width})`, async ({
+        page,
+    }) => {
         await page.setViewportSize({ width, height: 844 });
         await openGradient(page);
         const m = await page.evaluate(() => {
             const tile = document.querySelector('[data-testid="gradient-render-tile"]')!.getBoundingClientRect();
-            const triggers = [...document.querySelectorAll<HTMLElement>('main button[role="combobox"]')].filter(
-                (t) => !/Gradient/.test(t.textContent ?? ""),
-            );
+            const rail = document.querySelector('[data-testid="gradient-stop-bar"]')!.getBoundingClientRect();
+            const triggers = [...document.querySelectorAll<HTMLElement>('main .interp-band button[role="combobox"]')];
             return {
                 vw: innerWidth,
                 aspect: tile.width / tile.height,
+                tileBottom: tile.bottom,
+                railTop: rail.top,
                 triggers: triggers.map((t) => {
                     const r = t.getBoundingClientRect();
                     const val = t.querySelector("span") ?? t;
@@ -104,14 +108,16 @@ for (const width of [390, 320]) {
                 }),
             };
         });
-        expect(m.triggers.length, JSON.stringify(m)).toBeGreaterThanOrEqual(3);
-        // Below sm the band is ONE column: every field starts at the same x, each on its own row.
-        expect(new Set(m.triggers.map((t) => t.left)).size, JSON.stringify(m)).toBe(1);
-        expect(new Set(m.triggers.map((t) => t.top)).size, JSON.stringify(m)).toBe(m.triggers.length);
+        expect(m.triggers.length, JSON.stringify(m)).toBe(2);
+        // One row (both at one top) or one column (both at one left, each its own row).
+        const tops = new Set(m.triggers.map((t) => t.top)).size;
+        const lefts = new Set(m.triggers.map((t) => t.left)).size;
+        expect(tops === 1 || (lefts === 1 && tops === 2), JSON.stringify(m)).toBe(true);
         for (const t of m.triggers) {
             expect(t, JSON.stringify(t)).toMatchObject({ clipped: false, overlapsTile: false, offRight: false });
         }
-        expect(m.aspect).toBeGreaterThan(0.8);
-        expect(m.aspect).toBeLessThan(1.25);
+        expect(m.aspect).toBeGreaterThan(1.6);
+        expect(m.aspect).toBeLessThan(1.9);
+        expect(m.tileBottom).toBeLessThanOrEqual(m.railTop);
     });
 }
