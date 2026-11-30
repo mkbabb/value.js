@@ -292,7 +292,7 @@ test("B1: the press answers on its own frame (the chips' paint), then the plate 
         w.__draws = 0;
         w.__pressed = -1;
         const main = [...document.querySelectorAll("main")].pop()!;
-        const btn = [...main.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Mix")!;
+        const btn = main.querySelector<HTMLElement>("[data-testid=mix-verb]")!;
         // The press's own frame is the next one after its click.
         btn.addEventListener("click", () => (w.__pressed = w.__rows.length), { capture: true });
         // One row per frame, read in the frame's first callback: what the
@@ -518,7 +518,7 @@ for (const motion of ["no-preference", "reduce"] as const) {
             w.__pressAt = -1;
             w.__facesOn = true;
             const main = [...document.querySelectorAll("main")].pop()!;
-            const btn = [...main.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Mix")!;
+            const btn = main.querySelector<HTMLElement>("[data-testid=mix-verb]")!;
             btn.addEventListener("click", () => (w.__pressAt = performance.now()), { capture: true });
             const strength = (el: Element) => {
                 let k = 1;
@@ -640,7 +640,7 @@ test.describe("844x390, touch", () => {
             const plate = main.querySelector<HTMLElement>(".mix-plate")!;
             let port: HTMLElement | null = plate.parentElement;
             while (port && !/(auto|scroll)/.test(getComputedStyle(port).overflowY)) port = port.parentElement;
-            const btn = [...main.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Mix")!;
+            const btn = main.querySelector<HTMLElement>("[data-testid=mix-verb]")!;
             btn.addEventListener("click", () => (w.__pressed = w.__f.length), { capture: true });
             const strength = (el: Element) => {
                 let k = 1;
