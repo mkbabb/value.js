@@ -24,7 +24,7 @@
  * only through P7's declarative `autoplay`/`playing` door — never a DOM
  * drive.
  */
-import { computed, ref } from "vue";
+import { computed, ref, useTemplateRef, type ComponentPublicInstance } from "vue";
 import { Check, Copy, SlidersHorizontal } from "@lucide/vue";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@mkbabb/glass-ui";
 import { useClipboard } from "@mkbabb/glass-ui/dom";
@@ -64,7 +64,12 @@ const specimenRows = useSpecimenRows(
     () => modelState,
 );
 
-const { rowGrowHooks } = useRowGrow();
+// The rows on show: the live intervals, and one a removal took while it folds.
+const panel = useTemplateRef<ComponentPublicInstance>("panel");
+const { shown: shownRows } = useRowGrow(
+    () => specimenRows.value,
+    () => panel.value?.$el as Element | undefined,
+);
 
 // ── The accordion ──
 // X.W12U.s3 · UIA-V-605: every interval rests CLOSED — an open first row
@@ -127,6 +132,7 @@ async function copyLiteral(index: number, css: string) {
     <!-- A2-VA-L1-12: the intervals are glass's Accordion (single, collapsible) —
          the app's one disclosure; the hand-rolled button + v-show copy is gone. -->
     <Accordion
+        ref="panel"
         v-model="openValue"
         type="single"
         collapsible
@@ -141,11 +147,12 @@ async function copyLiteral(index: number, css: string) {
              the producer's --motion-accent door. A minted or removed
              stop's interval grows in or folds away (useRowGrow), so the CSS
              well under the list slides instead of jumping. -->
-        <TransitionGroup name="vj-morph" :css="false" v-bind="rowGrowHooks">
         <AccordionItem
-            v-for="row in specimenRows"
+            v-for="row in shownRows"
             :key="row.index"
             :value="String(row.index)"
+            :data-interval="row.index"
+            :inert="row.index >= specimenRows.length || undefined"
             class="easing-row border-card-edge last:border-b-0"
             :style="row.ink ? { '--motion-accent': row.ink } : undefined"
         >
@@ -261,7 +268,6 @@ async function copyLiteral(index: number, css: string) {
                 </div>
             </AccordionContent>
         </AccordionItem>
-        </TransitionGroup>
     </Accordion>
 </template>
 
