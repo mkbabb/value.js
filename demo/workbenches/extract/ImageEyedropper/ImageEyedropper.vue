@@ -27,7 +27,7 @@
             class="eyedropper-dialog flex flex-col gap-0 p-0 rounded-panel overflow-hidden h-auto"
             :style="frameVars"
             @escape-key-down="onEscape"
-            @close-auto-focus="emit('closed')"
+            @leave-finished="emit('closed')"
         >
             <DialogTitle class="sr-only font-display font-medium">Eyedropper</DialogTitle>
             <DialogDescription class="sr-only">{{ samplePrompt }}; Escape releases a pick, then closes.</DialogDescription>
