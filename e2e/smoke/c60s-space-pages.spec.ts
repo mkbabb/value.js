@@ -269,13 +269,17 @@ interface Swap {
     swapped: number | null;
     factsAt: number | null;
     companionAt: number | null;
-    frames: { t: number; space: string | null; facts: number; companion: number }[];
+    /** Each frame: the space the body holds, its two parts' strength, and the old body's look over it. */
+    frames: { t: number; space: string | null; facts: number; companion: number; ghost: number }[];
 }
 
 /**
  * Watch About's body across a space change: the moment the facts take the
  * new space and how strong the body stands then (opacity under every
  * ancestor), and each frame's space and strength until the test is done.
+ * c19 round 2: while the old body's look stands over the body (its copy,
+ * `[data-about-ghost]`), that look is what the reader sees of the old space,
+ * and its strength is read with the body's.
  */
 function watchSwap() {
     const card = document.querySelector(".about-card")!;
@@ -297,10 +301,42 @@ function watchSwap() {
     }).observe(facts, { attributes: true, attributeFilter: ["data-space-facts"] });
     const t0 = performance.now();
     const frame = () => {
-        rec.frames.push({ t: Math.round(performance.now() - t0), space: facts.getAttribute("data-space-facts"), facts: strength(facts), companion: strength(companion) });
+        const ghost = card.querySelector("[data-about-ghost]");
+        rec.frames.push({
+            t: Math.round(performance.now() - t0),
+            space: facts.getAttribute("data-space-facts"),
+            facts: strength(facts),
+            companion: strength(companion),
+            ghost: ghost ? strength(ghost) : 0,
+        });
         if (!rec.done) requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
+}
+
+/** Open About's select at a desk, start `watchSwap`, choose Lab, and read every frame until Lab stands whole. */
+async function chooseLab(page: Page, card: Locator): Promise<Swap> {
+    await expect(card.locator("[data-road] .katex").first()).toBeVisible({ timeout: 30_000 });
+    await expect(card.locator("[data-guide-section] .markdown-body")).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(1_500);
+    await card.getByRole("combobox", { name: "Select color space" }).click();
+    const option = page.getByRole("option", { name: "Lab", exact: true });
+    await expect(option).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.evaluate(watchSwap);
+    await option.click();
+    await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "lab");
+    // Until a frame paints the new space whole (this machine's headless
+    // frames can be far apart), then stop recording.
+    await page.waitForFunction(() => {
+        const last = (window as unknown as { __swap: Swap }).__swap.frames.at(-1);
+        return last?.space === "lab" && last.facts === 1 && last.companion === 1 && last.ghost === 0;
+    }, null, { timeout: 20_000 });
+    return page.evaluate(() => {
+        const swap = (window as unknown as { __swap: Swap }).__swap;
+        swap.done = true;
+        return swap;
+    });
 }
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
@@ -312,26 +348,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
             const errors: string[] = [];
             page.on("pageerror", (e) => errors.push(String(e)));
             const card = await about(page, "space=oklch");
-            await expect(card.locator("[data-road] .katex").first()).toBeVisible({ timeout: 30_000 });
-            await page.waitForTimeout(1_500);
-            await card.getByRole("combobox", { name: "Select color space" }).click();
-            const option = page.getByRole("option", { name: "Lab", exact: true });
-            await expect(option).toBeVisible();
-            await page.waitForTimeout(400);
-            await page.evaluate(watchSwap);
-            await option.click();
-            await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "lab");
-            // Until a frame paints the new space whole (this machine's
-            // headless frames can be far apart), then stop recording.
-            await page.waitForFunction(() => {
-                const last = (window as unknown as { __swap: Swap }).__swap.frames.at(-1);
-                return last?.space === "lab" && last.facts === 1 && last.companion === 1;
-            }, null, { timeout: 20_000 });
-            const rec = await page.evaluate(() => {
-                const swap = (window as unknown as { __swap: Swap }).__swap;
-                swap.done = true;
-                return swap;
-            });
+            const rec = await chooseLab(page, card);
             const seen = JSON.stringify(rec);
             expect(rec.swapped, "the facts took the new space").not.toBeNull();
             expect(rec.factsAt, `the facts took the new space while the old stood at ${rec.factsAt}: ${seen}`).toBeLessThanOrEqual(0.05);
@@ -339,7 +356,47 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
             const first = rec.frames.find((f) => f.space === "lab");
             expect(first, `a frame painted the new space: ${seen}`).toBeDefined();
             expect(Math.max(first!.facts, first!.companion), `the new space's first frame comes in from nothing: ${seen}`).toBeLessThanOrEqual(0.1);
+            // c19 round 2: the old body's look and the new body are never
+            // seen together, and the new body's first frame seen is the
+            // start of a fade (no leg lands two fifths of its travel in one
+            // frame, motion canon P0a).
+            const both = rec.frames.filter((f) => f.ghost > 0.05 && Math.max(f.facts, f.companion) > 0.05);
+            expect(both, `frames showing the old space's look over the new body: ${seen}`).toEqual([]);
+            const firstSeen = rec.frames.find((f) => f.space === "lab" && f.ghost === 0 && Math.max(f.facts, f.companion) > 0);
+            expect(firstSeen, `a frame showed the new space: ${seen}`).toBeDefined();
+            expect(Math.max(firstSeen!.facts, firstSeen!.companion), `the new body's first frame seen: ${seen}`).toBeLessThanOrEqual(0.4);
             expect(errors, "page errors across the change").toEqual([]);
+        } finally {
+            await ctx.close();
+        }
+    });
+}
+
+// c19 round 2 (the judge on 4ff5f93aa): between the out and the in the card
+// stood bare. The old body faded out, then one frame laid the whole new space
+// out while the card showed only its ground, then the new body faded in: by
+// About's select at a desk, under a tenth of its strength for a median of
+// 102 ms (six frames), and under reduced motion too. Red on 4ff5f93aa.
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`a space change by About's select never leaves the card bare for more than two frames (desk, ${reducedMotion})`, async ({ browser }) => {
+        const ctx = await browser.newContext({ ...DESK, reducedMotion });
+        try {
+            const page = await ctx.newPage();
+            setupEnvNoise(page);
+            const card = await about(page, "space=oklch");
+            const rec = await chooseLab(page, card);
+            // What the reader sees of the body each frame: the old look while
+            // it stands, else the body itself.
+            const seenAt = rec.frames.map((f) => ({ t: f.t, seen: +Math.max(f.ghost, f.facts, f.companion).toFixed(3) }));
+            const began = seenAt.findIndex((f) => f.seen < 0.98);
+            expect(began, `the body left for the change: ${JSON.stringify(seenAt)}`).toBeGreaterThanOrEqual(0);
+            let longest: typeof seenAt = [];
+            let current: typeof seenAt = [];
+            for (const f of seenAt.slice(began)) {
+                current = f.seen < 0.1 ? [...current, f] : [];
+                if (current.length > longest.length) longest = current;
+            }
+            expect(longest.length, `frames in a row with the card's body under a tenth of its strength: ${JSON.stringify(longest)} of ${JSON.stringify(seenAt.slice(began))}`).toBeLessThanOrEqual(2);
         } finally {
             await ctx.close();
         }
