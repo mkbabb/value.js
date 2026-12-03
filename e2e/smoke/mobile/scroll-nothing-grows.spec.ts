@@ -16,7 +16,12 @@ test("c40 · 390: scrolling Home end to end, nothing in view changes its block s
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/#/", { waitUntil: "load", timeout: 60_000 });
-    await expect(page.locator(".about-card .markdown-body > *").nth(20)).toBeAttached({ timeout: 60_000 });
+    // The guide is one compiled component: its blocks arrive together, so its
+    // last block attached is the whole guide in. (c60s: the guides are shorter
+    // than twenty-one blocks now; the road, the figure and the code sit above
+    // the guide and are in by then.)
+    await expect(page.locator(".about-card .markdown-body > *:last-child")).toBeAttached({ timeout: 60_000 });
+    await expect(page.locator(".about-card [data-code] pre").first()).toBeAttached();
     // the guide's one whole layout, then skipping begins (bounded, so a guide
     // that never settles is measured as it stands)
     await page

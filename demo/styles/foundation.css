@@ -463,10 +463,17 @@
  * consoles, and 13 on Extract, whose rows carried a hand-made 24 px band. The
  * band is now the rung's at every pointer, glass's 1.5rem, and the per-site
  * band retires (Extract's K keeps its box only to seat the developed rail
- * behind the track). Layout only: no lighting is touched. */
-[data-slot="slider"][data-size="sm"] {
+ * behind the track). Layout only: no lighting is touched. Gradient's Direction
+ * moved to glass's `lg` rung (FIFTY-THIRD H/I: "thicker, shorter", glass's
+ * interim for the discrete form): where the track is taller than the band, the
+ * band is the track. The `md` rung (the picker's channel rails) keeps its own
+ * seat. */
+[data-slot="slider"]:is([data-size="sm"], [data-size="lg"]) {
     --scalar-slider-band: 1.5rem;
     min-block-size: var(--scalar-slider-band);
+}
+[data-slot="slider"][data-size="lg"] {
+    --scalar-slider-band: max(1.5rem, var(--slider-track-height-lg));
 }
 
 /* THE SCALAR SLIDERS' TOUCH TARGET (glass's `--slider-touch-target`, theming
@@ -479,7 +486,7 @@
  * the row's own label and gap. The touch-intent lock (shared/touch-intent)
  * keeps a vertical swipe on that larger target the page's. */
 @media (pointer: coarse) {
-    [data-slot="slider"][data-size="sm"] {
+    [data-slot="slider"]:is([data-size="sm"], [data-size="lg"]) {
         --slider-touch-target: 2.75rem;
         min-block-size: var(--slider-touch-target);
         margin-block: calc((var(--scalar-slider-band) - var(--slider-touch-target)) / 2);
@@ -769,10 +776,22 @@
      * a text ink certified light on the plate, nearly achromatic (C 0.03), so
      * a fifth of it left the slab grey. The root ground is written when the
      * colour settles, never per drag frame, as the accent is. */
-    --shadow-color: color-mix(
-        in oklab,
-        var(--saved-bg, var(--accent-live)) 20%,
-        color-mix(in oklab, var(--foreground) 34%, var(--background))
+    /* One level, no color-mix inside: WebKit 26.5 aborts the page process
+     * when it applies a color-mix whose two arms each hold a color-mix
+     * (glass O-436), and glass's `--blob-shadow-color` mixes this token with
+     * itself, so a mix inside this token takes the dark page down wherever
+     * the hero Blob paints. The colour is the same as the old two-step mix: a
+     * fifth of the ground in OKLab over four fifths of the ink-and-paper
+     * midtone. The midtone is resolved: glass's dark ink hsl(30 14% 90%) at
+     * 34% into its dark paper hsl(24 9% 4%), which the build writes as
+     * #e9e6e2 and #0b0a09, is oklab(0.41098 0.00121 0.00379), what the
+     * `0.8 *` terms carry. demo/test/glass/color-mix-depth.test.ts checks it
+     * against glass's shipped dark tokens and catches a mix of two mixes. */
+    --shadow-color: oklab(
+        from var(--saved-bg, var(--accent-live))
+        calc(0.2 * l + 0.8 * 0.41098)
+        calc(0.2 * a + 0.8 * 0.00121)
+        calc(0.2 * b + 0.8 * 0.00379)
     );
 
     /* The dark cartoon stamp, opaque; --shadow-card resolves through it via

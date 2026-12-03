@@ -320,6 +320,25 @@ svg.gold-ink,
     }
 }
 
+/* A GRADIENT'S LAST PAINT (useRenderFade): a CSS gradient cannot be
+ * transitioned, so a surface that changes its paint at a stroke lays the old
+ * paint on this layer over the new and fades the layer off. The surface hosts
+ * it as its first child (it is positioned, and rounds this to its own corners);
+ * the paint stack is the surface's own (render over the alpha checker). */
+.render-was {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: var(--was-render, none), var(--alpha-checker);
+    background-origin: border-box;
+    background-repeat: no-repeat, repeat;
+    background-size:
+        100% 100%,
+        16px 16px;
+}
+
 /* THE SCALAR RANGE INK (X-DS pass 2 · V2C-06 / V2C-09; pass 3 · V3C-04; his
  * colour since the critique's C-09). The app's scalar sliders (glass's
  * default scrubber variant: the config consoles of Atmosphere and Blob,

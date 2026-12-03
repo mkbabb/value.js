@@ -42,10 +42,15 @@ function combo(page: Page, text: string) {
     return mainPane(page).getByRole("combobox").filter({ hasText: text }).first();
 }
 
+/** The gradient's type: three seats, the chosen one pressed (FIFTY-THIRD I). */
+function typeSeat(page: Page, name: string) {
+    return mainPane(page).getByRole("group", { name: "Gradient type" }).getByRole("button", { name, exact: true });
+}
+
 test("gradient: type, angle, stops, space and hue reopen from the link", async ({ page }) => {
     await open(page, `/#/gradient?gt=radial&ga=45&gi=oklab&gh=longer&stops=${enc(STOPS)}`);
     await expect(slider(page, "Gradient stop 2 of 3")).toHaveAttribute("aria-valuenow", "50", { timeout: 30_000 });
-    await expect(combo(page, "Radial")).toBeVisible();
+    await expect(typeSeat(page, "Radial")).toHaveAttribute("aria-pressed", "true");
     await expect(combo(page, "OKLab")).toBeVisible();
     await expect(combo(page, "Longer")).toBeVisible();
     const q = await query(page);
@@ -141,15 +146,14 @@ test("palettes: the opened palette reopens from the link", async ({ page }) => {
 
 test("Back undoes a discrete change; a view switch drops the pane's keys and Back returns to it", async ({ page }) => {
     await open(page, "/#/gradient?gt=radial&color=" + enc("oklch(0.6 0.2 150)") + "&space=oklch");
-    await expect(combo(page, "Radial")).toBeVisible({ timeout: 30_000 });
+    await expect(typeSeat(page, "Radial")).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
 
-    // A select change pushes.
-    await combo(page, "Radial").click();
-    await page.getByRole("option", { name: /Conic/ }).click();
+    // A type change pushes.
+    await typeSeat(page, "Conic").click();
     await expect.poll(async () => (await query(page)).gt).toBe("conic");
     await page.goBack();
     await expect.poll(async () => (await query(page)).gt).toBe("radial");
-    await expect(combo(page, "Radial")).toBeVisible();
+    await expect(typeSeat(page, "Radial")).toHaveAttribute("aria-pressed", "true");
 
     // A view switch keeps the colour and drops the gradient's keys.
     await openView(page, "Home");
@@ -161,7 +165,7 @@ test("Back undoes a discrete change; a view switch drops the pane's keys and Bac
     // Back returns to the gradient exactly as it was left.
     await page.goBack();
     await expect.poll(async () => (await query(page)).gt).toBe("radial");
-    await expect(combo(page, "Radial")).toBeVisible();
+    await expect(typeSeat(page, "Radial")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("nothing private reaches the address", async ({ page }) => {

@@ -201,8 +201,10 @@ function track2dContexts(): void {
             type,
             ...rest,
         );
+        // The narration paints with WebGL2 since FIFTY-THIRD L (paint, not
+        // pigment discs); a 2D context is still tracked as it was.
         if (
-            type === "2d" &&
+            (type === "2d" || type === "webgl2") &&
             ctx &&
             !w.__ctx2d.includes(ctx as CanvasRenderingContext2D)
         ) {
@@ -222,6 +224,14 @@ function track2dContexts(): void {
     ) {
         this.__ops = (this.__ops ?? 0) + 1;
         return clearRect.apply(this, a);
+    };
+    const drawArrays = WebGL2RenderingContext.prototype.drawArrays;
+    WebGL2RenderingContext.prototype.drawArrays = function (
+        this: WebGL2RenderingContext & { __ops?: number },
+        ...a: [number, number, number]
+    ) {
+        this.__ops = (this.__ops ?? 0) + 1;
+        return drawArrays.apply(this, a);
     };
 }
 
