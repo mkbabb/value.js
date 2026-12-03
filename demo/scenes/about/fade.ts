@@ -10,9 +10,23 @@
  * `--ease-decelerate` for an arrival, `--ease-standard` for a change.
  */
 
-function token(name: string, fallback: string): string {
+/**
+ * The root's motion tokens, each read once. They hold for the page's life,
+ * and a read is a style pass over the whole page whenever anything has
+ * changed since the last one: in a space change, that was the new space's
+ * picker and the old body's look, 4,086 elements (19 ms at a desk) inside
+ * the change's own task (c19, round 3).
+ */
+const TOKENS = ["--duration-fast", "--ease-decelerate", "--ease-accelerate", "--ease-standard"] as const;
+let tokens: Map<string, string> | null = null;
+
+function token(name: (typeof TOKENS)[number], fallback: string): string {
     if (typeof document === "undefined") return fallback;
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+    if (!tokens) {
+        const root = getComputedStyle(document.documentElement);
+        tokens = new Map(TOKENS.map((t) => [t, root.getPropertyValue(t).trim()]));
+    }
+    return tokens.get(name) || fallback;
 }
 
 function ms(raw: string, fallback: number): number {
@@ -35,14 +49,12 @@ export function fade(el: Element, from: number, to: number, ease: "arrive" | "ch
 }
 
 /**
- * c19: fade `el` out from the opacity it stands at, in six tenths of an
- * arrival (the motion canon's out), and hold it out until the animation is
- * cancelled: the caller swaps what it shows, starts the fade in, then
- * cancels this one in the same frame.
+ * c19: fade `el` out from `from` (the opacity it stands at, unless given),
+ * in six tenths of an arrival (the motion canon's out), and hold it out
+ * until the animation is cancelled or `el` leaves the page.
  */
-export function fadeOut(el: Element): Animation | null {
+export function fadeOut(el: Element, from = parseFloat(getComputedStyle(el).opacity)): Animation | null {
     if (typeof (el as HTMLElement).animate !== "function") return null;
-    const from = parseFloat(getComputedStyle(el).opacity);
     return (el as HTMLElement).animate([{ opacity: Number.isFinite(from) ? from : 1 }, { opacity: 0 }], {
         duration: 0.6 * ms(token("--duration-fast", "0.2s"), 200),
         easing: token("--ease-accelerate", "ease-in"),
@@ -50,28 +62,28 @@ export function fadeOut(el: Element): Animation | null {
     });
 }
 
+/**
+ * c19 round 2: hold `el` unseen until the animation is cancelled. It runs,
+ * so the browser keeps `el` drawn on its own layer while it is unseen: the
+ * in that follows starts on a body already painted, never in its first
+ * paint (the judge on 4ff5f93aa: in WebKit the new body arrived half in, in
+ * one frame, and dipped as the in's clock was wound back).
+ */
+export function hide(el: Element): Animation | null {
+    if (typeof (el as HTMLElement).animate !== "function") return null;
+    return (el as HTMLElement).animate([{ opacity: 0 }, { opacity: 0 }], { duration: 60_000, fill: "forwards" });
+}
+
 const FRAME_MS = 1000 / 60;
 
 /**
- * c19 repair (the judge on 72e75034a): the in that follows an out. It starts
- * in the frame that first draws the new body, and that frame can be a long
- * one (its first paint): in WebKit the in's clock ran through it, and the
- * new body was first seen nine tenths in, a cut. For its first frames the in
- * moves on at most a frame for each frame drawn, so it is seen from its
- * start whatever the first paint costs; at a frame's pace it is untouched.
+ * The in that follows an out. Its clock starts half a frame in, so the
+ * frame that first shows the new body already shows it rising (the judge
+ * on 4ff5f93aa: the in's first painted frame stood at nothing, and so did
+ * the one after it).
  */
 export function fadeIn(el: Element): Animation | null {
     const run = fade(el, 0, 1);
-    if (!run) return null;
-    let last = 0;
-    let frames = 0;
-    const pace = () => {
-        if (run.playState !== "running") return;
-        const at = Number(run.currentTime ?? 0);
-        if (at - last > 2 * FRAME_MS) run.currentTime = last + FRAME_MS;
-        last = Number(run.currentTime ?? 0);
-        if (++frames < 4) requestAnimationFrame(pace);
-    };
-    requestAnimationFrame(pace);
+    if (run) run.currentTime = FRAME_MS / 2;
     return run;
 }
