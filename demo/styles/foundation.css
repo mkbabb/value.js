@@ -954,6 +954,16 @@
         transition: none;
     }
 }
+/* The breath is a colour crossing, no travel, so it keeps its clock under
+ * reduced motion. Glass's reduced-motion layer zeroes every layered
+ * transition (`@layer base` included), which cut the ground to a new colour in
+ * one frame; this unlayered duration outranks it. A drag's `transition: none`
+ * above still holds (no property to run). */
+@media (prefers-reduced-motion: reduce) {
+    .ground-breath {
+        transition-duration: 200ms;
+    }
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
  * THE A11Y MODALITY SUPPORT LAYER (U.W-A11Y · U-F57 + U-F58)
