@@ -85,6 +85,12 @@ export function usePopupMutex<K extends PopupKey>(
     function setOpen(key: K, open: boolean) {
         if (open) {
             if (current.value === key) return;
+            // A press during a swap names the next popup; it still waits for
+            // the leave, so it never opens over the one still leaving.
+            if (pending.value !== null) {
+                pending.value = key;
+                return;
+            }
             clearSwap();
 
             // Swapping: close current, then open new once it has left
