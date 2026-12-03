@@ -405,7 +405,7 @@ for (const [hash, stageLabel, selector] of [
     test(`preview survives — ${hash}: the preview repaints after a forced WebGL context loss`, async ({
         page,
     }, testInfo) => {
-        test.fail(hash === "blob", "glass-ui 11: the blob preview does not repaint after a forced WebGL context loss; 11.1.1 changed no Blob code; waits on the Blob rows of glass-ui 11.1.2");
+        test.fail(hash === "blob", "glass-ui 11: the blob preview does not repaint after a forced WebGL context loss; glass-ui 11.1.1 to 11.1.4 changed no Blob code; waits on glass's Blob rows");
         testInfo.setTimeout(90_000);
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.addInitScript(trackWebglDraws);

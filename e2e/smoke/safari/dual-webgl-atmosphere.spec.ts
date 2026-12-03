@@ -164,8 +164,8 @@ test.describe("S.W6-5 WebKit atmosphere + hero", () => {
         page,
         browserName,
     }) => {
-        // Skipped, not test.fail: the repro is intermittent (5 of 7 runs), so an expected failure would flake. Unskip on glass-ui 11.1.2 (11.1.1 changed no Blob code).
-        test.fixme(browserName === "webkit", "the blob leaves its wrapper under a colour scrub on WebKit; 11.1.1 changed no Blob code; fix booked for glass-ui 11.1.2");
+        // Skipped, not test.fail: the repro is intermittent (5 of 7 runs), so an expected failure would flake. Unskip with glass's Blob rows (glass-ui 11.1.1 to 11.1.4 changed no Blob code).
+        test.fixme(browserName === "webkit", "the blob leaves its wrapper under a colour scrub on WebKit; glass-ui 11.1.1 to 11.1.4 changed no Blob code; fix booked with glass's Blob rows");
         const failures: string[] = [];
         await installFailureCapture(page, failures);
 
