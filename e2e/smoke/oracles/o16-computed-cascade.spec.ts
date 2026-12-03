@@ -111,8 +111,11 @@ test("O-16 computed-cascade — the dist :root 150ms transition-default clobber 
  *       RESOLVED `--spring-press-duration` (the rule reads that token).
  *   R8  skeleton settle  — the vj-morph enter family (transform snappy @ the
  *       RESOLVED `--spring-present-duration`)
- *   R11 .pane-shell nudge — transform `--transition-liquid-spatial` @ the
- *       RESOLVED `--spring-present-duration` (the rule reads that token)
+ *   R11 .pane-shell nudge — transform `--ease-standard` @ the RESOLVED
+ *       `calc(var(--duration-fast) * var(--motion-tempo))` (the rule reads
+ *       those): a bezier at the present clock's 11.1.1 length, since glass
+ *       11.1.2 runs a spring to its end and the press curve over another
+ *       clock ran 1.41 times as fast (glass's dock-frames note)
  *   Resolved-token pattern (§0az): every row measuring a DEMO rule asserts
  *   equality with the token's value resolved by getComputedStyle on the
  *   rule's own element, and the rule reads that token — drift is cured at
@@ -184,12 +187,14 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
             // element's animation-duration / animation-timing-function and
             // reading them back resolves it through each engine's own calc
             // (no animation-name, so nothing runs). Prior inline values restored.
+            // a token name reads as `var(name)`; anything else is the rule's own expression
+            const css = (v: string) => (v.startsWith("--") ? `var(${v})` : v);
             const resolve = (el: Element, duration: string, curve: string) => {
                 const h = el as HTMLElement;
                 const prevD = h.style.getPropertyValue("animation-duration");
                 const prevT = h.style.getPropertyValue("animation-timing-function");
-                h.style.setProperty("animation-duration", `var(${duration})`);
-                h.style.setProperty("animation-timing-function", `var(${curve})`);
+                h.style.setProperty("animation-duration", css(duration));
+                h.style.setProperty("animation-timing-function", css(curve));
                 const cs = getComputedStyle(h);
                 const out = { duration: cs.animationDuration, timing: cs.animationTimingFunction };
                 h.style.setProperty("animation-duration", prevD);
@@ -256,10 +261,10 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
             // R11 — the live .pane-shell nudge.
             const shell = document.querySelector(".pane-shell");
             const paneShell = shell ? readLegs(shell) : null;
-            // The .pane-shell rule reads `--spring-present-duration` /
-            // `--transition-liquid-spatial`.
+            // The .pane-shell rule reads `calc(var(--duration-fast) *
+            // var(--motion-tempo))` / `--ease-standard`.
             const shellTok = shell
-                ? resolve(shell, "--spring-present-duration", "--transition-liquid-spatial")
+                ? resolve(shell, "calc(var(--duration-fast) * var(--motion-tempo))", "--ease-standard")
                 : null;
 
             // R9 — RECORDED (handed across to W6-2): the current handle, if
@@ -440,14 +445,16 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
         );
         expect(census.morph["transform"]?.timing).toMatch(/^linear\(/);
 
-        // R11 — the shell nudge: `--transition-liquid-spatial` @ the RESOLVED
-        // `--spring-present-duration` — the tokens its rule reads (§0az).
+        // R11 — the shell nudge: `--ease-standard` @ the RESOLVED
+        // `calc(var(--duration-fast) * var(--motion-tempo))` — what its rule
+        // reads (§0az): a bezier at a fixed length, never a spring over
+        // another spring's clock (glass 11.1.2).
         expect(census.paneShell, "R11: .pane-shell not found").toBeTruthy();
         log("R11 pane-shell", census.paneShell);
         log("R11 resolved tokens", census.shellTok);
         expect(census.paneShell!["transform"]?.duration).toBe(census.shellTok!.duration);
         expect(census.paneShell!["transform"]?.timing).toBe(census.shellTok!.timing);
-        expect(census.paneShell!["transform"]?.timing).toMatch(/^linear\(/);
+        expect(census.paneShell!["transform"]?.timing).toMatch(/^cubic-bezier\(/);
 
         // R9 — RECORDED, not gated: the row rides W6-2's re-author (T-46).
         log(

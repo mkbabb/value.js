@@ -23,8 +23,9 @@
 // where it now lies, and its leaver is flung from where it was drawn (`pin`
 // below). The picker is the one card in motion; it paints above the deck
 // (`.pane-wrapper--stage` holds z 1, shell.css), so it slides off the new card
-// and uncovers it. The move rides the riser's own clock
-// (`--spring-panel-settle`) on a symmetric ease: it starts and lands at rest
+// and uncovers it. The move takes the panel's 0.45 s times the tempo on a
+// symmetric ease (a fixed length: since glass 11.1.2 `--spring-panel-settle`
+// runs the spring to its end, 0.67 s, past OD19's window): it starts and lands at rest
 // with no overshoot (a spring's overshoot carried a ~600 px reorder ~24 px into
 // the dock band, o1109c), and its peak speed is ~1.6x its mean (o1110 D3).
 import { nextTick } from "vue";
@@ -33,20 +34,21 @@ import { nextTick } from "vue";
 // any 60 ms of the panel clock (the move still lands inside OD19's 450 ms window)
 const EASE = "cubic-bezier(0.37, 0, 0.63, 1)";
 // A leaver that is swapped out mid-leave never reports its own end; past the
-// panel spring's settle (0.45 s) its pin is released regardless.
+// move (0.45 s) and any leave its pin is released regardless.
 const SETTLED_MS = 700;
 
 const travels = new WeakMap<HTMLElement, Animation>();
 const pins = new WeakMap<HTMLElement, { n: number; cards: HTMLElement[] }>();
 
+/** The move's length before the tempo: the panel clock as it stood through glass 11.1.1. */
+const MOVE_MS = 450;
+
 let panelMs = 0;
-/** The panel clock in ms: glass's settle times its tempo, read once. */
+/** The move's clock in ms: 0.45 s times glass's tempo, read once. */
 function panelClock(el: Element): number {
     if (panelMs > 0) return panelMs;
-    const style = getComputedStyle(el);
-    const settle = parseFloat(style.getPropertyValue("--spring-panel-settle"));
-    const tempo = parseFloat(style.getPropertyValue("--motion-tempo"));
-    panelMs = (Number.isFinite(settle) ? settle * 1000 : 450) * (Number.isFinite(tempo) ? tempo : 1);
+    const tempo = parseFloat(getComputedStyle(el).getPropertyValue("--motion-tempo"));
+    panelMs = MOVE_MS * (Number.isFinite(tempo) ? tempo : 1);
     return panelMs;
 }
 

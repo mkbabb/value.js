@@ -12,17 +12,21 @@
 
 :root {
     /* B1 · the plate-land family (--spring-panel on ITS OWN clock — glass's
-     * `--spring-panel-duration`, 0.45s × tempo; X.W12.b retired the local
-     * 440ms copy of it; staggers per the beat sheet: dock +0 · left +40ms ·
-     * right +120ms). */
+     * `--spring-panel-duration`, 0.67s × tempo since glass 11.1.2, which runs
+     * the spring to its end; X.W12.b retired the local 440ms copy of it;
+     * staggers per the beat sheet: dock +0 · left +40ms · right +120ms).
+     * `--overture-beat` is the panel clock as it stood through 11.1.1, a fixed
+     * 0.45s × tempo: the cascade waits on it, and the two landings that ride
+     * a bezier over it keep their length (glass's dock-frames note). */
     --overture-plate-land: var(--spring-panel-duration);
+    --overture-beat: calc(0.45s * var(--motion-tempo));
     --overture-dock-delay: 0ms;
     --overture-left-delay: 40ms;
     --overture-right-delay: 120ms;
     /* B1→B3 · the channel cascade starts when the stage plate has LANDED
      * (X.W12.b: never a rise inside a plate still travelling). */
     --overture-stagger-base: calc(
-        var(--overture-left-delay) + var(--overture-plate-land)
+        var(--overture-left-delay) + var(--overture-beat)
     );
     /* B2 · the field derive-in (0.9s decelerate — t-aurora-boot §2.1). */
     --overture-derive-in: 0.9s;
@@ -157,8 +161,8 @@
  * user-shaped clicks — the propose/palette/gradient/walk class). A finished
  * beat retires; it does not squat on the compositor. */
 .overture-dock-land {
-    animation: overture-plate-land var(--overture-plate-land)
-        var(--spring-dock) var(--overture-dock-delay) backwards;
+    animation: overture-plate-land var(--overture-beat)
+        var(--ease-standard) var(--overture-dock-delay) backwards;
 }
 
 /* ── B1 · the picker plate's editorial signature (R.W3 Lane E / E1 beat
@@ -188,8 +192,8 @@
         /* backwards per the one-shot release law above: the card's natural
          * box-shadow IS var(--shadow-cartoon) (probed computed-equal), so the
          * release at animationend is seamless. */
-        animation: plate-land var(--overture-plate-land, 440ms)
-            var(--spring-present) var(--overture-appear-delay, 0ms) backwards;
+        animation: plate-land var(--overture-beat, 450ms)
+            var(--ease-apple) var(--overture-appear-delay, 0ms) backwards;
     }
 }
 
