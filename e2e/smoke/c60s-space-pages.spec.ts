@@ -397,6 +397,10 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
                 if (current.length > longest.length) longest = current;
             }
             expect(longest.length, `frames in a row with the card's body under a tenth of its strength: ${JSON.stringify(longest)} of ${JSON.stringify(seenAt.slice(began))}`).toBeLessThanOrEqual(2);
+            // However far apart the frames fall: no frame shows the card with
+            // nothing on it (the old look gone and the new body not yet begun).
+            const bare = seenAt.slice(began).filter((f) => f.seen < 0.02);
+            expect(bare, `frames with nothing on the card: ${JSON.stringify(seenAt.slice(began))}`).toEqual([]);
         } finally {
             await ctx.close();
         }

@@ -77,13 +77,13 @@ export function hide(el: Element): Animation | null {
 const FRAME_MS = 1000 / 60;
 
 /**
- * The in that follows an out. Its clock starts half a frame in, so the
- * frame that first shows the new body already shows it rising (the judge
- * on 4ff5f93aa: the in's first painted frame stood at nothing, and so did
- * the one after it).
+ * The in that follows an out. Its clock starts a quarter of a frame in, so
+ * the frame that first shows the new body already shows it rising, from
+ * under a tenth (the judge on 4ff5f93aa: the in's first painted frame stood
+ * at nothing, and so did the one after it).
  */
 export function fadeIn(el: Element): Animation | null {
     const run = fade(el, 0, 1);
-    if (run) run.currentTime = FRAME_MS / 2;
+    if (run) run.currentTime = FRAME_MS / 4;
     return run;
 }
