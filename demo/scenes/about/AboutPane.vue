@@ -448,8 +448,13 @@ async function change() {
             // The new space is whole: the look finishes its out at its own
             // speed, and the frame that ends it draws the new body's first
             // step in (a frame between them stood bare, 31 to 57 ms at a desk).
+            // An out that ended before the new space was whole hands over in
+            // the next frame's work, so the in's clock starts in the frame
+            // that first draws it (fade.ts `fadeIn`).
+            const late = out.playState === "finished";
             out.updatePlaybackRate(1);
             await out.finished.catch(() => undefined);
+            if (late) await frame();
         }
     } finally {
         ghost?.remove();

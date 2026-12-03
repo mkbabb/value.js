@@ -40,9 +40,10 @@ import { onScopeDispose } from "vue";
  *   out). What stands above the card is watched itself: each box before the
  *   card's, at every level up to the page.
  * - While the old body's look stands over the body (ghost.ts) that look is
- *   what the reader sees, so it is what is held (`pin`); the body under it
- *   moves unseen as it takes the new space, and `keep` holds the reader's
- *   block again once it shows.
+ *   what the reader sees, and it is held as well (`pin`). The body under it
+ *   takes the new space unseen, and the reader's block in it is held as
+ *   ever, by the scroll; the scroll would carry the look with it, so the
+ *   look is moved back by as much, and both stand still in every frame.
  *
  * At the card's top (its first block in view, or below the view) nothing is
  * held: the new space reads from its start.
@@ -136,16 +137,17 @@ export function useReaderPlace(sections: () => HTMLElement[]) {
     };
 
     const hold = () => {
-        if (pinned) {
-            if (!pinned.el.isConnected) return;
-            const d = pinned.el.getBoundingClientRect().top - pinned.top;
-            if (Math.abs(d) >= 0.5) scrollBy(d);
-            return;
-        }
         const el = place ? sections()[place.index] : undefined;
-        if (!place || !el?.isConnected) return;
-        const d = el.getBoundingClientRect().top - view(place.port).top - place.at;
-        if (Math.abs(d) >= 0.5) scrollBy(d);
+        if (place && el?.isConnected) {
+            const d = el.getBoundingClientRect().top - view(place.port).top - place.at;
+            if (Math.abs(d) >= 0.5) scrollBy(d);
+        }
+        // The look over the body scrolls with it: moved back by what the
+        // scroll took it, it stands where the reader saw it.
+        if (pinned?.el.isConnected) {
+            const d = pinned.el.getBoundingClientRect().top - pinned.top;
+            if (Math.abs(d) >= 0.5) pinned.el.style.top = `${(parseFloat(pinned.el.style.top) || 0) - d}px`;
+        }
     };
 
     const release = () => {
@@ -177,7 +179,11 @@ export function useReaderPlace(sections: () => HTMLElement[]) {
         for (const type of INPUTS) window.addEventListener(type, release, { capture: true, passive: true });
     };
 
-    /** Until `keep`, hold `el` with its top at `top` in the window, in place of the reader's block. */
+    /**
+     * Until `keep`, hold `el` too, an absolutely placed layer in the same
+     * scroller, with its top at `top` in the window: each scroll that holds
+     * the reader's block moves `el` back by as much.
+     */
     const pin = (el: HTMLElement, top: number) => {
         if (!place) return;
         pinned = { el, top };

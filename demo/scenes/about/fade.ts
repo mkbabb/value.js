@@ -81,9 +81,18 @@ const FRAME_MS = 1000 / 60;
  * the frame that first shows the new body already shows it rising, from
  * under a tenth (the judge on 4ff5f93aa: the in's first painted frame stood
  * at nothing, and so did the one after it).
+ *
+ * Its clock runs from the frame it is called in, the frame that first draws
+ * it: call it from that frame's work (an animation's `finished`, a frame
+ * callback). Left to start itself, a new animation waits for the compositor,
+ * and on a loaded machine that wait held the body under a tenth through
+ * 200 ms of drawn frames.
  */
 export function fadeIn(el: Element): Animation | null {
     const run = fade(el, 0, 1);
-    if (run) run.currentTime = FRAME_MS / 4;
+    if (!run) return null;
+    const now = document.timeline.currentTime;
+    if (typeof now === "number") run.startTime = now - FRAME_MS / 4;
+    else run.currentTime = FRAME_MS / 4;
     return run;
 }
