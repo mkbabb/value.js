@@ -33,7 +33,7 @@ export function useSwatchActions(deps: SwatchActionsDeps) {
         current: currentSwatchPopoverIndex,
         close: closeCurrentSwatchPopover,
         setOpen: setCurrentSwatchOpen,
-    } = usePopupMutex<number>({ swapDelay: 0 });
+    } = usePopupMutex<number>({ handOff: "at-once" });
     const onCurrentSwatchOpenChange = (open: boolean, index: number) =>
         setCurrentSwatchOpen(index, open);
 

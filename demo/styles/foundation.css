@@ -224,8 +224,9 @@
  * W3-7 mechanism decision retires it: the per-view tokens are resolved
  * JS-side (library gamut-map + contrast guard, useViewAccents) and SNAP on
  * the root; the sweep survives where the accent actually paints. PRM: the
- * global reduced-motion guard (animations.css) neutralises the scoped
- * transition like any other. */
+ * sweep is a colour fade and moves nothing, so it keeps its clock under
+ * reduce (glass's guard, since 11.1.1, stills only glass's own and utility
+ * motion). */
 @property --accent-view {
     syntax: "<color>";
     inherits: true;
@@ -951,6 +952,16 @@
      * the stops on it, not the root) and snaps; the breath is for a pick. */
     :root[data-colour-live] .ground-breath {
         transition: none;
+    }
+}
+/* The breath is a colour crossing, no travel, so it keeps its clock under
+ * reduced motion. Glass's reduced-motion layer zeroes every layered
+ * transition (`@layer base` included), which cut the ground to a new colour in
+ * one frame; this unlayered duration outranks it. A drag's `transition: none`
+ * above still holds (no property to run). */
+@media (prefers-reduced-motion: reduce) {
+    .ground-breath {
+        transition-duration: 200ms;
     }
 }
 

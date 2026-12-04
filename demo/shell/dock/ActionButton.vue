@@ -141,4 +141,16 @@ function handleClick() {
     animation: action-pulse 0.4s var(--ease-standard) forwards,
                action-spin 0.4s var(--ease-standard) forwards;
 }
+/* Under reduced motion a press answers by its stroke alone: the flash colour
+   fades back on the same clock, with no swell or turn, and the hover holds
+   the glyph's size. glass 11.1.1 no longer stills these unlayered rules. */
+@media (prefers-reduced-motion: reduce) {
+    .action-icon:hover {
+        transform: none;
+    }
+    .action-flash,
+    .action-rotate {
+        animation: action-tone 0.4s var(--ease-standard) forwards;
+    }
+}
 </style>

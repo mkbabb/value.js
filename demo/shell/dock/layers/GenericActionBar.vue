@@ -53,7 +53,7 @@ const { actions, accentColor, kept } = defineProps<{
 
 // A2-VA-L1-16: the seats' hints are one keyed mutex (the app's one), keyed by
 // the action token; a hint hands off to its neighbour in the same tick.
-const hints = usePopupMutex<string>({ swapDelay: 0 });
+const hints = usePopupMutex<string>({ handOff: "at-once" });
 
 /** Only `ready` and `failed` carry a command; the other two are inert by type. */
 function operable(state: SceneActionState): boolean {

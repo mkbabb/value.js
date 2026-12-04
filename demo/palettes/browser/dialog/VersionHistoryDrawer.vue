@@ -1,11 +1,12 @@
 <template>
     <Dialog :open="open" @update:open="$emit('update:open', $event)">
         <!-- The slide out is glass's: the host keeps the drawer mounted through it
-             and releases its palette on `closed`, once the sheet has gone. -->
+             and releases its palette on `closed`, glass's `leave-finished`, once
+             the sheet's last frame has painted (glass 11.1.4). -->
         <SheetContent
             side="right"
             class="w-[380px] max-w-full sm:max-w-[420px] flex flex-col"
-            @close-auto-focus="emit('closed')"
+            @leave-finished="emit('closed')"
         >
             <!-- X.W12U.m2 · A2-VA-X-3 (consumer half): the drawer's 380 px is a
                  preference, never wider than its containing block (`max-w-full`),

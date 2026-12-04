@@ -72,6 +72,7 @@
             align="start"
             class="[&:not([data-form=sheet])]:max-w-(--reka-select-content-available-width)"
             style="--select-dot-color: var(--accent-live)"
+            @leave-finished="onListLeft"
         >
             <SelectGroup>
                 <!-- X.W12.t · UIA-V-66 / UIA-V-212 — glass's own row: its
@@ -180,7 +181,7 @@ import {
     SelectValue,
 } from "@mkbabb/glass-ui/select";
 import { WatercolorDot } from "./watercolor-dot";
-import { computed, inject, onDeactivated, watch } from "vue";
+import { computed, inject, onDeactivated, ref, watch } from "vue";
 import { resolveColorSpace } from "../../color-session/color-model";
 import { SPACE_CATALOG } from "../../color-session/space-catalog";
 import { SPECIMEN_CHAR_BUDGET } from "../../color-session/format-color";
@@ -224,7 +225,8 @@ const colorModel = inject(COLOR_MODEL_KEY, null);
  * pipeline is present — the ONE specimen for the live colour in that space:
  * one call, one digit policy, one declared grammar, gamut measured and marked.
  *
- * X.W12.a · OA-19 — the specimens compute ONLY while the menu is open. The
+ * X.W12.a · OA-19 — the specimens compute ONLY while the menu is open (and
+ * through its leave, below). The
  * producer Select keeps its items rendered while closed (SelectValue reads the
  * selected item's text), so the former "SelectContent unmounts when closed"
  * premise was false at the bytes: every drag frame re-ran eighteen per-space
@@ -241,8 +243,20 @@ const colorModel = inject(COLOR_MODEL_KEY, null);
 const dotColor = computed<string>((shown) =>
     openModel.value || shown === undefined ? (colorModel?.cssColor.value ?? "currentColor") : shown,
 );
+// The rows keep their lines through the list's leave (glass 11.1.1): shown
+// from the open until glass's `leave-finished`, so a closing list keeps its
+// height and its text while it fades; dropping them on the close re-laid the
+// leaving rows out to their names alone. A close turned back by a reopen
+// sends no `leave-finished`, so the lines stay.
+const listShown = ref(openModel.value);
+watch(openModel, (open) => {
+    if (open) listShown.value = true;
+});
+function onListLeft(): void {
+    if (!openModel.value) listShown.value = false;
+}
 const rows = computed(() => {
-    const color = colorModel && openModel.value ? colorModel.model.value.color : null;
+    const color = colorModel && listShown.value ? colorModel.model.value.color : null;
     const lines = color ? specimenLines(color) : null;
     return SPACE_CATALOG_ENTRIES.map((entry) => ({
         entry,
@@ -310,8 +324,9 @@ function isDisplayColorSpace(value: string | number): value is DisplayColorSpace
  * rotation is producer-owned (glass-ui SelectTrigger chevron — spring clock,
  * PRM re-aliased). All glass belongs to the SelectContent.
  *
- * Reduced motion: the global PRM guard (animations.css) neutralises these
- * transition durations; states still land instantly as ink.
+ * Reduced motion: these are ink fades and move nothing, so they keep their
+ * clocks (glass's guard, since 11.1.1, stills only glass's own and utility
+ * motion).
  */
 .space-trigger {
     /* X-W7L (glass 8.0.0+, `7df2ec26`/`49c38506`): SelectTrigger's

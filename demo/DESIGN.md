@@ -963,19 +963,24 @@ inside `no-preference`; glass's `.smooth-scroll` is the pattern. A JS
 `scroll-behavior` does not govern it.
 
 **The global guard is carved (CC-099, `docs/tranches/X/waves/W10.md` §3 item 5).** The demo's unlayered
-`@media (prefers-reduced-motion: reduce) { * { … !important } }` block duplicates glass's own
-guard, which glass ships inside `@layer components`
-(`node_modules/@mkbabb/glass-ui/dist/styles/utilities/a11y-overrides.css`). For `!important`, a layered declaration outranks an
-unlayered one. So the demo's block already loses the cascade, and deleting it exposes nothing. Its
-one extra line, `scroll-behavior: auto`, has no smooth declaration to defeat. Its headline
-sentence ("neutralises all three") is false for scroll-driven animation in any case: a 0.01ms
-duration has no effect on a scroll timeline. The overlay carve-out that follows it, a
-counter-override in `@layer base`, goes with it, under these terms:
+`@media (prefers-reduced-motion: reduce) { * { … !important } }` block duplicated glass's own
+guard and was deleted. Its one extra line, `scroll-behavior: auto`, had no smooth declaration to
+defeat. Its headline sentence ("neutralises all three") is false for scroll-driven animation in any
+case: a 0.01ms duration has no effect on a scroll timeline.
 
-- Under reduce, an overlay's state change then reads instantly, and the state still shows (§ 1.1).
-- A 150ms opacity fade under reduce is lawful by R-2.
-- Its home is the producer guard: a glass row that exempts opacity on `[data-state]`. It is not a
-  consumer `!important` stacked over glass (L-8).
+**Glass's guard reaches glass alone (glass 11.1.1).** Glass's stilling rule is a plain declaration
+in its own last cascade layer, `reduced-motion`
+(`node_modules/@mkbabb/glass-ui/dist/styles/utilities/a11y-overrides.css`). It stills glass's own
+motion and every utility class, and it loses to any unlayered or inline rule; until 11.1.0 it was
+`!important` in `@layer components` and stilled the demo's own motion too. So:
+
+- Every demo-owned motion is the demo's to bound under reduce, by R-1 or by its own `reduce` rule
+  that keeps the fade and drops the travel. A transform keyframe or transform transition that
+  relied on glass's guard is a defect.
+- A demo rule such as `transition: opacity 144ms` keeps its clock under reduce with no
+  `!important`: under reduce an opacity, colour or ink change fades, never cuts (§ 1.1).
+- Glass's own surfaces (popovers, menus, selects, tooltips, dialogs, sheets, toasts) fade in and
+  out under reduce by themselves, over at most 200 ms.
 
 WebGL RAF loops (the hero blob, the aurora) fence on `prefers-reduced-motion` in their own
 drivers. No CSS guard reaches them.
@@ -1044,9 +1049,10 @@ the route the change after it (`DockViewSelect.vue`). A later swap before the co
 it: one leave, one mount.
 
 **G4 · Reduced motion.** The swap is a fade with no travel, never a cut: the arriving card fades in on
-`--duration-fast` and the leaver out on `--duration-control`. glass's guard zeroes every CSS
-transition under `reduce`, so PaneSlot runs these two fades through the Web Animations API, which
-that guard does not reach. `flipRegions` does nothing under reduce.
+`--duration-fast` and the leaver out on `--duration-control`. PaneSlot runs these two fades in turn
+through the Web Animations API (written while glass's guard, until 11.1.0, zeroed every CSS
+transition under `reduce`); the root's own transitions stay `none` there. `flipRegions` does
+nothing under reduce.
 
 **G5 · Each box has one owner.** Region and survivor: G3. Dock content width: glass O-171 R-2. Menu
 plate: glass O-171 R-1. The row's split: G9 (it does not travel). Document scroll: G6.

@@ -49,8 +49,7 @@ const emit = defineEmits<{ toggle: [] }>();
 const slotLive = ref(false);
 // the control is fading out; its track holds until the fade ends
 const leaving = ref(false);
-// a departure whose fade never reports (reduced motion, a hidden tab) still
-// closes its track
+// a departure whose fade never reports (a hidden tab) still closes its track
 const LEAVE_MS = 400;
 let leaveTimer = 0;
 watch(
@@ -149,6 +148,12 @@ function onControlFaded(e: TransitionEvent) {
 .action-bar-toggle-slot.is-visible .action-bar-toggle-inner {
     opacity: 1;
     scale: 1;
+}
+/* Under reduced motion the control fades in its place: no scale. */
+@media (prefers-reduced-motion: reduce) {
+    .action-bar-toggle-inner {
+        scale: none;
+    }
 }
 
 /* T-36 (§0.6 owner rider): THE TRUE-BUTTON BOX-MODEL. The compact register

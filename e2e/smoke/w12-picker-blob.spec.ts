@@ -168,7 +168,7 @@ test("w12-picker-blob · hover: the bead moves while the pointer rests on it", a
     page,
 }) => {
     // Skipped, not test.fail: it fails about half the runs, so an expected failure would flake.
-    test.fixme(true, "glass-ui 11.0.2: the parked bead keeps a residual frame diff after its repaint; waits on glass-ui 11.1.1");
+    test.fixme(true, "glass-ui 11.0.2: the parked bead keeps a residual frame diff after its repaint; glass-ui 11.1.1 to 11.1.4 changed no Blob code; waits on glass's Blob rows");
     test.setTimeout(60_000);
     const blob = await bootBlob(page);
     await waitMs(page, IDLE_MS);

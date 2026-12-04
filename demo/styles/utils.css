@@ -301,6 +301,24 @@ svg.gold-ink,
     padding: 0.375rem;
     margin: -0.375rem;
 }
+/* Under reduced motion the row fades and its height does not travel: a row
+ * that leaves fades where it stands and then gives its height back at once;
+ * a row that arrives takes its height at once as any leaver gives its back,
+ * and fades in, on the clock it keeps in full motion. One layout change, at
+ * the hand-over, never a cut (glass's guard no longer stills this unlayered
+ * rule, glass 11.1.1). */
+@media (prefers-reduced-motion: reduce) {
+    .row-presence {
+        transition:
+            grid-template-rows 0s linear var(--duration-fast),
+            opacity var(--duration-fast) var(--ease-standard);
+    }
+    .row-presence[data-present] {
+        transition:
+            grid-template-rows 0s linear var(--duration-fast),
+            opacity var(--duration-normal) var(--ease-decelerate) var(--duration-fast);
+    }
+}
 
 /* A GRADIENT'S LAST PAINT (useRenderFade): a CSS gradient cannot be
  * transitioned, so a surface that changes its paint at a stroke lays the old

@@ -376,13 +376,16 @@
  * (`resolvePlateInk`/`resolveMutedInk` on the floating referent). Colour only:
  * glass's floating material and its opacity are untouched (V3C-G1 on O-87).
  *
- * The pair is seated only where that material is the ground. On a phone glass
- * draws a select or menu as its sheet form (`data-surface="opaque"`): the
- * scheme's opaque card, with no backdrop. There the pair solved over the
- * ambient was the wrong referent: in light with a dark colour every space name
- * and specimen line was near-white on the cream sheet (about 1.1:1). The sheet
- * keeps the scheme's own inks, which glass sets for that card. */
-.glass-floating:not([data-surface="opaque"]) {
+ * The pair is seated only where that material is the ground. Below 30rem glass
+ * draws a select or a dock's menu as its sheet form on the firm plate
+ * (`data-plate="firm"`, glass 11.1.1; until 11.1.0 the scheme's opaque card,
+ * `data-surface="opaque"`): the overlay glass firmed toward the card, solid
+ * under reduced transparency. There the pair solved over the bare ambient is
+ * the wrong referent: in light with a dark colour every space name and
+ * specimen line was near-white on the cream sheet (about 1.1:1). The sheet
+ * keeps the inks glass seats there (its own muted ink since glass 11.1.2,
+ * every line at 4.5:1 or more). */
+.glass-floating:not([data-plate="firm"]) {
     --foreground: var(--ink-floating-primary, var(--ink-primary));
     --popover-foreground: var(--ink-floating-primary, var(--ink-primary));
     --card-foreground: var(--ink-floating-primary, var(--ink-primary));

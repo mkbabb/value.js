@@ -459,7 +459,7 @@ watch(
 
 // --- The orchestrated open (R.W3 Lane E / E1; retimed S.W3-5; X.W12.b) ---
 // One breath, three beats, SEQUENCED on the overture's glass-token clock:
-// plate-land (`--overture-plate-land` = `--spring-panel-duration`, the cartoon
+// plate-land (`--overture-beat`, 0.45 s times the tempo, the cartoon
 // shadow casting in) → field paint-in (SpectrumCanvas) → the channel stagger,
 // whose base is `--overture-stagger-base` (overture.css): it starts when the
 // plate has LANDED, so the rows never rise inside a plate that is still
@@ -574,19 +574,26 @@ onUnmounted(() => {
 .pane-shell {
     /* W3-4 (S.W3): the `margin` layout-property transition is DELETED — margin
        morphs forced a reflow every frame of the swap. Transform only now.
-       T.W5-R11 (T-14 / D7): the nudge is a SPATIAL travel — it rides
-       `--transition-liquid-spatial` at the spring's OWN clock
-       (`--spring-present-duration`), never a bezier on a generic clock; the
-       producer's PRM carve re-aliases the token to `--ease-standard` under
-       reduced motion.
+       T.W5-R11 (T-14 / D7): the nudge is a SPATIAL travel. It rode the press
+       curve (`--transition-liquid-spatial`) over the present clock; since
+       glass 11.1.2 each spring runs to its end, so the press curve over that
+       clock ran 1.41 times as fast as it did. It now takes the present
+       clock's 11.1.1 length, 0.20 s times the tempo, on `--ease-standard`,
+       within 0.14 of its old path (glass's dock-frames note).
        X.W12.b: this rule (0,2,0 scoped) outranked the overture's former
        `.overture-appear-active` TRANSITION (0,1,0), so the boot landing ran
        here — 350ms smooth, no stagger delay — instead of on the overture's
        clock (census, before: `div.pane-shell transition(transform) 0+350`).
        The landing is now a keyframe (overture.css), which a transition can
        neither outrank nor be triggered by; the slot's vj-enter region rules
-       own every swap. */
-    transition: transform var(--spring-present-duration) var(--transition-liquid-spatial);
+       own every swap.
+       Law R-1: the travel is declared under no-preference only (glass's guard
+       no longer stills an unlayered transition under reduce, glass 11.1.1). */
+}
+@media (prefers-reduced-motion: no-preference) {
+    .pane-shell {
+        transition: transform calc(var(--duration-fast) * var(--motion-tempo)) var(--ease-standard);
+    }
 }
 
 /* X·§0hr.2 (4) D-19 — IN A SHORT LANDSCAPE THE PLATE IS BOUNDED BY THE SCENE
