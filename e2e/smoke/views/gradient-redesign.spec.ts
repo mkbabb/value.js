@@ -39,6 +39,10 @@ import { regionSettled } from "../fixtures/settle";
  *   · N1b: Conic pressed within a quarter second of Radial found the row still
  *     folding (a trace of opacity), handed its name over inside the row's
  *     return, and the row came back reading "Direction" before "From".
+ *
+ * Born red against b12c70756 (the c20 judge's should-fix 1, round 2):
+ *   · a minted stop's line made the CSS well a line taller in one frame (27 px
+ *     at 1440, 52 px on a phone), and a removed stop's took it back the same.
  */
 
 test.describe.configure({ timeout: 90_000 });
@@ -632,3 +636,96 @@ test("a minted stop's easing interval grows in: the CSS well under the list slid
     for (const t of tops) expect(Math.abs(t - rest), `the well rides the row: ${trace}`).toBeLessThanOrEqual(2);
     expect(consoleErrors).toEqual([]);
 });
+
+// The well's own height, as a stop is minted and then removed: it glides to its
+// new line on the rows' clock, and the frame in which the text gains or loses
+// its line still draws the well at the height it stood at. Each frame is read
+// after it is drawn (a task queued from its callback): a read inside the
+// callback would lay the new text out ahead of the frame's own layout.
+for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+] as const) {
+    test(`the CSS well glides to a minted stop's line and back, never a line in one frame (${width})`, async ({ page }) => {
+        const consoleErrors = setupEnvNoise(page);
+        await page.addInitScript(() => {
+            const w = window as unknown as { __glide: { from: number; to: number; ms: number }[] };
+            w.__glide = [];
+            const animate = Element.prototype.animate;
+            Element.prototype.animate = function (this: Element, frames, options) {
+                const kf = Array.isArray(frames) ? frames : [];
+                if (this.matches(".code-editor") && kf[0] && "blockSize" in kf[0])
+                    w.__glide.push({
+                        from: parseFloat(String(kf[0].blockSize)),
+                        to: parseFloat(String(kf[kf.length - 1]!.blockSize)),
+                        ms: Number((options as KeyframeAnimationOptions).duration),
+                    });
+                return animate.call(this, frames, options);
+            };
+        });
+        const main = await openGradient(page, width, height);
+        const bar = main.getByTestId("gradient-stop-bar");
+        const well = main.getByRole("textbox", { name: "Gradient CSS" });
+        await expect(well).toHaveText(/linear-gradient/);
+        await page.waitForTimeout(600);
+        type Frame = { h: number; text: string };
+        const watch = () =>
+            page.evaluate(() => {
+                const w = window as unknown as { __wf: Frame[]; __wfOn: boolean };
+                w.__wf = [];
+                w.__wfOn = true;
+                const el = document.querySelector<HTMLElement>(".code-editor")!;
+                // The well at rest, then each frame once it is drawn.
+                w.__wf.push({ h: el.getBoundingClientRect().height, text: el.textContent ?? "" });
+                const drawn = () => {
+                    if (!w.__wfOn) return;
+                    w.__wf.push({ h: el.getBoundingClientRect().height, text: el.textContent ?? "" });
+                    requestAnimationFrame(() => setTimeout(drawn, 0));
+                };
+                requestAnimationFrame(() => setTimeout(drawn, 0));
+            });
+        const frames = () =>
+            page.evaluate(() => {
+                const w = window as unknown as { __wf: Frame[]; __wfOn: boolean };
+                w.__wfOn = false;
+                return w.__wf;
+            });
+        const check = (fs: Frame[], what: string) => {
+            const first = fs[0]!;
+            const last = fs[fs.length - 1]!;
+            const trace = JSON.stringify(fs.map((f) => Math.round(f.h * 10) / 10));
+            // The text gained or lost a line, and the well a line's height.
+            expect(Math.abs(last.h - first.h), `${what}: the well changes by a line: ${trace}`).toBeGreaterThan(20);
+            // The frame the new text is drawn in still shows the old height...
+            const at = fs.findIndex((f) => f.text !== first.text);
+            expect(at, `${what}: the text changed: ${trace}`).toBeGreaterThan(0);
+            expect(Math.abs(fs[at]!.h - first.h), `${what}: the frame the line arrives in: ${trace}`).toBeLessThanOrEqual(2);
+            // ...and from there the well moves one way only, to its new height.
+            const sign = Math.sign(last.h - first.h);
+            for (let i = 1; i < fs.length; i++) expect(sign * (fs[i]!.h - fs[i - 1]!.h), `${what}: one way: ${trace}`).toBeGreaterThanOrEqual(-0.5);
+        };
+
+        await watch();
+        const b = await box(bar);
+        await page.mouse.click(b.x + b.width / 2, b.y + 6);
+        await expect(bar.locator("[data-stop-id]")).toHaveCount(3);
+        await page.waitForTimeout(900);
+        check(await frames(), "a minted stop");
+
+        await watch();
+        await main.getByRole("button", { name: /Remove/ }).first().click();
+        await expect(bar.locator("[data-stop-id]")).toHaveCount(2);
+        await page.waitForTimeout(900);
+        check(await frames(), "a removed stop");
+
+        // Each move rode one tween, on the rows' clock, from the height the
+        // well stood at to its new one (the frames between are the clock's,
+        // however few a starved software rasteriser draws).
+        const glides = await page.evaluate(() => (window as unknown as { __glide: { from: number; to: number; ms: number }[] }).__glide);
+        expect(glides.length, JSON.stringify(glides)).toBe(2);
+        expect(glides[0]!.to - glides[0]!.from, JSON.stringify(glides)).toBeGreaterThan(20);
+        expect(glides[1]!.from - glides[1]!.to, JSON.stringify(glides)).toBeGreaterThan(20);
+        for (const g of glides) expect(g.ms).toBeGreaterThanOrEqual(250);
+        expect(consoleErrors).toEqual([]);
+    });
+}

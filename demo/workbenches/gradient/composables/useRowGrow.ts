@@ -42,8 +42,8 @@ function ms(value: string, fallback: number): number {
     return v.endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000;
 }
 
-/** The presence's clock, read off the root's tokens the first time a row moves. */
-function readClock(): Clock {
+/** The presence's clock, read off the root's tokens the first time a row moves (the CSS well under the rows glides on it too). */
+export function readClock(): Clock {
     if (clock) return clock;
     const root = getComputedStyle(document.documentElement);
     const token = (name: string) => root.getPropertyValue(name).trim();
