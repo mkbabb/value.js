@@ -612,108 +612,127 @@ for (const motion of ["no-preference", "reduce"] as const) {
 
 // N2b: at 844x390 the port between the heading and the controls is short, so
 // the result is seen only scrolled into view, and the chips are then out of
-// it: a second mix pours nothing and settles in its press's own task.
+// it: a second mix pours nothing and settles in its press's own task. Two
+// rests: the plate in the port's middle, and the port at its end (the plate's
+// foot in view), where any layout in that task that finds the seat shorter
+// clamps the port's scroll (born red against b12c70756: the seat was held
+// after the patch that swapped the faces, and the port's scroll dropped 16 px).
 test.describe("844x390, touch", () => {
     test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
-    test("N2b: a second mix with the result in view and nothing to pour holds the plate where it stands and hands the result over, one face at a time", async ({ page }) => {
-        const consoleErrors = setupEnvNoise(page);
-        const main = await openMix(page);
-        const mix = main.getByRole("button", { name: "Mix", exact: true });
-        await mix.tap();
-        await expect(main.getByText(/^oklab\(/).first()).toBeAttached({ timeout: 10_000 });
-        await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 10_000 });
-        // The plate whole, then scrolled into the middle of the port (the
-        // port is shorter than the plate; the port stands at its end).
-        const plateRests = () =>
-            page.waitForFunction(() => {
+    for (const rest of ["centre", "end"] as const) {
+        test(`N2b: a second mix with the result in view and nothing to pour holds the plate where it stands and hands the result over, one face at a time (${rest === "centre" ? "the plate centred in the port" : "the port at its end"})`, async ({ page }) => {
+            const consoleErrors = setupEnvNoise(page);
+            const main = await openMix(page);
+            const mix = main.getByRole("button", { name: "Mix", exact: true });
+            await mix.tap();
+            await expect(main.getByText(/^oklab\(/).first()).toBeAttached({ timeout: 10_000 });
+            await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 10_000 });
+            // The plate whole, then scrolled into the middle of the port (the
+            // port is shorter than the plate; the port stands at its end).
+            const plateRests = () =>
+                page.waitForFunction(() => {
+                    const plate = [...document.querySelectorAll("main")].pop()!.querySelector(".mix-plate");
+                    return !!plate && [plate, plate.parentElement!].every((el) => el.getAnimations().length === 0);
+                });
+            await plateRests();
+            await page.waitForTimeout(300);
+            await main.locator(".mix-plate").evaluate((el, at) => {
+                if (at === "centre") {
+                    el.scrollIntoView({ block: "center", behavior: "instant" });
+                    return;
+                }
+                let port: HTMLElement | null = el.parentElement;
+                while (port && !/(auto|scroll)/.test(getComputedStyle(port).overflowY)) port = port.parentElement;
+                port!.scrollTop = port!.scrollHeight;
+            }, rest);
+            await plateRests();
+            await page.waitForTimeout(400);
+            type Frame = { top: number; st: number; dot: [number, number]; plate: [number, number]; band: [number, number]; pooled: boolean; faces: { kind: string; shown: number }[] };
+            await page.evaluate(() => {
+                const w = window as unknown as { __f: Frame[]; __on: boolean; __pressed: number };
+                w.__f = [];
+                w.__on = true;
+                w.__pressed = -1;
+                const main = [...document.querySelectorAll("main")].pop()!;
+                const plate = main.querySelector<HTMLElement>(".mix-plate")!;
+                let port: HTMLElement | null = plate.parentElement;
+                while (port && !/(auto|scroll)/.test(getComputedStyle(port).overflowY)) port = port.parentElement;
+                const btn = main.querySelector<HTMLElement>("[data-testid=mix-verb]")!;
+                btn.addEventListener("click", () => (w.__pressed = w.__f.length), { capture: true });
+                const strength = (el: Element) => {
+                    let k = 1;
+                    for (let n: Element | null = el; n && n !== main; n = n.parentElement) {
+                        const style = getComputedStyle(n);
+                        if (style.display === "none") return 0;
+                        k *= Number(style.opacity);
+                    }
+                    return k;
+                };
+                const tick = () => {
+                    if (!w.__on) return;
+                    const p = main.querySelector(".mix-plate");
+                    const dot = main.querySelector(".mix-plate__inked [data-mix-target]");
+                    const band = port!.getBoundingClientRect();
+                    w.__f.push({
+                        top: p ? p.getBoundingClientRect().top : NaN,
+                        st: port!.scrollTop,
+                        dot: dot ? [dot.getBoundingClientRect().top, dot.getBoundingClientRect().bottom] : [NaN, NaN],
+                        plate: p ? [p.getBoundingClientRect().top, p.getBoundingClientRect().bottom] : [NaN, NaN],
+                        band: [band.top, band.bottom],
+                        pooled: main.querySelector("[data-pooled]") !== null,
+                        faces: [...main.querySelectorAll(".mix-plate__inked, .mix-plate__well")].map((el) => ({
+                            kind: el.matches(".mix-plate__well") ? "well" : "inked",
+                            shown: strength(el),
+                        })),
+                    });
+                    requestAnimationFrame(tick);
+                };
+                requestAnimationFrame(tick);
+            });
+            await mix.tap();
+            await page.waitForTimeout(300);
+            await page.waitForFunction(() => {
                 const plate = [...document.querySelectorAll("main")].pop()!.querySelector(".mix-plate");
                 return !!plate && [plate, plate.parentElement!].every((el) => el.getAnimations().length === 0);
             });
-        await plateRests();
-        await page.waitForTimeout(300);
-        await main.locator(".mix-plate").evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-        await plateRests();
-        await page.waitForTimeout(400);
-        type Frame = { top: number; dot: [number, number]; band: [number, number]; pooled: boolean; faces: { kind: string; shown: number }[] };
-        await page.evaluate(() => {
-            const w = window as unknown as { __f: Frame[]; __on: boolean; __pressed: number };
-            w.__f = [];
-            w.__on = true;
-            w.__pressed = -1;
-            const main = [...document.querySelectorAll("main")].pop()!;
-            const plate = main.querySelector<HTMLElement>(".mix-plate")!;
-            let port: HTMLElement | null = plate.parentElement;
-            while (port && !/(auto|scroll)/.test(getComputedStyle(port).overflowY)) port = port.parentElement;
-            const btn = main.querySelector<HTMLElement>("[data-testid=mix-verb]")!;
-            btn.addEventListener("click", () => (w.__pressed = w.__f.length), { capture: true });
-            const strength = (el: Element) => {
-                let k = 1;
-                for (let n: Element | null = el; n && n !== main; n = n.parentElement) {
-                    const style = getComputedStyle(n);
-                    if (style.display === "none") return 0;
-                    k *= Number(style.opacity);
-                }
-                return k;
-            };
-            const tick = () => {
-                if (!w.__on) return;
-                const p = main.querySelector(".mix-plate");
-                const dot = main.querySelector(".mix-plate__inked [data-mix-target]");
-                const band = port!.getBoundingClientRect();
-                w.__f.push({
-                    top: p ? p.getBoundingClientRect().top : NaN,
-                    dot: dot ? [dot.getBoundingClientRect().top, dot.getBoundingClientRect().bottom] : [NaN, NaN],
-                    band: [band.top, band.bottom],
-                    pooled: main.querySelector("[data-pooled]") !== null,
-                    faces: [...main.querySelectorAll(".mix-plate__inked, .mix-plate__well")].map((el) => ({
-                        kind: el.matches(".mix-plate__well") ? "well" : "inked",
-                        shown: strength(el),
-                    })),
-                });
-                requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
+            await page.waitForTimeout(200);
+            const { frames, pressed } = await page.evaluate(() => {
+                const w = window as unknown as { __f: Frame[]; __on: boolean; __pressed: number };
+                w.__on = false;
+                return { frames: w.__f, pressed: w.__pressed };
+            });
+            expect(pressed, "the press was seen").toBeGreaterThan(0);
+            const before = frames[pressed - 1]!;
+            const after = frames.slice(pressed);
+            const trace = JSON.stringify(
+                after.slice(0, 30).map((f) => [Math.round(f.top - before.top), Math.round(f.st - before.st), f.faces.map((x) => `${x.kind[0]}${x.shown.toFixed(2)}`).join(" ")]),
+            );
+            expect(after.length).toBeGreaterThan(5);
+            // The case: the result in view (the dot's middle inside the port's
+            // band with the plate centred; the plate's foot with the port at its
+            // end), and nothing poured.
+            const middle = (f: Frame) => (f.dot[0] + f.dot[1]) / 2;
+            const inView = (f: Frame) => (rest === "centre" ? middle(f) : f.plate[1] - 1);
+            expect(inView(before), `the result is in view before the press: ${JSON.stringify(before)}`).toBeGreaterThanOrEqual(before.band[0]);
+            expect(inView(before), `the result is in view before the press: ${JSON.stringify(before)}`).toBeLessThan(before.band[1]);
+            expect(after.some((f) => f.pooled), "nothing pours here").toBe(false);
+            for (const f of after) {
+                // The plate stands where it stood (the seat holds; the port never clamps).
+                expect(Math.abs(f.top - before.top), `the plate holds its place: ${trace}`).toBeLessThanOrEqual(2);
+                expect(Math.abs(f.st - before.st), `the port's scroll holds: ${trace}`).toBeLessThanOrEqual(1);
+                // One face at every moment, at half strength at least: never two
+                // results over each other, never a blank plate.
+                const shown = f.faces.filter((x) => x.shown > 0.05);
+                expect(shown.length, `one face at a time: ${trace}`).toBe(1);
+                expect(shown[0]!.kind, `no well where nothing pours: ${trace}`).toBe("inked");
+                expect(shown[0]!.shown, `never a blank plate: ${trace}`).toBeGreaterThanOrEqual(0.5);
+            }
+            // The new result inks in where the old one stood, in view.
+            const last = after[after.length - 1]!;
+            expect(inView(last), `the result stays in view: ${JSON.stringify(last)}`).toBeGreaterThanOrEqual(last.band[0]);
+            expect(inView(last), `the result stays in view: ${JSON.stringify(last)}`).toBeLessThan(last.band[1]);
+            expect(consoleErrors).toEqual([]);
         });
-        await mix.tap();
-        await page.waitForTimeout(300);
-        await page.waitForFunction(() => {
-            const plate = [...document.querySelectorAll("main")].pop()!.querySelector(".mix-plate");
-            return !!plate && [plate, plate.parentElement!].every((el) => el.getAnimations().length === 0);
-        });
-        await page.waitForTimeout(200);
-        const { frames, pressed } = await page.evaluate(() => {
-            const w = window as unknown as { __f: Frame[]; __on: boolean; __pressed: number };
-            w.__on = false;
-            return { frames: w.__f, pressed: w.__pressed };
-        });
-        expect(pressed, "the press was seen").toBeGreaterThan(0);
-        const rest = frames[pressed - 1]!;
-        const after = frames.slice(pressed);
-        const trace = JSON.stringify(
-            after.slice(0, 30).map((f) => [Math.round(f.top - rest.top), f.faces.map((x) => `${x.kind[0]}${x.shown.toFixed(2)}`).join(" ")]),
-        );
-        expect(after.length).toBeGreaterThan(5);
-        // The case: the result's dot in view (its middle inside the port's
-        // band), and nothing poured.
-        const middle = (f: Frame) => (f.dot[0] + f.dot[1]) / 2;
-        expect(middle(rest), `the result is in view before the press: ${JSON.stringify(rest)}`).toBeGreaterThanOrEqual(rest.band[0]);
-        expect(middle(rest), `the result is in view before the press: ${JSON.stringify(rest)}`).toBeLessThan(rest.band[1]);
-        expect(after.some((f) => f.pooled), "nothing pours here").toBe(false);
-        for (const f of after) {
-            // The plate stands where it stood (the seat holds; the port never clamps).
-            expect(Math.abs(f.top - rest.top), `the plate holds its place: ${trace}`).toBeLessThanOrEqual(2);
-            // One face at every moment, at half strength at least: never two
-            // results over each other, never a blank plate.
-            const shown = f.faces.filter((x) => x.shown > 0.05);
-            expect(shown.length, `one face at a time: ${trace}`).toBe(1);
-            expect(shown[0]!.kind, `no well where nothing pours: ${trace}`).toBe("inked");
-            expect(shown[0]!.shown, `never a blank plate: ${trace}`).toBeGreaterThanOrEqual(0.5);
-        }
-        // The new result inks in where the old one stood, in view.
-        const last = after[after.length - 1]!;
-        expect(middle(last), `the result stays in view: ${JSON.stringify(last)}`).toBeGreaterThanOrEqual(last.band[0]);
-        expect(middle(last), `the result stays in view: ${JSON.stringify(last)}`).toBeLessThan(last.band[1]);
-        expect(consoleErrors).toEqual([]);
-    });
+    }
 });

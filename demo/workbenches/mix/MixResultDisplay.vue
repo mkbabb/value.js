@@ -172,6 +172,18 @@ onMounted(() => {
 // frame draws it. The seat keeps the height it was held at (never a frame at
 // the well's), and the next result hands over from the shown one, one face at
 // a time, as under reduced motion: the shown result is still leaving.
+//
+// THE SEAT HOLDS BEFORE THE FACES SWAP (judge N2b, the re-judge). The patch
+// that swaps them lays the plate out on its way: a leaving face's leave forces
+// a layout, and with nowhere to pour the well leaves in the same task while
+// the shown result has already left the flow and the next is not in yet (the
+// plate one heading tall, 112 px short); the narration reads the well's place
+// before this component's post-flush, with the plate at the well's height.
+// A port standing near its end clamps its scroll to that shorter plate, and
+// the content drops (16 to 65 px at 844x390) with no frame drawn between. The
+// hold is written on the seat here, before the patch (a binding is patched
+// after its element's children), and the binding carries the same value; the
+// seat does not shrink in its column (the style block below), so it holds.
 let heightBefore = 0;
 let inkedLeaving = 0;
 const inkHandsOver = shallowRef(false);
@@ -184,9 +196,15 @@ function onFaceLeft(el: Element) {
 watch(
     ghosted,
     (now) => {
+        const el = seat.value;
         const held = hold.value?.blockSize;
-        heightBefore = held ? parseFloat(held) : (seat.value?.offsetHeight ?? 0);
+        heightBefore = held ? parseFloat(held) : (el?.offsetHeight ?? 0);
         if (!now) inkHandsOver.value = inkedLeaving > 0;
+        // A tween on its way holds the seat itself; it is re-aimed after the patch.
+        if (!el || !heightBefore || still() || seatRun) return;
+        const at = { blockSize: `${heightBefore}px`, overflow: "clip" };
+        Object.assign(el.style, at);
+        hold.value = at;
     },
     { flush: "pre" },
 );
@@ -196,8 +214,6 @@ watch(
     () => {
         if (!seat.value || !heightBefore || still()) return;
         const from = heightBefore;
-        // A tween on its way holds the seat itself; it is re-aimed below.
-        if (!seatRun) hold.value = { blockSize: `${from}px`, overflow: "clip" };
         const aim = ++seatAim;
         requestAnimationFrame(() =>
             requestAnimationFrame(() => {
@@ -353,10 +369,18 @@ async function onCopy() {
 
 <style scoped>
 /* The plate fills its seat while the seat holds a height (a re-mix's slide),
- * and its two faces, the well and the inked content, share one cell. */
+ * and its two faces, the well and the inked content, share one cell.
+ *
+ * The seat never shrinks in the pane's column (judge N2b, the re-judge). Where
+ * the column outgrows its port (844x390) it is shrunk to fit, and a flex item
+ * gives way down to the smaller of its held height and its content: a seat
+ * held at 187 px gave way to the heading's 75 while the faces swapped, and the
+ * port's scroll clamped to it. Unheld, the seat is its content's height, which
+ * is all it ever shrank to. */
 .mix-plate-seat {
     display: flex;
     flex-direction: column;
+    flex-shrink: 0;
 }
 .mix-plate {
     position: relative;
