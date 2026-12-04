@@ -34,6 +34,15 @@ import { regionSettled } from "../fixtures/settle";
  *     each other ("Fromtion");
  *   · a minted stop's easing interval appeared in one frame, and the CSS well
  *     under it jumped.
+ *
+ * Born red against 402f5d330 (the c20 judge, round 2):
+ *   · N1b: Conic pressed within a quarter second of Radial found the row still
+ *     folding (a trace of opacity), handed its name over inside the row's
+ *     return, and the row came back reading "Direction" before "From".
+ *
+ * Born red against b12c70756 (the c20 judge's should-fix 1, round 2):
+ *   · a minted stop's line made the CSS well a line taller in one frame (27 px
+ *     at 1440, 52 px on a phone), and a removed stop's took it back the same.
  */
 
 test.describe.configure({ timeout: 90_000 });
@@ -502,6 +511,73 @@ for (const motion of ["no-preference", "reduce"] as const) {
     });
 }
 
+// N1b: the second press lands while the row is still on its way out. The two
+// presses are the seats' own clicks, made in the page so the gap is the one
+// named (a round trip from the runner would add its own).
+for (const motion of ["no-preference", "reduce"] as const) {
+    for (const gap of [80, 120, 200] as const) {
+        test(`N1b: Conic ${gap} ms after Radial: the row still folding comes back named "From" (${motion})`, async ({ page }) => {
+            await page.emulateMedia({ reducedMotion: motion });
+            const consoleErrors = setupEnvNoise(page);
+            const main = await openGradient(page, 1440, 900);
+            const row = main.locator(".angle-presence");
+            await expect(main.getByRole("group", { name: "Gradient type" })).toBeVisible();
+            await angleRowRests(page);
+            await recordAngleName(page);
+            const pressed = await page.evaluate(async (gap) => {
+                const w = window as unknown as { __name: NameFrame[] };
+                const seats = document.querySelector<HTMLElement>("[role=group][aria-label='Gradient type']")!;
+                const seat = (name: string) => [...seats.querySelectorAll("button")].find((b) => b.textContent!.trim() === name)!;
+                const at: { t: number; frame: number; row: number }[] = [];
+                const press = (name: string) => {
+                    const el = document.querySelector<HTMLElement>(".angle-presence")!;
+                    at.push({ t: performance.now(), frame: w.__name.length, row: Number(getComputedStyle(el).opacity) });
+                    seat(name).click();
+                };
+                press("Radial");
+                await new Promise((r) => setTimeout(r, gap));
+                press("Conic");
+                return at;
+            }, gap);
+            await expect(row).toHaveAttribute("data-present", "");
+            await expect.poll(() => row.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1);
+            await angleRowRests(page);
+            // Every frame of the return is read, however slowly the page draws
+            // them (software GL under load): a dozen frames after the press at
+            // least, the row at rest by then.
+            await page.waitForFunction(
+                (n) => (window as unknown as { __name: NameFrame[] }).__name.length >= n,
+                pressed[1]!.frame + 12,
+                { timeout: 60_000 },
+            );
+            const frames = await angleNameFrames(page);
+            const [radial, conic] = pressed;
+            const took = conic!.t - radial!.t;
+            // Conic comes inside the row's fold (300 ms; under reduced motion
+            // its 100 ms fade, which the 200 ms cell has passed).
+            expect(took, "the presses are as far apart as named").toBeGreaterThanOrEqual(gap - 1);
+            expect(took, "the presses are as far apart as named").toBeLessThan(gap + 90);
+            const after = frames.slice(conic!.frame);
+            const trace = JSON.stringify({ gap: Math.round(took), rowAtPress: conic!.row, frames: after.slice(0, 40) });
+            expect(after.length, "frames after the press").toBeGreaterThan(3);
+            // The returning row takes "From" at once: the old name is never
+            // kept to be handed over inside the row's return.
+            const arrivals = await page.evaluate(
+                () => (window as unknown as { __arrivals: { text: string; held: string[] }[] }).__arrivals,
+            );
+            expect(arrivals.map((a) => a.text), `the row is named once: ${trace}`).toEqual(["From"]);
+            expect(arrivals[0]!.held, `nothing is handed over inside the return: ${trace}`).toEqual(["From"]);
+            // And no frame after the press shows "Direction", or two words.
+            for (const f of after) {
+                expect(shownWords(f).length, `one word at a time: ${trace}`).toBeLessThanOrEqual(1);
+                expect(shownWords(f).map((x) => x.text), `the row comes back named "From": ${trace}`).not.toContain("Direction");
+            }
+            await expect(main.locator(".angle-row label")).toHaveText(/^\s*From\s*$/, { useInnerText: true });
+            expect(consoleErrors).toEqual([]);
+        });
+    }
+}
+
 test("a minted stop's easing interval grows in: the CSS well under the list slides, never jumps", async ({ page }) => {
     const consoleErrors = setupEnvNoise(page);
     await page.addInitScript(() => {
@@ -560,3 +636,96 @@ test("a minted stop's easing interval grows in: the CSS well under the list slid
     for (const t of tops) expect(Math.abs(t - rest), `the well rides the row: ${trace}`).toBeLessThanOrEqual(2);
     expect(consoleErrors).toEqual([]);
 });
+
+// The well's own height, as a stop is minted and then removed: it glides to its
+// new line on the rows' clock, and the frame in which the text gains or loses
+// its line still draws the well at the height it stood at. Each frame is read
+// after it is drawn (a task queued from its callback): a read inside the
+// callback would lay the new text out ahead of the frame's own layout.
+for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+] as const) {
+    test(`the CSS well glides to a minted stop's line and back, never a line in one frame (${width})`, async ({ page }) => {
+        const consoleErrors = setupEnvNoise(page);
+        await page.addInitScript(() => {
+            const w = window as unknown as { __glide: { from: number; to: number; ms: number }[] };
+            w.__glide = [];
+            const animate = Element.prototype.animate;
+            Element.prototype.animate = function (this: Element, frames, options) {
+                const kf = Array.isArray(frames) ? frames : [];
+                if (this.matches(".code-editor") && kf[0] && "blockSize" in kf[0])
+                    w.__glide.push({
+                        from: parseFloat(String(kf[0].blockSize)),
+                        to: parseFloat(String(kf[kf.length - 1]!.blockSize)),
+                        ms: Number((options as KeyframeAnimationOptions).duration),
+                    });
+                return animate.call(this, frames, options);
+            };
+        });
+        const main = await openGradient(page, width, height);
+        const bar = main.getByTestId("gradient-stop-bar");
+        const well = main.getByRole("textbox", { name: "Gradient CSS" });
+        await expect(well).toHaveText(/linear-gradient/);
+        await page.waitForTimeout(600);
+        type Frame = { h: number; text: string };
+        const watch = () =>
+            page.evaluate(() => {
+                const w = window as unknown as { __wf: Frame[]; __wfOn: boolean };
+                w.__wf = [];
+                w.__wfOn = true;
+                const el = document.querySelector<HTMLElement>(".code-editor")!;
+                // The well at rest, then each frame once it is drawn.
+                w.__wf.push({ h: el.getBoundingClientRect().height, text: el.textContent ?? "" });
+                const drawn = () => {
+                    if (!w.__wfOn) return;
+                    w.__wf.push({ h: el.getBoundingClientRect().height, text: el.textContent ?? "" });
+                    requestAnimationFrame(() => setTimeout(drawn, 0));
+                };
+                requestAnimationFrame(() => setTimeout(drawn, 0));
+            });
+        const frames = () =>
+            page.evaluate(() => {
+                const w = window as unknown as { __wf: Frame[]; __wfOn: boolean };
+                w.__wfOn = false;
+                return w.__wf;
+            });
+        const check = (fs: Frame[], what: string) => {
+            const first = fs[0]!;
+            const last = fs[fs.length - 1]!;
+            const trace = JSON.stringify(fs.map((f) => Math.round(f.h * 10) / 10));
+            // The text gained or lost a line, and the well a line's height.
+            expect(Math.abs(last.h - first.h), `${what}: the well changes by a line: ${trace}`).toBeGreaterThan(20);
+            // The frame the new text is drawn in still shows the old height...
+            const at = fs.findIndex((f) => f.text !== first.text);
+            expect(at, `${what}: the text changed: ${trace}`).toBeGreaterThan(0);
+            expect(Math.abs(fs[at]!.h - first.h), `${what}: the frame the line arrives in: ${trace}`).toBeLessThanOrEqual(2);
+            // ...and from there the well moves one way only, to its new height.
+            const sign = Math.sign(last.h - first.h);
+            for (let i = 1; i < fs.length; i++) expect(sign * (fs[i]!.h - fs[i - 1]!.h), `${what}: one way: ${trace}`).toBeGreaterThanOrEqual(-0.5);
+        };
+
+        await watch();
+        const b = await box(bar);
+        await page.mouse.click(b.x + b.width / 2, b.y + 6);
+        await expect(bar.locator("[data-stop-id]")).toHaveCount(3);
+        await page.waitForTimeout(900);
+        check(await frames(), "a minted stop");
+
+        await watch();
+        await main.getByRole("button", { name: /Remove/ }).first().click();
+        await expect(bar.locator("[data-stop-id]")).toHaveCount(2);
+        await page.waitForTimeout(900);
+        check(await frames(), "a removed stop");
+
+        // Each move rode one tween, on the rows' clock, from the height the
+        // well stood at to its new one (the frames between are the clock's,
+        // however few a starved software rasteriser draws).
+        const glides = await page.evaluate(() => (window as unknown as { __glide: { from: number; to: number; ms: number }[] }).__glide);
+        expect(glides.length, JSON.stringify(glides)).toBe(2);
+        expect(glides[0]!.to - glides[0]!.from, JSON.stringify(glides)).toBeGreaterThan(20);
+        expect(glides[1]!.from - glides[1]!.to, JSON.stringify(glides)).toBeGreaterThan(20);
+        for (const g of glides) expect(g.ms).toBeGreaterThanOrEqual(250);
+        expect(consoleErrors).toEqual([]);
+    });
+}

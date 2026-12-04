@@ -25,9 +25,10 @@ import { useReducedFade } from "../../shell/reducedFade";
  * A RE-MIX (judge N2): the shown result hands over to the awaiting well in its
  * own place (the morph family's hand-over: the inked content to half strength
  * and gone, then the well from half strength), never cut out in one frame and
- * never two faces at once. Under reduced motion nothing pours and no well is
- * awaited: each mix's result hands over to the next in place (its opacity
- * alone), so a second press never blinks the plate.
+ * never two faces at once; a re-mix with nowhere to pour hands it over to the
+ * next result the same way, the seat holding. Under reduced motion nothing
+ * pours and no well is awaited: each mix's result hands over to the next in
+ * place (its opacity alone), so a second press never blinks the plate.
  */
 const { result, ghost = false } = defineProps<{
     result: MixResult;
@@ -68,12 +69,15 @@ const wellColor = computed(() =>
 // (MixPane), and the plate mounts at the start of the next frame (judge B1, the
 // re-judge: a press answered within 100 ms; nothing waits). The tween is made
 // as the seat mounts, and its first frame draws it one 60 Hz frame in: the
-// seat a few px open and the controls under it beginning to slide. From there
-// each frame moves it on by that frame's own length (8 ms on a 120 Hz screen),
-// two 60 Hz frames at most. The frames after the press carry the plate's first
-// style, layout and paint and the pour's first frames (60 to 150 ms each at 4x
-// CPU or under load), and a clock that counted them would land the seat open
-// in one frame.
+// seat a few px open and the controls under it beginning to slide.
+//
+// EVERY TWEEN STEPS A FRAME AT A TIME, each frame moving it on by that frame's
+// own length (8 ms on a 120 Hz screen) and never by more than one 60 Hz frame
+// (judge N3): the frames after the press carry the plate's first style, layout
+// and paint and the pour's first frames (25 ms at 1x, 60 to 150 ms at 4x CPU
+// or under load), and a clock that counted them landed 44% of the travel in
+// one frame. Its curve leaves rest at no speed and lands exactly, and on
+// 60 Hz steps no frame moves the seat more than about an eighth of its travel.
 //
 // AT THE SETTLE the frame that draws the inked content is the heaviest of the
 // narration's end (at 4x CPU 60 ms), and the paint covers the dot while it
@@ -82,9 +86,11 @@ const wellColor = computed(() =>
 // While the seat holds a height the plate fills it, so on a re-mix the plate's
 // own ground slides up with the seat (the leaving content fades inside it)
 // rather than shrinking in one frame; the tween's end is the plate's height by
-// its content.
-const PRESS_FRAME_MS = 1000 / 60;
-const SEAT_MS = 240;
+// its content. A tween re-aimed on its way starts from where the seat stands.
+const FRAME_MS = 1000 / 60;
+/** The seat's clock: `--duration-normal`, on a curve that leaves rest at no speed and lands exactly. */
+const SEAT_MS = 300;
+const SEAT_EASE = "cubic-bezier(0.2, 0, 0.2, 1)";
 const seat = useTemplateRef<HTMLElement>("seat");
 const plate = useTemplateRef<HTMLElement>("plate");
 const motion = usePreferredReducedMotion();
@@ -107,43 +113,49 @@ function contentHeight(el: HTMLElement): number {
     const style = getComputedStyle(el);
     return el.clientTop + last.offsetTop + last.offsetHeight + parseFloat(style.paddingBlockEnd) + parseFloat(style.borderBlockEndWidth);
 }
-function tween(from: number, gap: number, firstFrame: number) {
+let seatRun: Animation | null = null;
+function tween(from: number, gap: number) {
     const el = seat.value;
     const inner = plate.value;
     if (!el || !inner) {
         hold.value = undefined;
         return;
     }
+    if (seatRun) {
+        // Re-aimed on its way: from where the seat stands.
+        from = el.offsetHeight;
+        gap = -(parseFloat(getComputedStyle(el).marginBlockStart) || 0);
+        seatRun.cancel();
+    }
     const run = el.animate(
         [
             { blockSize: `${from}px`, marginBlockStart: `${-gap}px` },
             { blockSize: `${contentHeight(inner)}px`, marginBlockStart: "0px" },
         ],
-        { duration: SEAT_MS, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+        { duration: SEAT_MS, easing: SEAT_EASE },
     );
-    if (firstFrame > 0) {
-        // Stepped a frame at a time from the frame that made it (made in a
-        // frame's callbacks, the timeline reads that frame's time, and its
-        // next callback is the frame after the one that drew the first step).
-        run.pause();
-        run.currentTime = firstFrame;
-        let last = Number(document.timeline?.currentTime ?? performance.now());
-        const step = (now: number) => {
-            if (run.playState !== "paused") return;
-            const t = Number(run.currentTime) + Math.min(Math.max(0, now - last), 2 * PRESS_FRAME_MS);
-            last = now;
-            if (t >= SEAT_MS) {
-                run.finish();
-                return;
-            }
-            run.currentTime = t;
-            requestAnimationFrame(step);
-        };
+    seatRun = run;
+    // Stepped a frame at a time from the frame that made it (made in a
+    // frame's callbacks, the timeline reads that frame's time).
+    run.pause();
+    run.currentTime = FRAME_MS;
+    let last = Number(document.timeline?.currentTime ?? performance.now());
+    const step = (now: number) => {
+        if (seatRun !== run || run.playState !== "paused") return;
+        const t = Number(run.currentTime) + Math.min(Math.max(0, now - last), FRAME_MS);
+        last = now;
+        if (t >= SEAT_MS) {
+            run.finish();
+            return;
+        }
+        run.currentTime = t;
         requestAnimationFrame(step);
-    }
+    };
+    requestAnimationFrame(step);
     const clipping = { overflow: "clip" };
     hold.value = clipping;
     const done = () => {
+        if (seatRun === run) seatRun = null;
         if (hold.value === clipping) hold.value = undefined;
     };
     run.finished.then(done, done);
@@ -153,23 +165,61 @@ onMounted(() => {
     if (!el || !ghosted.value || still()) return;
     // The column's gap above the seat (it is the column's last child).
     const gap = el.previousElementSibling && el.parentElement ? parseFloat(getComputedStyle(el.parentElement).rowGap) || 0 : 0;
-    tween(0, gap, PRESS_FRAME_MS);
+    tween(0, gap);
 });
+// A MIX WITH NOWHERE TO POUR (judge N2b: a well its port hides, or no WebGL2)
+// settles in its press's own task: the well is mounted and gone before any
+// frame draws it. The seat keeps the height it was held at (never a frame at
+// the well's), and the next result hands over from the shown one, one face at
+// a time, as under reduced motion: the shown result is still leaving.
+//
+// THE SEAT HOLDS BEFORE THE FACES SWAP (judge N2b, the re-judge). The patch
+// that swaps them lays the plate out on its way: a leaving face's leave forces
+// a layout, and with nowhere to pour the well leaves in the same task while
+// the shown result has already left the flow and the next is not in yet (the
+// plate one heading tall, 112 px short); the narration reads the well's place
+// before this component's post-flush, with the plate at the well's height.
+// A port standing near its end clamps its scroll to that shorter plate, and
+// the content drops (16 to 65 px at 844x390) with no frame drawn between. The
+// hold is written on the seat here, before the patch (a binding is patched
+// after its element's children), and the binding carries the same value; the
+// seat does not shrink in its column (the style block below), so it holds.
 let heightBefore = 0;
+let inkedLeaving = 0;
+const inkHandsOver = shallowRef(false);
+function onFaceLeave(el: Element) {
+    if (el.classList.contains("mix-plate__inked")) inkedLeaving++;
+}
+function onFaceLeft(el: Element) {
+    if (el.classList.contains("mix-plate__inked")) inkedLeaving = Math.max(0, inkedLeaving - 1);
+}
 watch(
     ghosted,
-    () => {
-        heightBefore = seat.value?.offsetHeight ?? 0;
+    (now) => {
+        const el = seat.value;
+        const held = hold.value?.blockSize;
+        heightBefore = held ? parseFloat(held) : (el?.offsetHeight ?? 0);
+        if (!now) inkHandsOver.value = inkedLeaving > 0;
+        // A tween on its way holds the seat itself; it is re-aimed after the patch.
+        if (!el || !heightBefore || still() || seatRun) return;
+        const at = { blockSize: `${heightBefore}px`, overflow: "clip" };
+        Object.assign(el.style, at);
+        hold.value = at;
     },
     { flush: "pre" },
 );
+let seatAim = 0;
 watch(
     ghosted,
     () => {
         if (!seat.value || !heightBefore || still()) return;
         const from = heightBefore;
-        hold.value = { blockSize: `${from}px`, overflow: "clip" };
-        requestAnimationFrame(() => requestAnimationFrame(() => tween(from, 0, 0)));
+        const aim = ++seatAim;
+        requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+                if (aim === seatAim) tween(from, 0);
+            }),
+        );
     },
     { flush: "post" },
 );
@@ -201,7 +251,13 @@ async function onCopy() {
              550 ms frames, the CI-only mix.spec RED. The two faces share one
              cell, so a face that hands over leaves where it stood. -->
         <div class="mix-plate__face">
-        <Transition name="vj-morph" v-bind="handoverHooks">
+        <Transition
+            name="vj-morph"
+            v-bind="handoverHooks"
+            @before-leave="onFaceLeave"
+            @after-leave="onFaceLeft"
+            @leave-cancelled="onFaceLeft"
+        >
             <!-- The awaiting well: the convergence target, announced before
                  the drops arrive. Same seed as the landed dot — one shape. -->
             <div v-if="ghosted" key="well" class="mix-plate__well flex items-center gap-3">
@@ -224,7 +280,12 @@ async function onCopy() {
                 </span>
             </div>
 
-            <div v-else :key="`content-${face}`" class="mix-plate__inked flex flex-col gap-3">
+            <div
+                v-else
+                :key="`content-${face}`"
+                class="mix-plate__inked flex flex-col gap-3"
+                :class="{ 'mix-plate__inked--handover': inkHandsOver }"
+            >
                 <!-- Single color result -->
                 <div v-if="result.type === 'color' && result.css" class="flex items-center gap-3">
                     <!-- The inked dot is where the paint lands too: the pool
@@ -308,10 +369,18 @@ async function onCopy() {
 
 <style scoped>
 /* The plate fills its seat while the seat holds a height (a re-mix's slide),
- * and its two faces, the well and the inked content, share one cell. */
+ * and its two faces, the well and the inked content, share one cell.
+ *
+ * The seat never shrinks in the pane's column (judge N2b, the re-judge). Where
+ * the column outgrows its port (844x390) it is shrunk to fit, and a flex item
+ * gives way down to the smaller of its held height and its content: a seat
+ * held at 187 px gave way to the heading's 75 while the faces swapped, and the
+ * port's scroll clamped to it. Unheld, the seat is its content's height, which
+ * is all it ever shrank to. */
 .mix-plate-seat {
     display: flex;
     flex-direction: column;
+    flex-shrink: 0;
 }
 .mix-plate {
     position: relative;
@@ -335,7 +404,9 @@ async function onCopy() {
  * the content to half strength and gone in `--duration-instant`, the well from
  * half strength in the next. It leaves the cell's flow, so the plate's height
  * is the well's at once and the seat slides there (the plate's ground with
- * it). Under reduced motion `handoverHooks` play the same clock. */
+ * it). A mix with nowhere to pour (judge N2b) hands the shown result over to
+ * the next by the same clock, the well never drawn between them. Under
+ * reduced motion `handoverHooks` play the same clock. */
 .mix-plate__well {
     --vj-morph-y: 0px;
     --vj-morph-scale: 1;
@@ -347,7 +418,8 @@ async function onCopy() {
     transition: none;
     animation: vj-handover-out var(--duration-instant) linear forwards;
 }
-.mix-plate__well.vj-morph-enter-active {
+.mix-plate__well.vj-morph-enter-active,
+.mix-plate__inked--handover.vj-morph-enter-active {
     transition: none;
     animation: vj-handover-in calc(2 * var(--duration-instant)) linear both;
 }
