@@ -166,7 +166,7 @@ import { resolveColorSpace, type ColorModel, type DisplayColorSpace } from "../.
 import { SPACE_CATALOG, type SpaceEntry } from "../../color-session/space-catalog";
 import { COLOR_MODEL_KEY } from "../../color-session/keys";
 import ColorSpaceSelector from "../../shared/ui/ColorSpaceSelector.vue";
-import { Markdown, preloadDoc } from "./markdown";
+import { Markdown, loadedDoc, preloadDoc } from "./markdown";
 import { katexSettled } from "./katex/engine";
 import { fade, fadeIn, fadeOut, hide } from "./fade";
 import { ghostOf } from "./ghost";
@@ -243,6 +243,12 @@ let prepare: typeof piecesFor | null = null;
  * in one task.
  */
 let drawMs = 0;
+/**
+ * What a change's work took, in ms, from its first frame to the new space
+ * drawn: the last change's, and before any, the first draw's twice over
+ * (its pieces and its guide besides the drawing).
+ */
+let workMs = 0;
 const idle = () =>
     new Promise<void>((resolve) => {
         if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: 1500 });
@@ -266,6 +272,7 @@ onMounted(async () => {
     await nextTick();
     void companionEl.value?.getBoundingClientRect();
     drawMs = performance.now() - t;
+    workMs = 2 * drawMs;
     await frame();
     await document.fonts.ready;
     await frame();
@@ -373,6 +380,13 @@ async function setAhead(out: Animation | null) {
     // The change's own frame paints first, the old look standing and its
     // out begun.
     await painted();
+    const began = performance.now();
+    // c19 round 3: the out is paced from its start to the work the last
+    // change took (each step below re-paces it to what is left): paced only
+    // once a slice ran over, an out with little left to set ended before the
+    // drawing did, and the look stood under a twentieth for up to 100 ms at a
+    // desk.
+    pace(out, workMs);
     for (;;) {
         const next = shownOf(latest());
         const entry = SPACE_CATALOG[next.space];
@@ -393,8 +407,12 @@ async function setAhead(out: Animation | null) {
             spent += performance.now() - t;
         }
         // The guide's text, so it is drawn with the rest and not after it
-        // under the in (it is fetched while the pieces are set).
-        if (guide) await Promise.race([guide, new Promise((resolve) => setTimeout(resolve, GUIDE_WAIT_MS))]);
+        // under the in (it is fetched while the pieces are set). Not in yet,
+        // the out is paced for the longest wait.
+        if (guide && entry.doc && !loadedDoc(entry.doc)) {
+            pace(out, GUIDE_WAIT_MS + drawMs);
+            await Promise.race([guide, new Promise((resolve) => setTimeout(resolve, GUIDE_WAIT_MS))]);
+        }
         if (latest().selectedColorSpace !== next.space) continue;
         // The drawing runs in one task, which nothing can pace from inside:
         // the out is paced for it first.
@@ -404,7 +422,10 @@ async function setAhead(out: Animation | null) {
         await nextTick();
         void companionEl.value?.getBoundingClientRect();
         drawMs = performance.now() - t;
-        if (latest().selectedColorSpace === next.space) return;
+        if (latest().selectedColorSpace === next.space) {
+            workMs = performance.now() - began;
+            return;
+        }
     }
 }
 
