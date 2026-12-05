@@ -239,7 +239,7 @@ const veiled = ref(true);
 let prepare: typeof piecesFor | null = null;
 /**
  * What drawing a space costs this page, in ms: the companion's first draw,
- * then each change's. The out is paced by it before the drawing, which runs
+ * then each change's. The out is paced by it ahead of the drawing, which runs
  * in one task.
  */
 let drawMs = 0;
@@ -414,9 +414,19 @@ async function setAhead(out: Animation | null) {
             await Promise.race([guide, new Promise((resolve) => setTimeout(resolve, GUIDE_WAIT_MS))]);
         }
         if (latest().selectedColorSpace !== next.space) continue;
-        // The drawing runs in one task, which nothing can pace from inside:
-        // the out is paced for it first.
-        pace(out, drawMs);
+        // The drawing runs in one task, which nothing can pace from inside,
+        // and the out runs on the compositor through it: it is slowed to its
+        // slowest first, and a frame is let paint so the compositor has the
+        // new rate (a rate set in the drawing's own task reaches it only once
+        // the drawing is done). c19 round 3: paced to the last drawing's
+        // length in the same task, the out ran on at full speed while a
+        // longer drawing held the page, and the card stood bare until the in
+        // (a desk, by the select: 50 ms).
+        if (out?.playState === "running") {
+            out.updatePlaybackRate(SLOWEST_OUT);
+            await painted();
+            if (latest().selectedColorSpace !== next.space) continue;
+        }
         const t = performance.now();
         shown.value = next;
         await nextTick();
