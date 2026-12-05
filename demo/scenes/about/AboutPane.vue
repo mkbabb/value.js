@@ -166,12 +166,13 @@ import { resolveColorSpace, type ColorModel, type DisplayColorSpace } from "../.
 import { SPACE_CATALOG, type SpaceEntry } from "../../color-session/space-catalog";
 import { COLOR_MODEL_KEY } from "../../color-session/keys";
 import ColorSpaceSelector from "../../shared/ui/ColorSpaceSelector.vue";
-import { Markdown, preloadDoc } from "./markdown";
+import { Markdown, loadedDoc, preloadDoc } from "./markdown";
 import { katexSettled } from "./katex/engine";
-import { fade, fadeOut } from "./fade";
+import { fade, fadeIn, fadeOut, hide } from "./fade";
+import { ghostOf } from "./ghost";
 import { useReaderPlace } from "./useReaderPlace";
 import type { Partner } from "./space-code";
-import type { prepareSpace } from "./prepare";
+import type { piecesFor } from "./prepare";
 import { convertColor, type AnyColor, type HueInterpolationMethod } from "@mkbabb/value.js/color";
 const model = defineModel<ColorModel>({ required: true });
 const aboutSelectOpen = ref(false);
@@ -183,16 +184,17 @@ defineProps<{
 /**
  * c19 repair (the judge on 72e75034a): what the card's body draws, its space
  * and its colour. At rest it follows the model. Across a space change it
- * stands still, on the old space and colour, while the old body fades out,
- * so nothing in a body that is leaving is drawn again (the picker carries
- * the colour into the new space as the change lands, and the old body
- * redrew all of it for that: 129 ms at a desk, mostly a Kelvin mixing ramp);
- * then it takes the model's whole, in one patch (below).
+ * stands still on the old space while the old body leaves, so nothing in a
+ * body that is leaving is drawn again (the picker carries the colour into
+ * the new space as the change lands, and the old body redrew all of it for
+ * that: 129 ms at a desk, mostly a Kelvin mixing ramp).
  */
-const shown = shallowRef<{ space: DisplayColorSpace; color: AnyColor }>({
-    space: model.value.selectedColorSpace,
-    color: model.value.color,
-});
+interface Shown {
+    space: DisplayColorSpace;
+    color: AnyColor;
+}
+const shownOf = (m: ColorModel): Shown => ({ space: m.selectedColorSpace, color: m.color });
+const shown = shallowRef<Shown>(shownOf(model.value));
 const shownSpace = computed(() => shown.value.space);
 
 /**
@@ -234,13 +236,27 @@ const hue = ref<HueInterpolationMethod>("shorter");
 const companion = shallowRef<{ road: Component; mix: Component; code: Component } | null>(null);
 const companionEl = useTemplateRef<HTMLElement>("companionEl");
 const veiled = ref(true);
-let prepare: typeof prepareSpace | null = null;
+let prepare: typeof piecesFor | null = null;
+/**
+ * What drawing a space costs this page, in ms: the companion's first draw,
+ * then each change's. The out is paced by it ahead of the drawing, which runs
+ * in one task.
+ */
+let drawMs = 0;
+/**
+ * What a change's work took, in ms, from its first frame to the new space
+ * drawn: the last change's, and before any, the first draw's twice over
+ * (its pieces and its guide besides the drawing).
+ */
+let workMs = 0;
 const idle = () =>
     new Promise<void>((resolve) => {
         if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: 1500 });
         else setTimeout(resolve, 200);
     });
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+/** Just after the next frame paints: work there has a whole frame before the one after. */
+const painted = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 onMounted(async () => {
     await idle();
     const [, road, mix, code, ahead] = await Promise.all([
@@ -250,9 +266,13 @@ onMounted(async () => {
         import("./SpaceCode.vue"),
         import("./prepare"),
     ]);
+    const t = performance.now();
     companion.value = { road: road.default, mix: mix.default, code: code.default };
-    prepare = ahead.prepareSpace;
+    prepare = ahead.piecesFor;
     await nextTick();
+    void companionEl.value?.getBoundingClientRect();
+    drawMs = performance.now() - t;
+    workMs = 2 * drawMs;
     await frame();
     await document.fonts.ready;
     await frame();
@@ -282,26 +302,33 @@ onBeforeUnmount(() => clearTimeout(floorTimer));
 
 /**
  * c19: a new space goes out, then in (motion canon: content of two sizes
- * goes out, then in; an exit is never a cut). The body (the facts and the
- * worked sections) fades out from where it stands in six tenths of an
- * arrival, still showing the old space, and the new space fades in over an
- * arrival. A change that lands while the body is leaving is taken when it
- * has left. Before the worked sections have shown, the body takes the new
- * space at once.
+ * goes out, then in; an exit is never a cut). The old body fades out from
+ * where it stands in six tenths of an arrival, still showing the old space,
+ * and the new space fades in over an arrival. Before the worked sections
+ * have shown, the body takes the new space at once.
  *
- * c19 repair (the judge on 72e75034a: between the out and the in the card
- * stood bare, 107 to 173 ms a cell at full speed and half a second on a
- * throttled phone, while the new space was typeset, highlighted and laid out
- * in one frame three to seven times production's longest). While the old
- * body fades, the new space's slow parts are set ahead, a few at a time
- * between frames (prepare.ts: the road's formulas typeset, the code
- * highlighted), and its guide is fetched (markdown/loaded.ts), so the frame
- * that shows it only looks them up and lays it out. The in starts on the
- * frame after that one, once the new body has been drawn (unseen), so a
- * long first paint never eats the in (WebKit started it under that paint
- * and the new body arrived at nine tenths, a cut).
+ * c19 round 2 (the judge on 4ff5f93aa: between the out and the in the card
+ * still stood bare, 80 to 102 ms at a desk and 106 to 184 ms on a throttled
+ * phone, because the new space could only be laid out once the old one had
+ * gone, and that frame was the empty card). The blocks the reader can see
+ * are copied as they stand into one layer over the body (ghost.ts), and it
+ * is that look that fades out. Under it the body is hidden at once, the
+ * same picture in the same frame, and takes the new space while the look
+ * fades: its formulas typeset and its code highlighted a frame's budget at
+ * a time (prepare.ts), its guide fetched (markdown/loaded.ts), then the
+ * whole space drawn and laid out (`setAhead`). The out is paced to the work
+ * left: on a slow phone it slows, so the old look is gone as the new space
+ * is whole and never before. The new body, laid out and drawn, then fades
+ * in, its clock started in the frame that shows it (fade.ts `fadeIn`).
  */
 let changing = false;
+
+/** A change's work set into one frame before the frame is handed back. */
+const FRAME_BUDGET_MS = 12;
+/** The slowest the out is paced: a fifth of its own speed. */
+const SLOWEST_OUT = 0.2;
+/** The longest a change waits for its guide's text before it draws without it. */
+const GUIDE_WAIT_MS = 150;
 
 /**
  * The colour model itself, where the app provides it: a change is taken as
@@ -316,9 +343,7 @@ const source = inject(COLOR_MODEL_KEY, null)?.model;
 const latest = (): ColorModel => source?.value ?? model.value;
 /** At rest, the body follows the colour. */
 function follow(m: ColorModel) {
-    if (m.selectedColorSpace === shown.value.space && m.color !== shown.value.color) {
-        shown.value = { space: m.selectedColorSpace, color: m.color };
-    }
+    if (m.selectedColorSpace === shown.value.space && m.color !== shown.value.color) shown.value = shownOf(m);
 }
 watch(
     source ?? model,
@@ -330,58 +355,152 @@ watch(
     { flush: "sync" },
 );
 
+/**
+ * Pace `out` to the work left: if the work would outlast it, slow it so it
+ * ends as the work does (never faster than its own speed, never slower than
+ * `SLOWEST_OUT`). The rate changes from the value on screen, so nothing jumps.
+ */
+function pace(out: Animation | null, workLeftMs: number) {
+    if (!out || out.playState !== "running") return;
+    const timing = out.effect?.getComputedTiming();
+    const left = Number(timing?.endTime ?? 0) - Number(timing?.localTime ?? 0);
+    const rate = left <= 0 ? 1 : Math.max(SLOWEST_OUT, Math.min(1, left / Math.max(workLeftMs, 1)));
+    if (Math.abs(rate - out.playbackRate) > 0.01) out.updatePlaybackRate(rate);
+}
+
+/**
+ * Set the newest space under the old one's look: its pieces a frame's budget
+ * at a time (prepare.ts), then every part drawn and laid out in one step. In
+ * one step, because each time the body takes new nodes the page restyles
+ * all of it (some 2,000 elements, about 11 ms at a desk, most of it one
+ * rule of glass's dock): drawn a part a frame, the change paid that five
+ * times. A space that changes again while this runs is set in its turn.
+ */
+async function setAhead(out: Animation | null) {
+    // The change's own frame paints first, the old look standing and its
+    // out begun.
+    await painted();
+    const began = performance.now();
+    // c19 round 3: the out is paced from its start to the work the last
+    // change took (each step below re-paces it to what is left): paced only
+    // once a slice ran over, an out with little left to set ended before the
+    // drawing did, and the look stood under a twentieth for up to 100 ms at a
+    // desk.
+    pace(out, workMs);
+    for (;;) {
+        const next = shownOf(latest());
+        const entry = SPACE_CATALOG[next.space];
+        const guide = entry.doc ? preloadDoc(entry.doc) : null;
+        const pieces = prepare?.(next.space, heldIn(next.color, next.space), entry.label, partner.value, hue.value) ?? [];
+        let slice = performance.now();
+        let spent = 0;
+        for (let i = 0; i < pieces.length; i++) {
+            if (latest().selectedColorSpace !== next.space) break;
+            if (performance.now() - slice >= FRAME_BUDGET_MS) {
+                // What is left: the pieces at the pace they have kept, then the drawing.
+                pace(out, ((pieces.length - i) * spent) / i + drawMs);
+                await painted();
+                slice = performance.now();
+            }
+            const t = performance.now();
+            pieces[i]!();
+            spent += performance.now() - t;
+        }
+        // The guide's text, so it is drawn with the rest and not after it
+        // under the in (it is fetched while the pieces are set). Not in yet,
+        // the out is paced for the longest wait.
+        if (guide && entry.doc && !loadedDoc(entry.doc)) {
+            pace(out, GUIDE_WAIT_MS + drawMs);
+            await Promise.race([guide, new Promise((resolve) => setTimeout(resolve, GUIDE_WAIT_MS))]);
+        }
+        if (latest().selectedColorSpace !== next.space) continue;
+        // The drawing runs in one task, which nothing can pace from inside,
+        // and the out runs on the compositor through it: it is slowed to its
+        // slowest first, and a frame is let paint so the compositor has the
+        // new rate (a rate set in the drawing's own task reaches it only once
+        // the drawing is done). c19 round 3: paced to the last drawing's
+        // length in the same task, the out ran on at full speed while a
+        // longer drawing held the page, and the card stood bare until the in
+        // (a desk, by the select: 50 ms).
+        if (out?.playState === "running") {
+            out.updatePlaybackRate(SLOWEST_OUT);
+            await painted();
+            if (latest().selectedColorSpace !== next.space) continue;
+        }
+        const t = performance.now();
+        shown.value = next;
+        await nextTick();
+        void companionEl.value?.getBoundingClientRect();
+        drawMs = performance.now() - t;
+        if (latest().selectedColorSpace === next.space) {
+            workMs = performance.now() - began;
+            return;
+        }
+    }
+}
+
 async function change() {
     changing = true;
-    // Read before anything is redrawn: the reader's place, and the guide's
-    // length while the old one stands.
+    // Read before anything is redrawn: the reader's place, the guide's
+    // length while the old one stands, and the look of what is in view.
     place.read();
-    const facts = factsEl.value?.$el;
+    const facts = factsEl.value?.$el as HTMLElement | undefined;
     const body = companionEl.value;
+    const port = facts?.parentElement ?? null;
     const guide = body?.querySelector<HTMLElement>(":scope > [data-guide-section]");
     const guideHeight = guide ? guide.getBoundingClientRect().height : null;
-    let leaving: Animation[] = [];
+    // Where the page scrolls (a phone), the port is as long as the body; it
+    // keeps that length while the look stands, so the look is never cut.
+    // Where the port scrolls (a desk), its length is the pane's.
+    const portHeight = port && port.scrollHeight <= port.clientHeight + 1 ? port.getBoundingClientRect().height : null;
+    const ghost = !veiled.value && facts && body && port ? ghostOf(port, [facts, ...(Array.from(body.children) as HTMLElement[])]) : null;
+    const under = ghost && facts && body ? [facts, body] : [];
+    const hidden = under.map(hide).filter((a): a is Animation => !!a);
+    let out: Animation | null = null;
     try {
-        if (!veiled.value && facts && body) {
-            const next = latest().selectedColorSpace;
-            const doc = SPACE_CATALOG[next].doc;
-            if (doc) preloadDoc(doc);
-            leaving = [facts, body].map(fadeOut).filter((a): a is Animation => !!a);
-            await Promise.all([
-                ...leaving.map((a) => a.finished.catch(() => undefined)),
-                prepare?.(
-                    next,
-                    heldIn(latest().color, next),
-                    SPACE_CATALOG[next].label,
-                    partner.value,
-                    hue.value,
-                    () => latest().selectedColorSpace === next,
-                ).catch(() => undefined),
-            ]);
+        if (ghost && port) {
+            // The body under the look moves unseen: the page never anchors
+            // to it, and the port keeps its length so the look stands whole.
+            for (const el of under) el.style.overflowAnchor = "none";
+            if (portHeight !== null) port.style.minBlockSize = `${portHeight}px`;
+            place.pin(ghost.el, ghost.top);
+            out = fadeOut(ghost.el, 1);
         }
-        // The model as it stands now: a colour that moved while the body
-        // left is taken here (a space that changed again is taken after).
-        const m = latest();
-        guideFloor.value = guideHeight && SPACE_CATALOG[m.selectedColorSpace].doc !== null ? guideHeight : null;
+        guideFloor.value = guideHeight && SPACE_CATALOG[latest().selectedColorSpace].doc !== null ? guideHeight : null;
         clearTimeout(floorTimer);
         floorTimer = setTimeout(() => (guideFloor.value = null), GUIDE_FLOOR_MS);
-        shown.value = { space: m.selectedColorSpace, color: m.color };
-        await nextTick();
-        place.keep();
-        if (leaving.length && facts && body) {
-            // Drawn once, unseen (the out holds it at nothing), then in.
-            await frame();
-            for (const a of leaving) a.cancel();
-            fade(facts, 0, 1);
-            fade(body, 0, 1);
+        if (veiled.value) {
+            shown.value = shownOf(latest());
+            await nextTick();
+        } else {
+            await setAhead(out);
+        }
+        if (out) {
+            // The new space is whole: the look finishes its out at its own
+            // speed, and the frame that ends it draws the new body's first
+            // step in (a frame between them stood bare, 31 to 57 ms at a desk).
+            // An out that ended before the new space was whole hands over in
+            // the next frame's work, so the in's clock starts in the frame
+            // that first draws it (fade.ts `fadeIn`).
+            const late = out.playState === "finished";
+            out.updatePlaybackRate(1);
+            await out.finished.catch(() => undefined);
+            if (late) await frame();
         }
     } finally {
-        for (const a of leaving) a.cancel();
+        ghost?.remove();
+        if (port && portHeight !== null) port.style.minBlockSize = "";
+        for (const el of under) el.style.overflowAnchor = "";
+        place.keep();
+        for (const a of hidden) a.cancel();
+        for (const el of under) fadeIn(el);
         changing = false;
     }
-    // A change that landed in the meantime.
-    const m = latest();
-    if (m.selectedColorSpace !== shown.value.space) void change();
-    else follow(m);
+    // A change that landed in the meantime, else the colour as it stands
+    // (a glide moves it on), taken a frame later so the frame that shows the
+    // new body draws nothing more.
+    if (latest().selectedColorSpace !== shown.value.space) void change();
+    else requestAnimationFrame(() => !changing && follow(latest()));
 }
 </script>
 

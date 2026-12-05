@@ -33,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref, shallowRef, useId, watch } from "vue";
+import { computed, inject, onBeforeUnmount, ref, shallowRef, useId, watch } from "vue";
 import { Check, Copy } from "@lucide/vue";
 import { DockControl } from "@mkbabb/glass-ui/dock";
 import { FadingScroll } from "@mkbabb/glass-ui/fading-scroll";
@@ -57,32 +57,64 @@ const props = defineProps<{
 
 const headId = useId();
 
+/**
+ * c19 round 3: `fn` in the frame after the next one. A frame callback asked
+ * for from a press or a release runs in the very frame that answers it,
+ * before that frame is drawn, so work it does lands in that frame; the
+ * frame after is the first that does not carry the answer.
+ */
+function afterNextFrame(fn: () => void): () => void {
+    let id = requestAnimationFrame(() => (id = requestAnimationFrame(fn)));
+    return () => cancelAnimationFrame(id);
+}
+
 const live = inject(COLOR_MODEL_KEY, null)?.colourLive;
 const source = computed(() => props.color);
 // Held through a drag or a glide within one space; a new space takes the colour as it stands.
-const heldColor = live ? useHeldWhileLive(source, live, () => props.space) : source;
+// c19 round 3 (the judge on 4ff5f93aa: the drag's release frame was 199 to
+// 200 ms at a desk under 4x against production's 109 to 186, with four
+// blocks highlighted in it): the hold ends a frame after the drag does, so
+// the release's frame carries the picker settling and the road and strips
+// catching up, and the code follows in the next (same lines, nothing moves).
+const settling = ref(live?.value ?? false);
+let release = (): void => undefined;
+if (live)
+    watch(
+        live,
+        (on) => {
+            release();
+            if (on) settling.value = true;
+            else release = afterNextFrame(() => (settling.value = false));
+        },
+        { flush: "sync" },
+    );
+const heldColor = live ? useHeldWhileLive(source, settling, () => props.space) : source;
 const held = computed(() => inSpace(heldColor.value, props.space));
 
 // A new partner or hue path reaches the code a frame after the figure, so the
 // press answers on the strip first and the highlighting runs in the next
 // frame (same lines, so nothing below moves). A new space takes both at once.
 const choice = shallowRef({ partner: props.partner, hue: props.hue });
-let pending = 0;
+let pending = (): void => undefined;
 watch(
     () => [props.partner, props.hue] as const,
     ([partner, hue]) => {
-        cancelAnimationFrame(pending);
-        pending = requestAnimationFrame(() => (choice.value = { partner, hue }));
+        pending();
+        pending = afterNextFrame(() => (choice.value = { partner, hue }));
     },
 );
 watch(
     () => props.space,
     () => {
-        cancelAnimationFrame(pending);
+        pending();
         choice.value = { partner: props.partner, hue: props.hue };
     },
     { flush: "sync" },
 );
+onBeforeUnmount(() => {
+    pending();
+    release();
+});
 
 /** The blocks, highlighted once per change (not once per render), and kept (highlight.ts). */
 const blocks = computed(() =>

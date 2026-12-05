@@ -21,7 +21,13 @@ export async function loadDoc(module: DocModule): Promise<Awaited<ReturnType<Doc
     return doc;
 }
 
-/** Start loading a guide now; a failure is the guide's own to show when it mounts. */
-export function preloadDoc(module: DocModule): void {
-    loadDoc(module).catch(() => undefined);
+/**
+ * Start loading a guide now; a failure is the guide's own to show when it
+ * mounts. Settles when the guide is in (or has failed).
+ */
+export function preloadDoc(module: DocModule): Promise<void> {
+    return loadDoc(module).then(
+        () => undefined,
+        () => undefined,
+    );
 }
