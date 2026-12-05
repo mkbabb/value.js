@@ -69,6 +69,15 @@ if (!bytes.ok) throw new Error(bytes.error.code);
 console.log(bytes.value);
 ```
 
+`mixColors` answers what CSS `color-mix()` answers: the mix in the space you name, not mapped into any gamut. Two sRGB colours can mix outside sRGB (in OKLab, the middle of lime and blue has a red channel near −81), and `toRgba8`'s clip then bends its hue. When the mix must be an sRGB colour, map it first. `mapColorToGamut` keeps its lightness and hue and lowers its chroma until it fits:
+
+```ts
+import { mapColorToGamut } from "@mkbabb/value.js/color";
+
+const inSrgb = mapColorToGamut(mixed.value, "srgb");
+if (!inSrgb.ok) throw new Error(inSrgb.error.code);
+```
+
 ### Colour vision and palette checks
 
 `checkCategoricalPalette` checks a categorical (identity) palette, in order, on its ground: each colour's OKLCh lightness band, its chroma floor and its WCAG contrast against the ground, then each pair's ΔEOK under normal vision and under simulated protan, deutan and tritan vision. It takes colour objects or any CSS `<color>` text the parser reads. A `var()` must be resolved before the call: pass the computed value or the literal hex. A palette that fails its checks is still `ok`, with `verdict: "fail"` and every measurement in `findings`; an `err` means the input was unusable.
