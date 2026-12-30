@@ -189,6 +189,61 @@ test("the mix pours as paint: two paints fold in the pool, then the canvas is go
     expect(consoleErrors).toEqual([]);
 });
 
+// The pool folds past the place the pane ended at the press (the plate has since
+// opened under it). Born red against b447e4304: the canvas kept the pane's
+// height at the press, and the swollen pool was cut straight across its foot.
+for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+] as const) {
+    test(`the pool is drawn whole: no paint meets the canvas's own edge (${width})`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        const consoleErrors = setupEnvNoise(page);
+        const main = await openMix(page);
+        await page.evaluate((slow) => {
+            const w = window as unknown as { __edge: { past: number; cut: number[] } };
+            // `past`: frames with paint below the canvas's height at the press.
+            w.__edge = { past: 0, cut: [] };
+            let first = 0;
+            const read = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+            const painted = (cv: HTMLCanvasElement, y: number) => {
+                read.canvas.width = cv.width;
+                read.canvas.height = 1;
+                read.drawImage(cv, 0, y, cv.width, 1, 0, 0, cv.width, 1);
+                const d = read.getImageData(0, 0, cv.width, 1).data;
+                let n = 0;
+                for (let i = 3; i < d.length; i += 4) if (d[i]! > 128) n++;
+                return n;
+            };
+            const draw = WebGL2RenderingContext.prototype.drawArrays;
+            WebGL2RenderingContext.prototype.drawArrays = function (this: WebGL2RenderingContext, ...args) {
+                draw.apply(this, args);
+                const cv = this.canvas;
+                if (!(cv instanceof HTMLCanvasElement) || !cv.isConnected || !cv.classList.contains("mix-paint-canvas")) return;
+                first ||= cv.height;
+                if (cv.height > first && painted(cv, first) > 0) w.__edge.past++;
+                w.__edge.cut.push(painted(cv, cv.height - 1));
+            };
+            // The narration at a fifth of its speed, as in the first test.
+            const native = window.requestAnimationFrame.bind(window);
+            let base: number | null = null;
+            window.requestAnimationFrame = (cb) =>
+                native((t) => {
+                    base ??= t;
+                    cb(base + (t - base) * slow);
+                });
+        }, SLOW);
+        await main.getByRole("button", { name: "Mix", exact: true }).click();
+        await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: 2500 / SLOW });
+        await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 3000 / SLOW });
+        const edge = await page.evaluate(() => (window as unknown as { __edge: { past: number; cut: number[] } }).__edge);
+        expect(edge.cut.length, "the paint was drawn").toBeGreaterThan(3);
+        expect(Math.max(...edge.cut), `painted px on the canvas's last row, by frame: ${JSON.stringify(edge.cut)}`).toBe(0);
+        expect(edge.past, "the pool folds past the pane's end at the press").toBeGreaterThan(0);
+        expect(consoleErrors).toEqual([]);
+    });
+}
+
 test("reduced motion: nothing pours, the result fades in", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });

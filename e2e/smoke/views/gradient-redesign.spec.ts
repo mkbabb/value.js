@@ -169,6 +169,34 @@ test("the angle is a short, thick slider with a dot every 45 degrees; radial fol
     expect(consoleErrors).toEqual([]);
 });
 
+// Born red against b447e4304: the angle's seat was five characters wide, so on a
+// phone the row clipped a three-digit angle ("285deg" lost its last letter).
+for (const width of [1440, 390]) {
+    test(`every angle is read whole, and the slider keeps its width as the digits change (${width})`, async ({ page }) => {
+        const consoleErrors = setupEnvNoise(page);
+        const main = await openGradient(page, width, width === 390 ? 844 : 900);
+        const readout = main.locator(".angle-readout");
+        const track = main.locator(".angle-slider");
+        await expect(readout).toHaveText("90deg");
+        const rest = (await box(track)).width;
+        const seat = await box(readout);
+        await main.getByRole("slider", { name: "Gradient direction" }).press("End");
+        await expect(readout).toHaveText("360deg");
+        const fit = await readout.evaluate((el) => {
+            const text = document.createRange();
+            text.selectNodeContents(el);
+            const t = text.getBoundingClientRect();
+            const row = el.closest(".angle-row")!.getBoundingClientRect();
+            return { left: t.left, right: t.right, rowRight: row.right };
+        });
+        expect(fit.right, `the whole angle is inside its row: ${JSON.stringify(fit)}`).toBeLessThanOrEqual(fit.rowRight + 0.5);
+        expect(fit.right).toBeLessThanOrEqual(seat.x + seat.width + 0.5);
+        expect(fit.left).toBeGreaterThanOrEqual(seat.x - 0.5);
+        expect(Math.abs((await box(track)).width - rest), "the slider's width holds").toBeLessThanOrEqual(0.5);
+        expect(consoleErrors).toEqual([]);
+    });
+}
+
 test("a selected stop's colour is a field: a colour applies, a non-colour is refused", async ({ page }) => {
     const consoleErrors = setupEnvNoise(page);
     const main = await openGradient(page, 1440, 900);

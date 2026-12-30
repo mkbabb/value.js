@@ -61,14 +61,35 @@ test("mix flow: convergence lands at the result plate within budget", async ({
     await addSlot.click();
     await expect(main.locator("[data-mix-source]")).toHaveCount(2);
 
+    // Every target that mounts from here on, in order: which face of the plate
+    // it stands in, and whether it can be seen. Read in the page as it mounts:
+    // read from the runner, a slow frame let the whole narration pass between
+    // the press and the first look, and the look then found the settle's own
+    // hand-over (the well on its way out, the inked dot in).
+    await page.evaluate(() => {
+        const w = window as unknown as { __targets: { face: string; shown: boolean }[] };
+        w.__targets = [];
+        new MutationObserver((records) => {
+            for (const node of records.flatMap((r) => [...r.addedNodes])) {
+                if (!(node instanceof Element)) continue;
+                const el = node.matches("[data-mix-target]") ? node : node.querySelector("[data-mix-target]");
+                if (!el) continue;
+                w.__targets.push({
+                    face: el.closest(".mix-plate__well") ? "well" : "inked",
+                    shown: el.checkVisibility() && el.getBoundingClientRect().width > 0,
+                });
+            }
+        }).observe(document.body, { childList: true, subtree: true });
+    });
+    const targets = () =>
+        page.evaluate(() => (window as unknown as { __targets: { face: string; shown: boolean }[] }).__targets);
+
     // Fire the mix.
     await main.getByRole("button", { name: "Mix", exact: true }).click();
 
     // The destination is ANNOUNCED: the result plate mounts ghosted with the
     // awaiting well — the anchor the convergence lands on.
-    await expect(main.locator("[data-mix-target]")).toBeVisible({
-        timeout: 2000,
-    });
+    await expect.poll(async () => (await targets())[0], { timeout: 2000 }).toEqual({ face: "well", shown: true });
 
     // The spinner grammar is retired: no parallel progress row, ever.
     await expect(main.locator(".animate-spin")).toHaveCount(0);
@@ -79,6 +100,9 @@ test("mix flow: convergence lands at the result plate within budget", async ({
     await expect(main.getByText(/^oklab\(/).first()).toBeVisible({
         timeout: 2500,
     });
+    // One landing: the well, then the inked dot in its place, and one target left.
+    expect((await targets()).map((t) => t.face)).toEqual(["well", "inked"]);
+    await expect(main.locator("[data-mix-target]")).toHaveCount(1);
 
     expect(consoleErrors).toEqual([]);
 });

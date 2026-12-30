@@ -496,7 +496,8 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
         opacity var(--duration-fast) var(--ease-decelerate) 60ms;
 }
 /* The angle: short and thick (FIFTY-THIRD H), its value set beside it at the
-   readout's size. */
+   readout's size, in a seat as wide as its longest ("360deg"): a five-character
+   seat let the row's fold clip a three-digit angle on a phone. */
 .angle-slider {
     flex: 1 1 auto;
     min-inline-size: 0;
@@ -505,7 +506,8 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
 .angle-readout {
     font-family: var(--font-mono, ui-monospace, monospace);
     font-size: var(--text-body, 1rem);
-    min-inline-size: 5ch;
+    flex: none;
+    inline-size: 6ch;
     text-align: end;
 }
 
