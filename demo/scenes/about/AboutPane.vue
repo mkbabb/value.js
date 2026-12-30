@@ -153,12 +153,6 @@
                     </p>
                 </CardContent>
             </div>
-
-            <!-- Where the old look stands across a space change (ghost.ts). It is
-                 always here, empty: a box put into the scroll port and taken out
-                 again lays the whole card out both times, and one put into this
-                 lays out only itself. -->
-            <div ref="ghostHost" class="about-ghost-host" aria-hidden="true" />
     </PaneShell>
 </template>
 
@@ -241,7 +235,6 @@ const hue = ref<HueInterpolationMethod>("shorter");
  */
 const companion = shallowRef<{ road: Component; mix: Component; code: Component } | null>(null);
 const companionEl = useTemplateRef<HTMLElement>("companionEl");
-const ghostHost = useTemplateRef<HTMLElement>("ghostHost");
 const veiled = ref(true);
 /** The longest the companion waits, laid out and unseen, for its faces. */
 const FACES_WAIT_MS = 2000;
@@ -468,22 +461,18 @@ async function change() {
     const port = facts?.parentElement ?? null;
     const guide = body?.querySelector<HTMLElement>(":scope > [data-guide-section]");
     const guideHeight = guide ? guide.getBoundingClientRect().height : null;
-    // Where the page scrolls (a phone), the card ends with the body, which
-    // keeps its length while the look stands, so the look is never cut.
-    // Where the port scrolls (a desk), the card's length is the pane's.
-    // A floor set and let go lays the whole body out twice more, so it is set
-    // only where a shorter space could cut the look: the card ending within a
-    // view of what is seen.
-    const portBox = port && port.scrollHeight <= port.clientHeight + 1 ? port.getBoundingClientRect() : null;
-    const bodyHeight = body && portBox && portBox.bottom < 2 * innerHeight ? body.getBoundingClientRect().height : null;
-    const ghost = !veiled.value && facts && body && port && ghostHost.value ? ghostOf(port, ghostHost.value, [facts, ...(Array.from(body.children) as HTMLElement[])]) : null;
+    // Where the page scrolls (a phone), the port is as long as the body; it
+    // keeps that length while the look stands, so the look is never cut.
+    // Where the port scrolls (a desk), its length is the pane's.
+    const portHeight = port && port.scrollHeight <= port.clientHeight + 1 ? port.getBoundingClientRect().height : null;
+    const ghost = !veiled.value && facts && body && port ? ghostOf(port, [facts, ...(Array.from(body.children) as HTMLElement[])]) : null;
     const under = ghost && facts && body ? [facts, body] : [];
     const hidden = under.map(hide).filter((a): a is Animation => !!a);
     let out: Animation | null = null;
     try {
         if (ghost && port) {
-            // The body keeps its length so the look stands whole.
-            if (body && bodyHeight !== null) body.style.minBlockSize = `${bodyHeight}px`;
+            // The port keeps its length so the look stands whole.
+            if (portHeight !== null) port.style.minBlockSize = `${portHeight}px`;
             place.pin(ghost.el, ghost.top);
             out = fadeOut(ghost.el, 1);
         }
@@ -511,7 +500,7 @@ async function change() {
         }
     } finally {
         ghost?.remove();
-        if (body && bodyHeight !== null) body.style.minBlockSize = "";
+        if (port && portHeight !== null) port.style.minBlockSize = "";
         place.keep();
         for (const a of hidden) a.cancel();
         for (const el of under) fadeIn(el);
@@ -541,17 +530,8 @@ async function change() {
  * inside the card is useReaderPlace's. */
 .about-pane :deep([data-space-facts]),
 .about-companion,
-.about-ghost-host {
+.about-pane :deep([data-about-ghost]) {
     overflow-anchor: none;
-}
-
-.about-ghost-host {
-    position: absolute;
-    inset-block-start: 0;
-    inset-inline-start: 0;
-    inline-size: 0;
-    block-size: 0;
-    contain: layout;
 }
 
 /* O1109 · about-pane (owner 2026-11-09: "the picker explanation pane is too
