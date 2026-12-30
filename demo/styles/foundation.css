@@ -1013,6 +1013,11 @@
         forced-color-adjust: none;
     }
 
+    /* glass paints every slider track `Canvas` here; a spectrum track is its ramp. */
+    .glass-slider[data-variant="spectrum"] .slider-track {
+        background: var(--slider-ground);
+    }
+
     /* SS-8 B24 · SS8-0678 (MP-4): a GHOST dot is a placeholder affordance,
      * never colour content, and the add slot that seats it is chrome. Both
      * were enrolled above (`.swatch-row > *`, `.watercolor-swatch`), so the
