@@ -385,7 +385,7 @@
  * specimen line was near-white on the cream sheet (about 1.1:1). The sheet
  * keeps the inks glass seats there (its own muted ink since glass 11.1.2,
  * every line at 4.5:1 or more). */
-.glass-floating:not([data-plate="firm"]) {
+.glass-floating:not([data-plate="firm"], [data-slot="dialog-content"]) {
     --foreground: var(--ink-floating-primary, var(--ink-primary));
     --popover-foreground: var(--ink-floating-primary, var(--ink-primary));
     --card-foreground: var(--ink-floating-primary, var(--ink-primary));
@@ -409,17 +409,22 @@
     --ink-gold-glyph: var(--ink-gold-floating-glyph, var(--ink-gold));
 }
 
-/* X-DS pass 16 (V16-01): the same certified pair on the MODAL plate. A dialog
- * is glass's floating material over glass's 50 % ink scrim, so in light its
- * ground composites dark, and the floating pair above (solved over the bare
- * ambient) left dark ink on it: 1.27:1 read off the frame. The boot writer
- * certifies `--ink-modal-*` against the floating plate over the scrim over the
- * ambient. Colour only: the plate, its blur and the scrim stay glass's
- * (the light-modal composite is relayed on O-87, V16-G1). */
+/* X-DS pass 16 (V16-01): the same certified pair on the MODAL plate, floating
+ * material over glass's ink scrim. The boot writer certifies `--ink-modal-*`
+ * against that plate over the scrim over the ambient. Colour only: the plate,
+ * its blur and the scrim stay glass's.
+ *
+ * A dialog in the light scheme is not here: glass 11.4 firms its plate toward
+ * the card and seats its own muted and destructive inks on it, so it reads the
+ * page's inks. The pair, solved over the dark composite that plate used to
+ * make, left near-white text on it (2.3:1 read off the frame). */
 .glass-floating[role="dialog"] {
     /* the modal root declares no ink of its own, so its title and labels
      * inherited the page's (light-scheme) body ink; they read the seat. */
     color: var(--foreground);
+}
+.dark .glass-floating[role="dialog"],
+.glass-floating[role="dialog"]:not([data-slot="dialog-content"]) {
     --foreground: var(--ink-modal-primary, var(--ink-floating-primary));
     /* the destructive verb's red, certified on the same ground (hue kept) */
     --destructive: var(--ink-modal-destructive);
@@ -735,9 +740,13 @@
 @supports selector(:has(*)) {
     /* The carrier's seat needs a POSITIONED box, not `relative` itself: a
      * leaving card is `absolute` in the deck (animations.css, DESIGN §5.7),
-     * which anchors the carrier as well, so the seat never pins it in flow. */
+     * which anchors the carrier as well, so the seat never pins it in flow.
+     *
+     * The subject is a pane root's own class, never `div`: a change that can
+     * match a `:has()` re-matches every descendant the subject could be, and
+     * by tag that was every div in both panes, several times a page change. */
     .pane-wrapper:has(> .glass-resting),
-    .pane-wrapper:not(:has(> .glass-resting)) > div:has(> .glass-resting):not(.vj-enter-leave-active) {
+    .pane-wrapper:not(:has(> .glass-resting)) > :is(.pane-shell, .pane-plate):has(> .glass-resting):not(.vj-enter-leave-active) {
         position: relative;
     }
 
@@ -749,7 +758,7 @@
      * documents), which computes `none` in Chromium — probed live on the
      * built bundle. */
     .pane-wrapper:has(> .glass-resting)::before,
-    .pane-wrapper:not(:has(> .glass-resting)) > div:has(> .glass-resting)::before {
+    .pane-wrapper:not(:has(> .glass-resting)) > :is(.pane-shell, .pane-plate):has(> .glass-resting)::before {
         content: "";
         position: absolute;
         inset: calc(-2 * var(--glass-blur-resting-radius, 8px));
