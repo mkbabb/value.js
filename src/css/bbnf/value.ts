@@ -160,7 +160,8 @@ const CONDITION_WORD = /^(?:else|not|and|or)$/i;
  * then space), the `:` and `;` keyword tokens standing in the space list, as the serializer spells them
  * (`src/css/serialize.ts`). The first refused term wins; a malformed branch refuses the call.
  */
-function ifValue([name, first, rest, last]: readonly [string, IfBranch, readonly IfBranch[], string | undefined]): ValueNode {
+function ifValue([name, first, rest, last]: readonly [string, IfBranch | undefined, readonly IfBranch[], string | undefined]): ValueNode {
+    if (first === undefined) return callValue([name, undefined]);
     //  The comma groups, each a list of slash groups, each a list of space-separated terms; `space` is the open one.
     let space: CssValue[] = [];
     let slashes: CssValue[][] = [space];

@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { parseCssColor, parseCssScalar, serializeCssColor } from "../../src/css/index";
+import { parseCssColor, parseCssScalar, parseTimingFunction, serializeCssColor } from "../../src/css/index";
 
 const color = (source: string) => {
     const parsed = parseCssColor(source);
@@ -63,6 +63,27 @@ describe("a relative colour carries its origin's missing components (css-color-5
 
     it.each(["rgb(from red srgb r g b)", "color(from red r g b)", "color(from red srgb x y z)"])("%j is refused", (source) =>
         expect(color(source)).toBe("css_syntax"));
+});
+
+describe("a comment stands wherever whitespace may (css-syntax-3 §4.3.2)", () => {
+    it.each([
+        ["rgb(/* red */ 255 0 0)", "rgb(255 0 0)"],
+        ["rgb(calc(/**/ 1 /* a */ + /* b */ 2) 2 3)", "rgb(3 2 3)"],
+        ["rgb(calc( 8 /**/ - /**/ ( /**/ 2 ) ) 2 3)", "rgb(6 2 3)"],
+        ["rgb(calc(4/**/*/**/2) calc(4 /**/ / /**/ 2) 3)", "rgb(8 2 3)"],
+        ["rgb(round(up /**/, 1.5) 2 3)", "rgb(2 2 3)"],
+        ["color(/**/ srgb 1 1 1)", "rgb(255 255 255)"],
+        ["rgb(/**/ from red r g b)", "rgb(255 0 0)"],
+        ["color-mix(/**/ in /**/ srgb, white, white)", "rgb(255 255 255)"],
+        ["light-dark(/**/ red, blue)", "color_context_required"],
+        ["rgb(var(/**/ --a) 1 1)", "color_context_required"],
+        // It is not whitespace, which `+` and `-` need on both sides (css-values-4 §10.1), and it joins nothing.
+        ["rgb(calc(1/**/+/**/2) 2 3)", "css_syntax"],
+        ["rgb(1/***/10 /* a */ 2)", "rgb(1 10 2)"],
+        ["lch(10 20 20deg / 1/***/10 /* a */)", "css_syntax"],
+    ])("%j → %j", (source, expected) => expect(color(source)).toBe(expected));
+
+    it("in an easing", () => expect(parseTimingFunction("steps(/* two */ 2)").ok && parseTimingFunction("cubic-bezier(/**/0, 0, 1, 1)").ok).toBe(true));
 });
 
 describe("the legacy comma form (css-color-4 §5.1, §7) stays rgb()'s and hsl()'s alone", () => {

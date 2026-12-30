@@ -21,8 +21,8 @@ commaItems = commaRun , ( "," >> commaRun ) * ;
 // as before: the item it sits in is then refused by its own reader.
 semiRun    = ( /(?:[^()[{;"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | textGroup | customBlk | /[[{]/ ) * ;
 semiItems  = semiRun , ( ";" >> semiRun ) * ;
-spaceRun   = ( /[^()\s"']+/ | quoted | textGroup ) + ;
-spaceItems = ws >> ( spaceRun << ws ) * ;
+spaceRun   = ( /(?:[^()\s"'\/]|\/(?!\*))+/ | quoted | textGroup ) + ;
+spaceItems = sp >> ( spaceRun << sp ) * ;
 // The trailing text of a production, possibly empty (`?`: a regex leaf fails at end of input).
 restText   = /[\s\S]+/ ? ;
 
@@ -35,7 +35,8 @@ restText   = /[\s\S]+/ ? ;
 comment      = /\/\*[\s\S]*?\*\// ;
 ruleGap      = ( /[\s;]+/ | comment ) * ;
 preludeRun   = ( /(?:[^{;()"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | textGroup ) * ;
-blockBody    = ( /(?:[^{}"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | openQuote | "{" , blockBody , "}" ) * ;
+blockBody    = ( /(?:[^{}("'\/]+|\((?:(?<=(?<![\w-])url\()[^()"']*\))?|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | openQuote | "{" , blockBody , "}" ) * ;
+// Its `(` takes an unquoted `url( )` whole, as `textGroup` does (`tokens.bbnf`).
 // A string a block body never closes runs to the end of input (the block is then unclosed).
 openQuote    = /["'][\s\S]*/ ;
 semiTail     = ";" ;
@@ -87,18 +88,20 @@ paramHead      = paramName , paramSyntax ? ;
 // ── declarations (css-syntax-3 §5.4.6) ────────────────────────────────────────────────
 // `name: value !important?` — the name is the text before the first `:`. A comment before it is no part of
 // it (`/* note */ color: red`), and comments alone are no declaration.
-// The leaf's groups are the name, the value and the flag.
-declComments   = /(?:\/\*[\s\S]*?\*\/\s*)+/ ? ;
-declBody       = /(?!:)([^:\/]*(?:\/(?!\*)[^:\/]*)*)(?:\/\*[\s\S]*?\*\/\s*)*:((?:[^!]+|!(?!\s*important\s*$))*)(!\s*important\s*$)?/i ;
-declaration    = declComments >> ( declBody ? ) ;
+// The leaf's groups are the name, the value and the flag. Whitespace and comments may stand after the `!` and
+// after `important`; the value is read past its strings, urls and comments whole, so a `!` in one is no flag, and it
+// stops only at the `!` that is.
+declBody       = /(?!:)([^:\/]*(?:\/(?!\*)[^:\/]*)*)(?:\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/\s*)*:((?:[^!(\/"']+|\((?:(?<=(?<![\w-])url\()[^()"']*\))?|\/(?:\*[\s\S]*?\*\/)?|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|!(?!(?:\s|\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/)*important(?:\s|\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/)*$))*)(![\s\S]*)?/i ;
+declaration    = sp >> ( declBody ? ) ;
 // A comma list with its separators kept, so an empty item is found where it stands.
 listComma      = "," ;
 commaSpans     = commaRun , ( listComma , commaRun ) * ;
 
 // ── timelines (scroll-animations-1 §2–§4) ─────────────────────────────────────────────
 // `scroll(…)` / `view(…)`: the arguments as space- or comma-separated runs.
-argRun         = ( /[^()\s,"']+/ | quoted | textGroup ) + ;
-timelineArgs   = /[\s,]*/ ? , ( argRun , /[\s,]*/ ? ) * ;
+argRun         = ( /(?:[^()\s,"'\/]|\/(?!\*))+/ | quoted | textGroup ) + ;
+timelineArgs   = argSep , ( argRun , argSep ) * ;
+argSep         = /(?:[\s,]|\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/)*/ ;
 scrollFn       = /scroll\(/i >> timelineArgs << ")" ;
 viewFn         = /view\(/i >> timelineArgs << ")" ;
 // The text that opens a timeline in an `animation-trigger` (a keyword, a name, or a function).

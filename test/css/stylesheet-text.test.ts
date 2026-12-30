@@ -25,7 +25,23 @@ describe("a comment stands for nothing (css-syntax-3 §4.3.2)", () => {
         ["one before the colon", "a { width/**/: 1px; height /* h */ : 2px }"],
         ["one before the block", "a /* don't { */ { width: 1px; height: 2px }"],
         ["one after the last declaration", "a { width: 1px; height: 2px; /* that's all */ }"],
-    ])("%s", (_, source) => expect(declarations(source)).toEqual(["width: 1px", "height: 2px"]));
+        ["one inside a function's parentheses", "a { width: calc(1px /* it's ) */ + 0px); height: 2px }"],
+    ])("%s", (_, source) => expect(declarations(source)).toEqual([expect.stringMatching(/^width: (1px|calc\(1px \+ 0px\))$/), "height: 2px"]));
+
+    it("one in a block a custom property holds", () =>
+        expect(declarations("a { --x: [a; /* it's ] */ b]; height: 2px }")).toEqual(["--x: [a; /* it's ] */ b]", "height: 2px"]));
+
+    it("one in a condition or a timeline", () => {
+        expect(sheet("@media (min-width: 1px /* it's ) */) { a { width: 1px } }")).toMatchObject([{ kind: "unknown", atName: "media" }]);
+        expect(declarations("a { animation-range: entry /* it's */ 10%; animation-timeline: scroll(root /* the page's */ block) }"))
+            .toEqual(["animation-range: entry 10%", "animation-timeline: scroll(root block)"]);
+    });
+
+    it("an unquoted url is one token: a `/*` in it opens no comment", () =>
+        expect(declarations("a { background: url(//a.b/*.png); height: 2px } /* the end */")).toEqual(["background: url(//a.b/*.png)", "height: 2px"]));
+
+    it("nor beside a flag", () =>
+        expect(declarations("a { background: url(//a.b/*.png) !important /* the end */ }")).toEqual(["background: url(//a.b/*.png) !"]));
 
     it("a slash that opens no comment stays in its value", () =>
         expect(declarations("a { font: 12px / 1.5 serif; background: url(http://a.b/c;d.png) }")).toEqual(["font: 12px / 1.5 serif", "background: url(http://a.b/c;d.png)"]));
@@ -52,6 +68,16 @@ describe("an at-keyword ends where its identifier does (css-syntax-3 §4.3.1)", 
 
 it("`! important` takes whitespace after the `!` (css-syntax-3 §5.4.6)", () =>
     expect(declarations("a { width: 1px ! important; height: 2px!important }")).toEqual(["width: 1px !", "height: 2px !"]));
+
+it.each([
+    ["after it", "a { width: 1px !important /* the grid's */; height: 2px !important/**/ }"],
+    ["after its `!`", "a { width: 1px ! /* it's */ important; height: 2px !/**//**/important }"],
+    ["before it", "a { width: 1px /* it's */ !important; height: 2px/**/!important }"],
+])("a comment beside `!important`: %s", (_, source) => expect(declarations(source)).toEqual(["width: 1px !", "height: 2px !"]));
+
+it("a `!important` inside a string or a comment is no flag", () =>
+    expect(declarations("a { content: \"! important\"; width: 1px /* !important/* */; quotes: '/*' !important /* x */ }"))
+        .toEqual(['content: "! important"', "width: 1px", "quotes: '/*' !"]));
 
 describe("a serialized value keeps the text of its strings", () => {
     it.each([

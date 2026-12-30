@@ -106,8 +106,7 @@ export function fold(first: Numeric, steps: readonly Step[]): Numeric {
     const later = deferred([first, ...steps.map(([, o]) => o)], ([f, ...os]) => fold(f ?? first, steps.map(([op, o], i) => [op, os[i] ?? o] as const)));
     if (later !== null) return later;
     let acc: Numeric = first;
-    for (const [rawOp, operand] of steps) {
-        const op = rawOp.trim();
+    for (const [op, operand] of steps) {
         const open = firstUnresolved([acc, operand]);
         if (open !== null) { acc = open; continue; }
         const a = acc as Quantity;
@@ -243,6 +242,8 @@ export const mathActions = {
     varFn: { kind: "text", fn: (): Numeric => CONTEXT },
     calcFn: { kind: "map", fn: mathFunction },
     calcWord: { kind: "map", fn: (word: string) => word.toLowerCase() },
+    calcAddOp: { kind: "groups", fn: (op: string) => op },
+    calcMulOp: { kind: "groups", fn: (op: string) => op },
     calcSum: { kind: "map", fn: ([first, steps]: readonly [Numeric, readonly Step[]]) => fold(first, steps) },
     calcProduct: { kind: "map", fn: ([first, steps]: readonly [Numeric, readonly Step[]]) => fold(first, steps) },
 } as const satisfies Partial<Actions>;
