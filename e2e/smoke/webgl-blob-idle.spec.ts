@@ -274,7 +274,11 @@ function mappedChroma(css: string, gamut: "srgb" | "display-p3"): number {
 
 for (const seed of H1_SEEDS) {
     test(`hero blob carries current chroma — ${seed}`, async ({ page }) => {
-        test.fail(seed === "oklch(0.65 0.3 150)", "glass-ui 11: the blob paints this seed's chroma off target; glass-ui 11.1.1 to 11.1.4 changed no Blob code; waits on glass's Blob rows");
+        // Marked, still true at glass 11.4.1: the core paints the derived palette,
+        // whose second stop (L 0.71, C 0.239) holds more chroma than this green
+        // can at its own lightness (C 0.179). Whether the body should paint the
+        // seed's lightness instead is a design question for glass's Blob minor.
+        test.fail(seed === "oklch(0.65 0.3 150)", "the blob's body paints the palette's lighter, more chromatic stop for this green");
         test.setTimeout(60_000);
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto(`/#/?space=oklch&color=${encodeURIComponent(seed)}`);

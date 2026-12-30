@@ -210,9 +210,8 @@ const heldGoldStyle = useHeldWhileLive(bandGoldStyle, colourLive);
 const bandInkStyle = computed(() => {
     const ink = bandPlateCss();
     // SS-8 B05 · 0133 (ABT-11): the dock's focus ring is non-text ink on the
-    // band, so it is certified there at the 3:1 graphics floor. The scoped rule
-    // below paints it opaque: glass's 48 % mix of a resting-rung accent read
-    // 2.08:1 on the light band, and no hue-holding ink clears 3:1 through it.
+    // band, so it is certified there at the 3:1 graphics floor; glass draws
+    // every dock ring in the token at full strength (11.2.1).
     const ring = bandSafeCss(safeAccent.value, GRAPHICS_CONTRAST_FLOOR);
     return ink && ring
         ? {
@@ -477,7 +476,7 @@ watch(
                      GLYPH: the same view icon exists at both morph endpoints
                      (seal ink ↔ trigger icon, both on the vj-morph family) —
                      a stronger continuity read than a 1px rim; the expanded
-                     trigger's `--dock-ring` (a geometric ring on a geometric
+                     trigger's focus ring (a geometric ring on a geometric
                      control — sound) arrives WITH the expansion morph. Admin
                      identity stays on the INK (gold-ink). NO text,
                      NO chevron. MORPH LAW: the wax exits WITH the seal under
@@ -551,25 +550,6 @@ watch(
    colour leg (the control's transition list is glass's, untouched). */
 .dock-home[aria-current="page"] {
     color: var(--accent-view);
-}
-
-/* SS-8 B05 · 0133 (ABT-11): the dock's focus ring paints the band-certified
-   `--focus-ring-color` (3:1, bandInkStyle) whole. glass seats each control's
-   ring at a 48 % mix of that knob, which halves a certified ink back under the
-   graphics floor on a light band; the re-seat rides glass's own
-   `--dock-ring-color` hook, the control set its rule names. */
-.glass-dock
-    :deep(
-        :is(
-                .dock-layer-tab,
-                .dock-icon-button,
-                .dark-mode-toggle-button,
-                .dock-tab-button,
-                .dock-select-trigger,
-                .dock-dropdown-trigger
-            )
-    ) {
-    --dock-ring-color: var(--focus-ring-color);
 }
 
 /* The action-bar toggle slot machine (S.W7-6 boot seat · W6-8 T-29 settle

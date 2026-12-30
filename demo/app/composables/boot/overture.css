@@ -12,12 +12,12 @@
 
 :root {
     /* B1 · the plate-land family (--spring-panel on ITS OWN clock — glass's
-     * `--spring-panel-duration`, 0.67s × tempo since glass 11.1.2, which runs
-     * the spring to its end; X.W12.b retired the local 440ms copy of it;
+     * `--spring-panel-duration`, 0.45s × tempo; X.W12.b retired the local
+     * 440ms copy of it;
      * staggers per the beat sheet: dock +0 · left +40ms · right +120ms).
-     * `--overture-beat` is the panel clock as it stood through 11.1.1, a fixed
-     * 0.45s × tempo: the cascade waits on it, and the two landings that ride
-     * a bezier over it keep their length (glass's dock-frames note). */
+     * `--overture-beat` is the same length stated once here: the cascade waits
+     * on it and the two landings that ride a bezier over it keep it, under
+     * reduced motion too, where glass's spring clocks read 0s. */
     --overture-plate-land: var(--spring-panel-duration);
     --overture-beat: calc(0.45s * var(--motion-tempo));
     --overture-dock-delay: 0ms;

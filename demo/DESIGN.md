@@ -1254,17 +1254,19 @@ that scrolls, under a finger:
 - the handle is always yours, in both axes.
 
 The control declares `touch-action: pan-y`, so the browser pans on the compositor from the first
-pixel with no script in the way. Its press is held until the finger has travelled 6 px, and the
-larger axis decides. A mouse or a pen is never held. There is no arming, no timer and no caption;
-the cue, where one helps, is the handle's own small rise while held. The one primitive is
-`demo/shared/touch-intent/touchIntent.ts`, and its state is `data-touch-intent`
-(`idle` · `held` · `drag`), presentation only. A control that needs both axes keeps a handle that is
+pixel with no script in the way. Its press is held until the finger's direction is known. A mouse or
+a pen is never held. There is no arming, no timer and no caption; the cue, where one helps, is the
+handle's own small rise while held. Every glass Slider does this itself (11.2.0). The site's own two
+controls, the colour field and the gradient rail, use the one primitive,
+`demo/shared/touch-intent/touchIntent.ts` (6 px, the larger axis decides), whose state is
+`data-touch-intent` (`idle` · `held` · `drag`), presentation only. A control that needs both axes keeps a handle that is
 `touch-action: none` and exempt from the lock (the colour field's dot). Nothing listens to
 `touchmove` without `passive`.
 
-**The scrubber is pulled by its fill (FORTY-SECOND C).** A scalar slider's thumb paints the fill's own
-colour through glass's `--slider-thumb-bg` (`foundation.css`), so the fill's rounded end is the
-handle and no disc shows. The thumb's form stays glass's; the spectrum rings are untouched.
+**The scrubber is pulled by its fill (FORTY-SECOND C).** A scalar slider draws no knob (glass's
+default since 11.4.0), so the fill's rounded end is the handle and no disc shows. The spectrum rings
+are untouched. The empty track is the quiet one (`foundation.css`), so the fill can wear the picked
+colour at 3:1 on it.
 
 ---
 

@@ -38,8 +38,7 @@ import { mainPane } from "../fixtures/dock";
  *
  * A vivid blue boot color (`oklch(0.65 0.22 250)`) is fed via the URL hash so
  * the opaque metaball body contrasts sharply with the light card surface — the
- * centroid is isolated by per-screenshot distance-from-corner-background, which
- * needs the body to differ from the wash behind it.
+ * centroid is isolated by per-screenshot distance from the ground under it.
  *
  * B.W3 invariants: role/label + testid selectors; `waitForFunction`
  * read-only-timing (no `waitForTimeout`); the `page.evaluate` calls decode a
@@ -160,12 +159,7 @@ test.describe("S.W6-5 WebKit atmosphere + hero", () => {
         expect(failures, "no GL/console failures during aurora warm-up").toEqual([]);
     });
 
-    test("blob centroid stays in wrapper under dual-WebGL2 drive (spazz repro)", async ({
-        page,
-        browserName,
-    }) => {
-        // Skipped, not test.fail: the repro is intermittent (5 of 7 runs), so an expected failure would flake. Unskip with glass's Blob rows (glass-ui 11.1.1 to 11.1.4 changed no Blob code).
-        test.fixme(browserName === "webkit", "the blob leaves its wrapper under a colour scrub on WebKit; glass-ui 11.1.1 to 11.1.4 changed no Blob code; fix booked with glass's Blob rows");
+    test("blob centroid stays in wrapper under dual-WebGL2 drive (spazz repro)", async ({ page }) => {
         const failures: string[] = [];
         await installFailureCapture(page, failures);
 
@@ -181,14 +175,16 @@ test.describe("S.W6-5 WebKit atmosphere + hero", () => {
         await page.waitForFunction(() => performance.now() > 2500);
 
         // --- centroid sampler ---------------------------------------------
-        // Screenshot the blob canvas region (compositor capture — robust to the
-        // renderer's preserveDrawingBuffer:false), decode it in-page via a
-        // base64 round-trip (the browser owns a PNG decoder), and locate the
-        // opaque body by its distance from the four background corners of the
-        // clip (the body sits inset ~25% within the 160%-of-wrapper canvas, so
-        // the corners are always pure background). Map image px → page px via
-        // devicePixelRatio; the screenshot origin maps to the clip origin even
-        // when the right edge is viewport-clamped.
+        // Screenshot the blob canvas region twice with the pointer still: as
+        // it stands, then with the canvas clear (compositor capture, robust to
+        // the renderer's preserveDrawingBuffer:false). The body is every pixel
+        // that differs between the two, so the ground is read under the body,
+        // at that moment, in place. Reading it off the clip's corners took
+        // ground for body: a scrub recolours the plate, and the clip spans the
+        // plate's corner and the field behind it, two grounds no one corner
+        // colour stands for. Map image px → page px via devicePixelRatio; the
+        // screenshot origin maps to the clip origin even when the right edge
+        // is viewport-clamped.
         const INK_THRESHOLD = 85; // calibrated: isolates the vivid body from the wash
         const MIN_INK = 1200; // device px; below this the body is washed out / absent
 
@@ -202,49 +198,40 @@ test.describe("S.W6-5 WebKit atmosphere + hero", () => {
         async function sampleCentroid(): Promise<Sample> {
             const cbox = await canvas.boundingBox();
             if (!cbox) return { hasInk: false, inkCount: 0, cx: null, cy: null };
-            const png = await page.screenshot({
-                clip: { x: cbox.x, y: cbox.y, width: cbox.width, height: cbox.height },
-            });
-            const b64 = png.toString("base64");
+            const clip = { x: cbox.x, y: cbox.y, width: cbox.width, height: cbox.height };
+            const shot = async () => (await page.screenshot({ clip })).toString("base64");
+            const body = await shot();
+            await canvas.evaluate((c) => c.style.setProperty("visibility", "hidden", "important"));
+            const ground = await shot();
+            await canvas.evaluate((c) => c.style.removeProperty("visibility"));
             return page.evaluate(
-                async ({ dataUrl, clipX, clipY, threshold }) => {
-                    const img = new Image();
-                    await new Promise<void>((res, rej) => {
-                        img.onload = () => res();
-                        img.onerror = () => rej(new Error("decode fail"));
-                        img.src = dataUrl;
-                    });
-                    const w = img.naturalWidth;
-                    const h = img.naturalHeight;
-                    const cv = document.createElement("canvas");
-                    cv.width = w;
-                    cv.height = h;
-                    const ctx = cv.getContext("2d")!;
-                    ctx.drawImage(img, 0, 0);
-                    const d = ctx.getImageData(0, 0, w, h).data;
-                    const at = (x: number, y: number) => {
-                        const i = (y * w + x) * 4;
-                        return [d[i]!, d[i + 1]!, d[i + 2]!];
+                async ({ bodyUrl, groundUrl, clipX, clipY, threshold }) => {
+                    const pixels = async (src: string) => {
+                        const img = new Image();
+                        await new Promise<void>((res, rej) => {
+                            img.onload = () => res();
+                            img.onerror = () => rej(new Error("decode fail"));
+                            img.src = src;
+                        });
+                        const cv = document.createElement("canvas");
+                        cv.width = img.naturalWidth;
+                        cv.height = img.naturalHeight;
+                        const ctx = cv.getContext("2d")!;
+                        ctx.drawImage(img, 0, 0);
+                        return ctx.getImageData(0, 0, cv.width, cv.height);
                     };
-                    const corners = [
-                        at(2, 2),
-                        at(w - 3, 2),
-                        at(2, h - 3),
-                        at(w - 3, h - 3),
-                    ];
-                    const bg = [0, 1, 2].map(
-                        (k) => corners.reduce((s, c) => s + c[k]!, 0) / corners.length,
-                    );
+                    const [b, g] = [await pixels(bodyUrl), await pixels(groundUrl)];
+                    const { width: w, height: h } = b;
                     let sx = 0,
                         sy = 0,
                         n = 0;
                     for (let y = 0; y < h; y++) {
                         for (let x = 0; x < w; x++) {
-                            const p = at(x, y);
-                            const dist = Math.sqrt(
-                                (p[0]! - bg[0]!) ** 2 +
-                                    (p[1]! - bg[1]!) ** 2 +
-                                    (p[2]! - bg[2]!) ** 2,
+                            const i = (y * w + x) * 4;
+                            const dist = Math.hypot(
+                                b.data[i]! - g.data[i]!,
+                                b.data[i + 1]! - g.data[i + 1]!,
+                                b.data[i + 2]! - g.data[i + 2]!,
                             );
                             if (dist > threshold) {
                                 sx += x;
@@ -262,7 +249,8 @@ test.describe("S.W6-5 WebKit atmosphere + hero", () => {
                     };
                 },
                 {
-                    dataUrl: `data:image/png;base64,${b64}`,
+                    bodyUrl: `data:image/png;base64,${body}`,
+                    groundUrl: `data:image/png;base64,${ground}`,
                     clipX: cbox.x,
                     clipY: cbox.y,
                     threshold: INK_THRESHOLD,

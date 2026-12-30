@@ -292,27 +292,12 @@ onBeforeUnmount(() => cancelAnimationFrame(snapFrame));
 /* T.W8-WR-11 (T-59) — THE ONE RHYTHM SOURCE, offered to the config population
  * (M-34): the same container-scaled law the picker console carries, so the app
  * has ONE rhythm regime, never a per-population hand-tune. The row block-size
- * rides a clamp() of the pane container; the hard `<lg` 44px switch is retired
- * for a coarse-pointer HIT-AREA EXTENSION on the row's slider (the tap zone
- * reaches 44px without inflating the visual row). Clamp constants ride the
- * WR-11 roster bracket. */
+ * rides a clamp() of the pane container; the hard `<lg` 44px switch is retired.
+ * On a coarse pointer the slider's own 44 px target overlaps the row's air
+ * (foundation.css). Clamp constants ride the WR-11 roster bracket. */
 .config-console :deep(.configurator-row) {
     min-block-size: clamp(2rem, 7cqi, 2.625rem);
 }
-@media (pointer: coarse) {
-    .config-console :deep(.configurator-row .glass-slider) {
-        position: relative;
-    }
-    .config-console :deep(.configurator-row .glass-slider)::before {
-        content: "";
-        position: absolute;
-        inset-inline: 0;
-        top: 50%;
-        translate: 0 -50%;
-        block-size: max(100%, var(--dock-touch-target, 2.75rem));
-    }
-}
-
 /* X-DS pass 1 (V1C-04): a config section is a section in the same sense as
  * the gradient's "Stops" — it speaks the app's ONE section-head voice
  * (Fraunces, sentence case, `font-display text-subheading` on the h3), never the

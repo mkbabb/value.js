@@ -55,6 +55,17 @@ test("the arrows move the colour field by 1, Shift by 10", async ({ page }) => {
     expect(await page.evaluate(() => scrollY), "the keys never scroll the page").toBe(scroll0);
 
     await page.waitForTimeout(300);
-    const ring = await field.evaluate((el) => getComputedStyle(el).boxShadow);
-    expect(ring, "keyboard focus shows glass's ring").not.toBe("none");
+    // glass's ring (`.focus-ring`): a solid outline in the token's own ink.
+    const ring = await field.evaluate((el) => {
+        const s = getComputedStyle(el);
+        const probe = document.createElement("i");
+        probe.style.color = "var(--focus-ring-color)";
+        el.append(probe);
+        const ink = getComputedStyle(probe).color;
+        probe.remove();
+        return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), color: s.outlineColor, ink };
+    });
+    expect(ring.style, "keyboard focus shows glass's ring").toBe("solid");
+    expect(ring.width).toBeGreaterThanOrEqual(2);
+    expect(ring.color, "the ring paints the house focus colour").toBe(ring.ink);
 });

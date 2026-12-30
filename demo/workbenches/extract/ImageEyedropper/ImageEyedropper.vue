@@ -70,7 +70,7 @@
                 </div>
 
                 <DockControl class="eyedropper-action-btn" title="Close eyedropper" @click="emit('close')">
-                    <X class="w-4 h-4 transition-[transform,color]" />
+                    <X class="w-4 h-4 transition-[transform,color] motion-reduce:transition-colors" />
                 </DockControl>
             </div>
 

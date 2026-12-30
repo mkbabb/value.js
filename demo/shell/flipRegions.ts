@@ -24,8 +24,8 @@
 // below). The picker is the one card in motion; it paints above the deck
 // (`.pane-wrapper--stage` holds z 1, shell.css), so it slides off the new card
 // and uncovers it. The move takes the panel's 0.45 s times the tempo on a
-// symmetric ease (a fixed length: since glass 11.1.2 `--spring-panel-settle`
-// runs the spring to its end, 0.67 s, past OD19's window): it starts and lands at rest
+// symmetric ease (its own length, not `--spring-panel-settle`, which has read
+// 0.67 s, past OD19's window, in some glass releases): it starts and lands at rest
 // with no overshoot (a spring's overshoot carried a ~600 px reorder ~24 px into
 // the dock band, o1109c), and its peak speed is ~1.6x its mean (o1110 D3).
 import { nextTick } from "vue";
@@ -40,7 +40,7 @@ const SETTLED_MS = 700;
 const travels = new WeakMap<HTMLElement, Animation>();
 const pins = new WeakMap<HTMLElement, { n: number; cards: HTMLElement[] }>();
 
-/** The move's length before the tempo: the panel clock as it stood through glass 11.1.1. */
+/** The move's length before the tempo. */
 const MOVE_MS = 450;
 
 let panelMs = 0;

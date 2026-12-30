@@ -84,20 +84,6 @@ watch(open, (isOpen) => {
     if (isOpen) warmViews(viewEntries.map((entry) => entry.id));
 });
 
-/**
- * UIA-V-7: glass consumes `--dock-ring` as a whole `box-shadow` (its default is
- * `var(--focus-ring-shadow)`). A bare colour there is an invalid shadow, so the
- * trigger drew NO keyboard focus ring. The seam carries the full ring, in the
- * shape of glass's own `--focus-ring-shadow` (the width ring), tinted by
- * the view accent — or admin gold. Glass's colour-only ring seam is the root ask (O-59).
- */
-const viewRing = computed(() => {
-    const hue = isAdminMode ? "var(--ink-gold)" : "var(--accent-view)";
-    // X-DS pass 1 (V1C-10): the width ring alone; the 0 0 8px accent glow
-    // halo that rode under it is gone.
-    return `0 0 0 var(--focus-ring-width) color-mix(in srgb, ${hue} 30%, transparent)`;
-});
-
 // T.W6 · W6-4 (T-10, the owner overrule of W7-4's color-wheel legend): the
 // menu speaks INK. Rows are icon + label in the popover foreground pair;
 // the per-row view-hue legend (`entryAccent` + the `--accent-view-<id>`
@@ -119,17 +105,14 @@ const viewRing = computed(() => {
         @update:model-value="choose"
     >
         <!-- W7-4 (ONE dock voice): the trigger — icon + ring — speaks
-             `--accent-view`, the CURRENT view's gamut-guarded token. The ring
-             seam (`--dock-ring`) is re-wired off the live accent onto the view
-             accent: it is the W7-1 morph clause's continuity carrier (the seal
-             rim grows into this ring — one hue held the whole way). The
-             producer-side ring consume is the filed L13/W7-1 ask. -->
+             `--accent-view`, the CURRENT view's gamut-guarded token. The focus
+             ring is the dock's own, the band-certified `--focus-ring-color`
+             (Dock.vue, bandInkStyle). -->
         <DockTrigger
             for="select"
             aria-label="Select view"
             class="view-select-trigger text-small font-display font-normal"
             data-accent-reader
-            :style="{ '--dock-ring': viewRing }"
         >
             <!-- The view-select moment (R.W4 Lane B / B3; the FORTIETH K-1):
                  the trigger's glyph is handed over in place, the morph

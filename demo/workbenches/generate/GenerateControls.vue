@@ -485,14 +485,4 @@ defineExpose({ regenerate, save, copyColors });
 .generate-count {
     max-inline-size: 16rem;
 }
-/* A phone's finger target: glass's 44 px floor, seated as the `sm` rung's
- * (foundation.css, THE SCALAR SLIDERS' TOUCH TARGET), the row's pitch kept:
- * the band reaches past the track by the same amount above and below. */
-@media (pointer: coarse) {
-    .generate-count :deep([data-slot="slider"]) {
-        --slider-touch-target: 2.75rem;
-        min-block-size: var(--slider-touch-target);
-        margin-block: calc((var(--slider-track-height) - var(--slider-touch-target)) / 2);
-    }
-}
 </style>

@@ -575,11 +575,9 @@ onUnmounted(() => {
     /* W3-4 (S.W3): the `margin` layout-property transition is DELETED — margin
        morphs forced a reflow every frame of the swap. Transform only now.
        T.W5-R11 (T-14 / D7): the nudge is a SPATIAL travel. It rode the press
-       curve (`--transition-liquid-spatial`) over the present clock; since
-       glass 11.1.2 each spring runs to its end, so the press curve over that
-       clock ran 1.41 times as fast as it did. It now takes the present
-       clock's 11.1.1 length, 0.20 s times the tempo, on `--ease-standard`,
-       within 0.14 of its old path (glass's dock-frames note).
+       curve (`--transition-liquid-spatial`) over the present clock, whose
+       length moved with glass's springs; it takes 0.20 s times the tempo on
+       `--ease-standard`, within 0.14 of that path.
        X.W12.b: this rule (0,2,0 scoped) outranked the overture's former
        `.overture-appear-active` TRANSITION (0,1,0), so the boot landing ran
        here — 350ms smooth, no stagger delay — instead of on the overture's

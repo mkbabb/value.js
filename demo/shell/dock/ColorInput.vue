@@ -473,10 +473,10 @@ defineExpose({
  * `align-content` centres the one line inside that box. */
 .color-field {
     block-size: var(--dock-control-size);
-    /* O60 E ("the input should be more rounded"): glass's text-field radius
-     * (its Input's `--radius-control`, 16 px), where the media radius (10 px)
-     * sat squarer than every other field and seat in the stadium dock. */
-    border-radius: var(--radius-control);
+    /* O60 E ("the input should be more rounded"): 16 px, held by name.
+     * glass's control corner is 6 px since 11.4.0, squarer than the 10 px he
+     * sent back, and every other seat in this dock is a stadium. */
+    border-radius: var(--radius-pill);
     border-color: var(--input);
     transition:
         border-color var(--duration-fast) var(--ease-standard),

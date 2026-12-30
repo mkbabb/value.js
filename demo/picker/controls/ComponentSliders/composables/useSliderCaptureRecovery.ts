@@ -1,28 +1,17 @@
 /**
- * The channel sliders' touch wiring: the site's touch-intent lock
- * (`demo/shared/touch-intent`) on each slider's wrapper, the pointer debug
- * log, and the iOS Safari pointer-capture leak recovery.
- *
- * The lock is the shared primitive's: a sideways touch is the slider's from
- * its first pixel, a vertical one is the page's (the sliders declare
- * `touch-action: pan-y`, ComponentSliders.vue), a tap sets the value, and a
- * mouse or a pen is never held. Each wrapper is its own install, so the app's
- * delegated install (`demo/shared/touch-intent/controls.ts`) leaves these
- * sliders to it.
- *
- * The recovery: `pointercancel` releases any capture the slider still holds,
- * and a document-level net force-releases one left behind after a cancel.
+ * The channel sliders' iOS Safari pointer-capture recovery and their pointer
+ * debug log. `pointercancel` releases any capture the slider still holds, and
+ * a document-level net force-releases one left behind after a cancel. The
+ * touch's direction is glass's own (its Slider, since 11.2.0).
  */
 
 import { onMounted, onUnmounted, ref, watch, nextTick, type WatchSource } from "vue";
 import type { usePointerDebug } from "../../../debug/usePointerDebug";
-import { attachTouchIntent } from "../../../../shared/touch-intent/touchIntent";
 
 type PointerDebug = ReturnType<typeof usePointerDebug>;
 
-/** One wrapper's lock and capture recovery. Returns the cleanup. */
+/** One wrapper's capture recovery. Returns the cleanup. */
 function attachChannelSlider(el: HTMLElement, log: (e: Event, tag: string) => void): () => void {
-    const detachLock = attachTouchIntent(el, { log });
     const onPointerCancel = (e: PointerEvent) => {
         try {
             (e.target as HTMLElement | null)?.releasePointerCapture?.(e.pointerId);
@@ -34,13 +23,12 @@ function attachChannelSlider(el: HTMLElement, log: (e: Event, tag: string) => vo
     el.addEventListener("pointercancel", onPointerCancel);
     el.addEventListener("lostpointercapture", onLostPointerCapture);
     return () => {
-        detachLock();
         el.removeEventListener("pointercancel", onPointerCancel);
         el.removeEventListener("lostpointercapture", onLostPointerCapture);
     };
 }
 
-export function useSliderTouchIntent(opts: {
+export function useSliderCaptureRecovery(opts: {
     currentColorSpace: WatchSource<string>;
     debug: PointerDebug;
 }) {

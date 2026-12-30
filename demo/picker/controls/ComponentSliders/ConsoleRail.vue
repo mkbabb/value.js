@@ -36,7 +36,7 @@
                             :aria-selected="active === component"
                             :tabindex="railTabIndex(component)"
                             :aria-label="`Go to ${componentDescription(component)}`"
-                            class="channel-rail-item font-display text-subheading italic"
+                            class="channel-rail-item focus-ring font-display text-subheading italic"
                             :style="active === component ? { color: activeInk } : undefined"
                             @click="emit('select', component)"
                             @keydown="onRailKeydown($event, component)"
@@ -390,6 +390,7 @@ function onRailKeydown(e: KeyboardEvent, component: string) {
     transition:
         color var(--duration-normal) var(--ease-standard),
         background-color var(--duration-normal) var(--ease-standard),
+        outline-color var(--duration-instant) var(--ease-standard),
         /* T.W5-R5 (T-14 / D7): the only transform here is the :active press
          * scale — a SPATIAL press leg, so it rides `--spring-press` at the
          * spring's OWN clock (0.16s sub-200ms tap answer), never a bezier on
@@ -404,12 +405,6 @@ function onRailKeydown(e: KeyboardEvent, component: string) {
     background-color: var(--dock-control-press-bg);
     transform: scale(0.96);
 }
-.channel-rail-item:focus-visible {
-    /* The accent-aware house focus register — never a bespoke gray outline. */
-    outline: none;
-    box-shadow: var(--focus-ring-shadow);
-}
-
 /* The ONE active indicator — the WatercolorDot seat under the active glyph
  * (the live-color voice; organic silhouette, per-instance filter).
  *

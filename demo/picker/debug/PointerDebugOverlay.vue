@@ -214,10 +214,11 @@ async function copyJSON() {
     text-align: start;
 }
 
-/* UIA-V-673: the disclosure shows keyboard focus on glass's ring token. */
+/* UIA-V-673: the disclosure shows keyboard focus on glass's ring, drawn inside
+ * its edge (the overlay clips). */
 .debug-header:focus-visible {
-    outline: none;
-    box-shadow: inset var(--focus-ring-shadow);
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .debug-title {

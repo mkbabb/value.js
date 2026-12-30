@@ -528,7 +528,7 @@ async function copyWithVerdict(text: string, what: string): Promise<void> {
         "detail detail detail detail detail";
     align-items: center;
     transition:
-        translate var(--duration-fast) var(--ease-cartoon-punch),
+        translate var(--duration-fast) var(--ease-out),
         border-color var(--duration-fast) var(--ease-standard);
     /* The strip sits INSIDE the card's 1px hairline: its corners take the
      * inner radius, so no band pokes past the rounded silhouette (OM-11/OM-12). */

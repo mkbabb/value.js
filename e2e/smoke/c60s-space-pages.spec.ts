@@ -139,7 +139,8 @@ for (const space of ["oklch", "ictcp", "kelvin"]) {
 // ─────────────────────────────────────────────────────────────────────────
 // c60s repair (the judge's verdict on 83c22950c). Each of these was red on
 // that head: the road's rows were dead to the pointer (glass's dock.css
-// styles a bare `[data-reserve]` with `pointer-events: none`), the road grew
+// then styled any `[data-reserve]` with `pointer-events: none`; since 11.2.1
+// only one that holds a dock), the road grew
 // under the reader as its formulas typeset on idle, a channel drag rewrote
 // the road's numbers and 174 strip colours on every frame with About out of
 // sight, and under reduced motion the strip's change and the formulas'

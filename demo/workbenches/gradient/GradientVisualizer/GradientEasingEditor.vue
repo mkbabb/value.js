@@ -223,7 +223,7 @@ async function copyLiteral(index: number, css: string) {
                         <code class="font-mono text-mono-small text-muted-foreground truncate flex-1 min-w-0" :title="row.css">{{ row.css }}</code>
                         <button
                             type="button"
-                            class="rail-btn shrink-0"
+                            class="rail-btn focus-ring shrink-0"
                             :aria-label="copiedRow === row.index ? 'Copied' : `Copy ${row.css}`"
                             @click="copyLiteral(row.index, row.css)"
                         >
@@ -234,7 +234,7 @@ async function copyLiteral(index: number, css: string) {
                     <span v-else class="rail-caption flex-1 min-w-0 truncate">Custom curve</span>
                     <button
                         type="button"
-                        class="rail-btn shrink-0"
+                        class="rail-btn focus-ring shrink-0"
                         :class="tuneOpen[row.index] ? 'rail-btn--on' : ''"
                         :aria-expanded="!!tuneOpen[row.index]"
                         :aria-controls="`easing-authoring-${row.index}`"
@@ -274,25 +274,26 @@ async function copyLiteral(index: number, css: string) {
    related by the concentric law:
 
      outer = the card radius                   (the one divided panel)
-     inner = the readout rail's radius         (every surface nested one inset
+     inset = 0.625rem                          (the row's own padding)
+     inner = outer − inset, never under glass's 4px floor
+                                               (every surface nested one inset
                                                 inside a row: the ramp strip,
                                                 the readout rail, the authoring
                                                 well)
-     inset = outer − inner                     (the row's own padding)
 
    so every nested corner is concentric with its row's by construction. The
    inner rung is the READOUT RAIL's radius and not a new one because the readout
    is frozen: gate d2 routed its look to the dated glass-forward ask
    (`W6-glass-ask-easing-readout.md`) and bans a local restyle of it, so the
    register is derived AROUND it — the row's inset moves, the readout does not.
-   Everything else in the panel is a declared CIRCLE: the specimen chips
-   (`shape="icon"`, the glass icon-circle species, chosen ONCE for all of them)
-   and the endpoint dots. Canon for the radius ladder itself is X-W10's; this
+   The specimen chips are glass's icon shape (`shape="icon"`, a rounded square
+   on the control corner since 11.4.0, chosen ONCE for all of them); the
+   endpoint dots are circles. Canon for the radius ladder itself is X-W10's; this
    panel applies the rungs it is given and mints none. */
 .easing-panel {
     --easing-radius-outer: var(--radius-card);
-    --easing-radius-inner: var(--radius-md);
-    --easing-inset: calc(var(--easing-radius-outer) - var(--easing-radius-inner));
+    --easing-inset: 0.625rem;
+    --easing-radius-inner: max(var(--radius-floor), calc(var(--easing-radius-outer) - var(--easing-inset)));
 }
 /* The one edge is the panel's (V13C-02): its corner is the outer rung and its
    overflow clips the first and last rows' square hover plates to it. */
@@ -312,7 +313,7 @@ async function copyLiteral(index: number, css: string) {
  * attribute never reaches, so the rule pierces from the row. It is square: a
  * divided list's plate, which the panel's `overflow-hidden` clips at the
  * panel's outer radius for the first and last rows, instead of
- * glass's pill `--radius-control` plate floating inside a 16px card. The focus
+ * glass's own rounded plate floating inside the card. The focus
  * register is glass's own (`.disclosure-trigger:focus-visible`, the house
  * ring); this file's copy of it was dead and is gone. */
 .easing-row :deep(.interval-head) {
@@ -371,10 +372,6 @@ async function copyLiteral(index: number, css: string) {
     color: var(--foreground);
     background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
-.rail-btn:focus-visible {
-    outline: none;
-    box-shadow: var(--focus-ring-shadow);
-}
 .rail-btn--on {
     color: var(--motion-accent, var(--foreground));
 }
@@ -399,6 +396,7 @@ async function copyLiteral(index: number, css: string) {
     }
     .rail-btn {
         transition:
+            outline-color var(--duration-instant) var(--ease-standard),
             color var(--duration-fast) var(--ease-standard),
             background-color var(--duration-fast) var(--ease-standard);
     }

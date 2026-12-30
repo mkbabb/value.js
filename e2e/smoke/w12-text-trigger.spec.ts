@@ -173,13 +173,15 @@ test.describe("X.W12.t · the large colour-space dropdown is a text trigger", ()
                             probe.remove();
                             return {
                                 visible: el.matches(":focus-visible"),
-                                shadow: s.boxShadow,
+                                ring: `${s.outlineStyle} ${s.outlineColor}`,
+                                width: parseFloat(s.outlineWidth),
                                 radius: s.borderTopLeftRadius,
                                 field,
                             };
                         });
                         expect(focus.visible, "focus-visible").toBe(true);
-                        expect(shadowPaintsNothing(focus.shadow), `focus ring ${focus.shadow}`).toBe(false);
+                        expect(focus.ring, "the ring is a solid outline in an opaque ink").toMatch(/^solid (?!.*(, 0\)|\/ 0\)|transparent))/);
+                        expect(focus.width, "the ring's width").toBeGreaterThanOrEqual(2);
                         expect(focus.radius, "focus ring corner = --radius-field").toBe(focus.field);
                         expect(parseFloat(focus.field)).toBeLessThan(9999);
                         await frame(page, trigger, `${tag}-focus`);

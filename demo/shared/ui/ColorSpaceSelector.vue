@@ -461,19 +461,12 @@ function isDisplayColorSpace(value: string | number): value is DisplayColorSpace
 }
 
 /* X.W12.t · OA-54 / UIA-V-480 — THE FOCUS RING, ON THE FIELD CORNER. The
- * ring is glass's own token, `--focus-ring-shadow`. It is re-applied here
- * because glass 7.0.0's ghost arm composes `shadow-none` (a utility) over its
- * own `.focus-ring:focus-visible` rule, so without this line the text trigger
- * shows NO focus ring at all (measured: every box-shadow layer transparent;
- * relayed with the text-trigger gap). The CORNER is the unit's ruling: glass's
- * ring rides `--radius-pill`, and a stadium around a display-type title is the
- * shape the owner ruled out ("the large dropdowns should not be so rounded").
- * The text trigger's only surface is its focus ring, so it takes the
- * large-holder role token `--radius-field` (glass DESIGN.md radius table;
- * O-58), never the `--radius-md` scale step it carried. */
+ * ring is glass's own (`.focus-ring`, on its trigger). The text trigger's only
+ * surface is that ring, so it takes the large-holder role token
+ * `--radius-field` (glass DESIGN.md radius table; O-58): a stadium round a
+ * display-type title is the shape the owner ruled out ("the large dropdowns
+ * should not be so rounded"). */
 .space-trigger:focus-visible {
-    outline: none;
-    box-shadow: var(--focus-ring-shadow);
     border-radius: var(--radius-field);
 }
 
