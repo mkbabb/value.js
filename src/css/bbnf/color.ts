@@ -27,14 +27,12 @@ import {
 } from "../../color/index";
 import type { Alpha, Channel } from "../../value";
 import { NAMED_COLORS } from "../named-colors";
-import type { CssColor } from "../types";
+import type { CssColor, CssColorSpace } from "../types";
 import type { Actions } from "./generated/grammar";
 import type { Env, NoneToken, Numeric, Quantity } from "./math";
-import { bindUnder, quantity } from "./math";
-import type { AnyColor, SpaceId } from "../../color/index";
-import { convertColor } from "../../color/index";
+import { NONE, bindUnder, quantity } from "./math";
 import type { HueMethod, MixItem } from "./mix";
-import { resolveColorMix } from "./mix";
+import { placeIn, resolveColorMix, spaceOf } from "./mix";
 
 export type ColorNode =
     | Readonly<{ kind: "color"; color: CssColor }>
@@ -155,86 +153,90 @@ export function keywordColor(token: string): ColorNode {
     return typeof named === "string" ? hexColor(named) : invalid("<named-color>");
 }
 
-/** `color(<space> …)` (§10): each predefined space onto the `CssColorSpace` member naming it. */
-function predefined(space: string, parts: Channels): ColorNode {
-    const R3: readonly [Reading, Reading, Reading] = [COLOR_FN, COLOR_FN, COLOR_FN];
-    const scaled = (k: number) => (x: Channel): Channel => (x === "none" ? x : x * k);
-    switch (space.toLowerCase()) {
-        case "srgb": return build(parts, R3, ALPHA, (a, b, c, alpha) => rgb(scaled(255)(a), scaled(255)(b), scaled(255)(c), alpha));
-        case "srgb-linear": return build(parts, R3, ALPHA, linearSrgb);
-        case "display-p3": return build(parts, R3, ALPHA, displayP3);
-        case "a98-rgb": return build(parts, R3, ALPHA, a98Rgb);
-        case "prophoto-rgb": return build(parts, R3, ALPHA, prophotoRgb);
-        case "rec2020": return build(parts, R3, ALPHA, rec2020);
-        case "xyz":
-        case "xyz-d65": return build(parts, R3, ALPHA, xyz);
-        //  css-color-4 §10.8 / §10.5: each its own model member, so a `none` channel stays missing (X.P.W10 `.m10`).
-        case "xyz-d50": return build(parts, R3, ALPHA, xyzD50);
-        default: return build(parts, R3, ALPHA, displayP3Linear);
-    }
-}
+type Readings = readonly [Reading, Reading, Reading];
+const COLOR_FNS: Readings = [COLOR_FN, COLOR_FN, COLOR_FN];
+const BYTES = (x: Channel): Channel => (x === "none" ? x : x * 255);
+/** `color()`'s spaces (§10), each by the `CssColorSpace` member that holds it (`./mix` `spaceOf`). */
+const PREDEFINED: Readonly<Partial<Record<CssColorSpace, Factory>>> = {
+    rgb: (a, b, c, alpha) => rgb(BYTES(a), BYTES(b), BYTES(c), alpha),
+    "srgb-linear": linearSrgb, "display-p3": displayP3, "display-p3-linear": displayP3Linear, "a98-rgb": a98Rgb,
+    "prophoto-rgb": prophotoRgb, rec2020, xyz, "xyz-d50": xyzD50,
+};
+/** `color(<space> …)`: the grammar admits only the names `PREDEFINED` holds. */
+const predefined = (space: string, parts: Channels): ColorNode =>
+    build(parts, COLOR_FNS, ALPHA, PREDEFINED[spaceOf(space.toLowerCase())] as Factory);
 
 /**
- * A relative colour's function (css-color-5 §4.1): the space its origin converts to, its channel keywords
- * with the factor each keyword's value carries (§4.1: hsl/hwb's percentages resolve to <number>s 0..100,
- * sRGB's `color()` channels to 0..1), and the readings and factory its own function would apply.
+ * A relative colour's function (css-color-5 §4.1): its channel keywords, one letter each, with the factor
+ * each keyword's value carries (§4.1: hsl/hwb's percentages resolve to <number>s 0..100, sRGB's `color()`
+ * channels to 0..1), and the readings and factory its own function would apply.
  */
-type RelativeFn = Readonly<{ space: SpaceId; names: readonly [string, string, string]; scale: readonly [number, number, number]; build: (parts: Channels) => ColorNode }>;
-const relative = (space: SpaceId, names: string, readings: readonly [Reading, Reading, Reading], factory: Factory, scale: readonly [number, number, number] = [1, 1, 1]): RelativeFn =>
-    ({ space, names: names.split(" ") as unknown as [string, string, string], scale, build: (parts) => build(parts, readings, ALPHA, factory) });
+type RelativeFn = Readonly<{ names: string; readings: Readings; factory: Factory; scale?: readonly [number, number, number] }>;
 //  A relative sRGB-family colour is not clamped to the sRGB gamut: its origin may lie outside it, and it
 //  serializes as `color(srgb …)` there (css-color-5 §4.2; WPT color-computed-relative-color.html).
 const RGB_OPEN: Reading = { percent: 255, number: 1 };
 const UNIT_OPEN: Reading = { percent: 1, numberIsPercent: true };
-const RELATIVE: Readonly<Record<string, RelativeFn>> = {
-    rgb: relative("rgb", "r g b", [RGB_OPEN, RGB_OPEN, RGB_OPEN], rgb),
-    hsl: relative("hsl", "h s l", [HUE, UNIT_OPEN, UNIT_OPEN], hsl, [1, 100, 100]),
-    hwb: relative("hwb", "h w b", [HUE, UNIT_OPEN, UNIT_OPEN], hwb, [1, 100, 100]),
-    lab: relative("lab", "l a b", [LAB_L, LAB_AB, LAB_AB], lab),
-    lch: relative("lch", "l c h", [LAB_L, LCH_C, HUE], lch),
-    oklab: relative("oklab", "l a b", [OK_L, OK_AB, OK_AB], oklab),
-    oklch: relative("oklch", "l c h", [OK_L, OK_C, HUE], oklch),
-};
-/** `color(from <color> <space> …)`: the model space each predefined space is held in (`predefined`). */
-const PREDEFINED_SPACE: Readonly<Record<string, SpaceId>> = {
-    srgb: "rgb", "srgb-linear": "srgb-linear", "display-p3": "display-p3", "display-p3-linear": "display-p3-linear",
-    "a98-rgb": "a98-rgb", "prophoto-rgb": "prophoto-rgb", rec2020: "rec2020", xyz: "xyz", "xyz-d65": "xyz", "xyz-d50": "xyz-d50",
-};
+const RELATIVE = {
+    rgb: { names: "rgb", readings: [RGB_OPEN, RGB_OPEN, RGB_OPEN], factory: rgb },
+    hsl: { names: "hsl", readings: [HUE, UNIT_OPEN, UNIT_OPEN], factory: hsl, scale: [1, 100, 100] },
+    hwb: { names: "hwb", readings: [HUE, UNIT_OPEN, UNIT_OPEN], factory: hwb, scale: [1, 100, 100] },
+    lab: { names: "lab", readings: [LAB_L, LAB_AB, LAB_AB], factory: lab },
+    lch: { names: "lch", readings: [LAB_L, LCH_C, HUE], factory: lch },
+    oklab: { names: "lab", readings: [OK_L, OK_AB, OK_AB], factory: oklab },
+    oklch: { names: "lch", readings: [OK_L, OK_C, HUE], factory: oklch },
+} as const satisfies Partial<Record<CssColorSpace, RelativeFn>>;
+
+/** `hwb()` (§8), `lab()`/`lch()` (§9.1–§9.2), `oklab()`/`oklch()` (§9.3–§9.4): the modern form alone. */
+function modernFn([name, a, b, c, alpha]: readonly [string, ...Channels]): ColorNode {
+    const { readings, factory } = RELATIVE[name.toLowerCase() as "lab"];
+    //  Only a relative `hwb()` may leave the sRGB gamut.
+    return build([a, b, c, alpha], factory === hwb ? [HUE, UNIT, UNIT] : readings, ALPHA, factory);
+}
 
 /**
  * css-color-5 §4 — a relative colour, resolved at parse when its origin is absolute (COHESION §0hv DR-c):
- * the origin converts to the function's space, a missing channel reads 0, its channels and `alpha` bind
- * the keywords, and each component (a literal, `none`, a keyword or a calculation over them) is read as
- * the function itself reads it. A context origin (`currentcolor`, a system colour, `var()`,
- * `light-dark()`) keeps `color_context_required`; a refused origin refuses (X.P.W10 `.r10`).
+ * the origin converts to the function's space, its channels and `alpha` bind the keywords, and each
+ * component (a literal, `none`, a keyword or a calculation over them) is read as the function itself reads
+ * it. A component the origin is missing carries forward to its analogous one, as a mix's does (§4.2 over
+ * css-color-4 §13.2): its keyword alone is `none`, and reads 0 inside a calculation. A context origin
+ * (`currentcolor`, a system colour, `var()`, `light-dark()`) keeps `color_context_required`; a refused
+ * origin refuses (X.P.W10 `.r10`).
  */
-function relativeColor([head, origin, [space, ...comps]]: readonly [string, ColorNode | Numeric, readonly [string | undefined, Component, Component, Component, Component | undefined]]): ColorNode {
+function relativeColor([name, origin, [named, ...comps]]: readonly [string, ColorNode | Numeric, readonly [string | undefined, Component, Component, Component, Component | undefined]]): ColorNode {
     const from = asColorNode(origin);
     if (from.kind !== "color") return from;
-    const fnName = (/^\w+/.exec(head)?.[0] ?? "").toLowerCase().replace(/a$/, "");
-    const predefinedSpace = space === undefined ? undefined : PREDEFINED_SPACE[space.toLowerCase()];
-    const fn: RelativeFn | undefined = fnName === "color"
-        ? (predefinedSpace === undefined || space === undefined ? undefined : relative(predefinedSpace, predefinedSpace.startsWith("xyz") ? "x y z" : "r g b", [COLOR_FN, COLOR_FN, COLOR_FN],
-            (a, b, c, alpha) => { const made = predefined(space, [num(a), num(b), num(c), num(alpha)]); return made.kind === "color" ? { ok: true, value: made.color } : { ok: false, error: { code: "color_invalid_input" } }; },
-            predefinedSpace === "rgb" ? [1 / 255, 1 / 255, 1 / 255] : [1, 1, 1]))
-        : RELATIVE[fnName];
-    if (fn === undefined) return invalid("<color>");
-    const zeroed = { ...from.color, channels: from.color.channels.map((v) => (v === "none" ? 0 : v)) } as unknown as AnyColor;
-    const converted = convertColor(zeroed, fn.space);
-    if (!converted.ok) return invalid("<color>");
-    const values = converted.value.channels.map((v, i) => (v === "none" ? 0 : (v as number) * (fn.scale[i] ?? 1)));
-    const bound = new Map<string, Quantity>(fn.names.map((n, i) => [n, quantity("number", values[i] ?? 0)]));
-    bound.set("alpha", quantity("number", from.color.alpha === "none" ? 0 : from.color.alpha));
-    //  A channel the origin is missing reads 0 (css-color-5 §4.1; WPT color-computed-relative-color.html),
-    //  and an omitted alpha is the origin's (`/ alpha`).
-    const env: Env = (name) => bound.get(name);
-    const read = (c: Component): Component => (c.kind === "none" ? c : bindUnder(c, env));
-    const alpha = comps[3] ?? bound.get("alpha");
-    return fn.build([read(comps[0]), read(comps[1]), read(comps[2]), alpha === undefined ? undefined : read(alpha)]);
+    //  Only `color()` names a space, and it always does (§4.10).
+    if ((name === "color") !== (named !== undefined)) return invalid("<color>");
+    const space = spaceOf((named ?? name).toLowerCase());
+    const fn: RelativeFn = named === undefined ? RELATIVE[space as keyof typeof RELATIVE]
+        : { names: space.startsWith("xyz") ? "xyz" : "rgb", readings: COLOR_FNS, factory: PREDEFINED[space] as Factory,
+            ...(space === "rgb" ? { scale: [1 / 255, 1 / 255, 1 / 255] as const } : {}) };
+    const { ch, alpha } = placeIn(from.color, space);
+    const bound = new Map<string, Channel>([["alpha", alpha], ...ch.map((v, i): [string, Channel] =>
+        [fn.names.charAt(i), v === "none" ? v : v * (fn.scale?.[i] ?? 1)])]);
+    const env: Env = (key) => {
+        const v = bound.get(key);
+        return v === undefined ? v : quantity("number", v === "none" ? 0 : v);
+    };
+    const read = (c: Component): Component =>
+        c.kind === "none" || (c.kind === "unresolved" && c.name !== undefined && bound.get(c.name) === "none") ? NONE : bindUnder(c, env);
+    const [a, b, c, given] = comps;
+    //  An omitted alpha is the origin's (`/ alpha`).
+    return build([read(a), read(b), read(c), given === undefined ? alpha === "none" ? NONE : quantity("number", alpha) : read(given)],
+        fn.readings, ALPHA, fn.factory);
 }
 
-/** A channel the `color()` factory reads as authored: a number as a `<number>` component. */
-const num = (v: Channel | Alpha): Component => (v === "none" ? { kind: "none" } : quantity("number", v));
+/**
+ * css-color-5 §7 `contrast-color()`: white or black, whichever has the higher WCAG 2.x contrast with the
+ * colour; its alpha is not read. White wins where `1.05 / (Y + 0.05) >= (Y + 0.05) / 0.05`, a tie included:
+ * at a luminance (the colour's XYZ Y) of at most √0.0525 − 0.05.
+ */
+function contrastColor(of: ColorNode | Numeric): ColorNode {
+    const node = asColorNode(of);
+    if (node.kind !== "color") return node;
+    const y = placeIn(node.color, "xyz").ch[1];
+    return hexColor(y === "none" || y <= Math.sqrt(0.0525) - 0.05 ? "#fff" : "#000");
+}
 
 /** A colour position's node: a bare `var()` (an unresolved numeric) is a context colour. */
 export function asColorNode(node: ColorNode | Numeric): ColorNode {
@@ -277,7 +279,6 @@ function colorMix([method, first, rest]: readonly [MixMethodNode | undefined, Mi
     return resolved === null ? invalid("<finite-number>") : colorNode(resolved);
 }
 
-const hueMethodOf = (token: string): HueMethod => token.toLowerCase().split(/\s+/)[0] as HueMethod;
 const mixItem = (color: ColorNode | Numeric, percent: Numeric | undefined): MixItemNode =>
     Object.freeze({ kind: "mixItem", color: asColorNode(color), ...(percent === undefined ? {} : { percent }) });
 
@@ -291,19 +292,18 @@ export const colorActions = {
     rgbLegacyNum: { kind: "map", fn: (v: Channels) => build(v, [RGB_NUM, RGB_NUM, RGB_NUM], LEGACY_ALPHA, rgb) },
     hslModern: { kind: "map", fn: (v: Channels) => build(v, [HUE, UNIT, UNIT], ALPHA, hsl) },
     hslLegacy: { kind: "map", fn: (v: Channels) => build(v, [HUE, UNIT_PCT, UNIT_PCT], LEGACY_ALPHA, hsl) },
-    hwbFn: { kind: "map", fn: (v: Channels) => build(v, [HUE, UNIT, UNIT], ALPHA, hwb) },
-    labFn: { kind: "map", fn: (v: Channels) => build(v, [LAB_L, LAB_AB, LAB_AB], ALPHA, lab) },
-    lchFn: { kind: "map", fn: (v: Channels) => build(v, [LAB_L, LCH_C, HUE], ALPHA, lch) },
-    oklabFn: { kind: "map", fn: (v: Channels) => build(v, [OK_L, OK_AB, OK_AB], ALPHA, oklab) },
-    oklchFn: { kind: "map", fn: (v: Channels) => build(v, [OK_L, OK_C, HUE], ALPHA, oklch) },
+    modernFn: { kind: "map", fn: modernFn },
     colorFn: { kind: "map", fn: ([space, a, b, c, alpha]: readonly [string, ...Channels]) => predefined(space, [a, b, c, alpha]) },
     hex: { kind: "map", fn: hexColor },
     colorKeyword: { kind: "map", fn: keywordColor },
+    relativeHead: { kind: "groups", fn: (alias: string | undefined, name: string) => (alias ?? name).toLowerCase() },
     relativeColor: { kind: "map", fn: relativeColor },
+    contrastColor: { kind: "map", fn: contrastColor },
     lightDark: { kind: "map", fn: ([light, dark]: readonly [ColorNode | Numeric, ColorNode | Numeric]): ColorNode =>
         [asColorNode(light), asColorNode(dark)].find((n) => n.kind === "invalid") ?? CONTEXT_NODE },
-    mixPolar: { kind: "map", fn: ([space, hue]: readonly [string, string | undefined]): MixMethodNode =>
-        Object.freeze({ kind: "method", space, words: hue === undefined ? [space] : [space, ...hue.split(/\s+/)], ...(hue === undefined ? {} : { hue: hueMethodOf(hue) }) }) },
+    hueMethod: { kind: "groups", fn: (hue: string, word: string) => [hue, word] },
+    mixPolar: { kind: "map", fn: ([space, hue]: readonly [string, readonly [string, string] | undefined]): MixMethodNode =>
+        Object.freeze({ kind: "method", space, ...(hue === undefined ? { words: [space] } : { words: [space, ...hue], hue: hue[0].toLowerCase() as HueMethod }) }) },
     mixRect: { kind: "map", fn: (space: string): MixMethodNode => Object.freeze({ kind: "method", space, words: [space] }) },
     mixMethod: { kind: "map", fn: ([word, method]: readonly [string, MixMethodNode]): MixMethodNode =>
         Object.freeze({ ...method, words: Object.freeze([word, ...method.words]) }) },

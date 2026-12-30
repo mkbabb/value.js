@@ -3,7 +3,9 @@
 // X.P.W8 `.c` (+ X.P.W9 `.vc9`: census round-trip files via `roundtrip.mjs`) — extracts every `test_valid_value` / `test_invalid_value` case from the vendored WPT
 // files (`wpt/`, pinned in `pins.json`) into a dated JSON (E-3: immutable once committed; a re-pin
 // writes a NEW dated file):
-//   node test/css/wpt-values/extract.mjs [YYYY-MM-DD]
+//   node test/css/wpt-values/extract.mjs [YYYY-MM-DD] [file…]
+// With files named (a file re-pinned alone, `pins.json` `moved`: its own WPT commit), the dated JSON holds
+// only their cases, and V-C reads them in place of the earlier JSON's.
 // The wpt-cases.ts idiom: each file's inline <script> is executed with the harness's two recorders
 // in scope, so every loop and template literal yields exactly the cases a browser runs. Any other
 // free identifier the script touches (DOM, other harness helpers) resolves to an inert stub, so no
@@ -80,11 +82,12 @@ export function casesOf(rel, pins = loadPins(), roundTrip = roundTripFiles()) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
     const date = process.argv[2] ?? new Date().toISOString().slice(0, 10);
+    const named = process.argv.slice(3);
     const pins = loadPins();
     const roundTrip = roundTripFiles();
-    const cases = Object.keys(pins.files).sort().flatMap((rel) => casesOf(rel, pins, roundTrip));
-    const out = { wptCommit: pins.commit, extracted: date, count: cases.length, cases };
+    const cases = (named.length > 0 ? named : Object.keys(pins.files).sort()).flatMap((rel) => casesOf(rel, pins, roundTrip));
+    const out = { wptCommit: named.length > 0 ? pins.moved[named[0]] : pins.commit, extracted: date, count: cases.length, cases };
     const file = path.join(HERE, `cases-${date}.json`);
     writeFileSync(file, `${JSON.stringify(out, null, 1)}\n`);
-    console.log(`${cases.length} cases from ${Object.keys(pins.files).length} files → ${path.basename(file)}`);
+    console.log(`${cases.length} cases from ${named.length || Object.keys(pins.files).length} files → ${path.basename(file)}`);
 }

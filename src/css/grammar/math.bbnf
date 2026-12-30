@@ -8,12 +8,15 @@
 
 @import "tokens.bbnf" ;
 
-mathFn     = calc | minMax | clampFn | signAbs | varFn ;
+mathFn     = calcFn | varFn ;
 
-calc       = /calc\(\s*/i >> calcSum << close ;
-minMax     = /(?:min|max)(?=\()/i , /\(\s*/ >> calcSum , ( comma >> calcSum ) * << close ;
-clampFn    = /clamp\(\s*/i >> calcSum , comma >> calcSum , comma >> calcSum << close ;
-signAbs    = /(?:sign|abs)(?=\()/i , /\(\s*/ >> calcSum << close ;
+// Every math function (§10.1–§10.7) is its name and a comma list of calculations. The action holds each
+// name to its arity and types, as §10.8 defines them, when it computes the result.
+calcFn     = /(?:calc|min|max|clamp|round|mod|rem|a?sin|a?cos|a?tan|atan2|pow|sqrt|hypot|log|exp|abs|sign)(?=\()/i ,
+             /\(\s*/ >> calcArg , ( comma >> calcArg ) * << close ;
+// `round()`'s strategy and `clamp()`'s absent bound are bare words, each a whole argument.
+calcArg    = calcWord | calcSum ;
+calcWord   = /(?:nearest|up|down|to-zero|none)(?=\s*[,)])/i ;
 
 calcSum     = calcProduct , ( calcAddOp , calcProduct ) * ;
 calcAddOp   = /\s+[+-]\s+/ ;
