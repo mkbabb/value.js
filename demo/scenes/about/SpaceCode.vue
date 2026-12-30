@@ -46,6 +46,7 @@ import type { DisplayColorSpace } from "../../color-session/color-model";
 import { partnerFor, spaceBlocks, type Block, type Partner } from "./space-code";
 import { inSpace } from "./useHeldOffScreen";
 import { highlight } from "./highlight";
+import { fadeMs } from "./fade";
 
 const props = defineProps<{
     space: DisplayColorSpace;
@@ -91,16 +92,18 @@ if (live)
 const heldColor = live ? useHeldWhileLive(source, settling, () => props.space) : source;
 const held = computed(() => inSpace(heldColor.value, props.space));
 
-// A new partner or hue path reaches the code a frame after the figure, so the
-// press answers on the strip first and the highlighting runs in the next
-// frame (same lines, so nothing below moves). A new space takes both at once.
+// A new partner or hue path reaches the code once the figure's strip has
+// crossfaded to it: the press answers on the strip, and the highlighting, a
+// long task on a slow machine, never lands in the middle of the fade (same
+// lines, so nothing below moves). A new space takes both at once.
 const choice = shallowRef({ partner: props.partner, hue: props.hue });
 let pending = (): void => undefined;
 watch(
     () => [props.partner, props.hue] as const,
     ([partner, hue]) => {
         pending();
-        pending = afterNextFrame(() => (choice.value = { partner, hue }));
+        const timer = setTimeout(() => (choice.value = { partner, hue }), fadeMs() + 34);
+        pending = () => clearTimeout(timer);
     },
 );
 watch(

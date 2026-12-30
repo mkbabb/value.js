@@ -279,8 +279,9 @@ interface Swap {
  * ancestor), and each frame's space and strength until the test is done.
  * c19 round 2: while the old body's look stands over the body (its copy,
  * `[data-about-ghost]`), that look is what the reader sees of the old space,
- * and its strength is read with the body's. A frame is read once it has
- * painted (a task posted from its callback), so what is read is what it showed.
+ * and its strength is read with the body's. Each frame is read after
+ * every frame callback and the layout, just before it paints (a resize
+ * observer on a box the frame resizes), so what is read is what it shows.
  */
 function watchSwap() {
     const card = document.querySelector(".about-card")!;
@@ -301,8 +302,10 @@ function watchSwap() {
         rec.companionAt = strength(companion);
     }).observe(facts, { attributes: true, attributeFilter: ["data-space-facts"] });
     const t0 = performance.now();
-    const painted = new MessageChannel();
-    painted.port1.onmessage = () => {
+    const box = document.body.appendChild(document.createElement("div"));
+    box.style.cssText = "position:fixed;inset:0 auto auto 0;width:1px;height:1px;visibility:hidden";
+    let odd = false;
+    new ResizeObserver(() => {
         const ghost = card.querySelector("[data-about-ghost]");
         rec.frames.push({
             t: Math.round(performance.now() - t0),
@@ -311,9 +314,10 @@ function watchSwap() {
             companion: strength(companion),
             ghost: ghost ? strength(ghost) : 0,
         });
-    };
+    }).observe(box);
     const frame = () => {
-        painted.port2.postMessage(0);
+        odd = !odd;
+        box.style.width = odd ? "2px" : "1px";
         if (!rec.done) requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -512,15 +516,26 @@ for (const [cell, context, sel] of [
             await page.waitForTimeout(1_000);
             await page.evaluate(placeReader, [sel, 0.25] as const);
             await page.evaluate(() => {
-                const w = window as unknown as { __shift: number };
+                const w = window as unknown as { __shift: number; __shifted: string[] };
                 w.__shift = 0;
+                w.__shifted = [];
                 new PerformanceObserver((list) => {
-                    for (const e of list.getEntries()) w.__shift += (e as PerformanceEntry & { value: number }).value;
+                    for (const e of list.getEntries()) {
+                        const shift = e as PerformanceEntry & { value: number; sources: { node: Element | null }[] };
+                        w.__shift += shift.value;
+                        w.__shifted.push(`${shift.value.toFixed(3)} ${shift.sources.map((s) => s.node?.className ?? "gone").join(", ")}`);
+                    }
                 }).observe({ type: "layout-shift" });
                 location.hash = "#/?space=kelvin";
             });
             await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "kelvin");
             await page.waitForTimeout(2_000);
+            // A slow machine's frames can be far apart: at least ten are read.
+            await page.waitForFunction(
+                () => (window as unknown as { __place: { space: string | null }[] }).__place.filter((p) => p.space === "kelvin").length >= 10,
+                null,
+                { timeout: 30_000 },
+            );
             const place = await page.evaluate(() => {
                 const w = window as unknown as { __place: { top: number; space: string | null }[]; __placeOn: boolean };
                 w.__placeOn = false;
@@ -538,8 +553,11 @@ for (const [cell, context, sel] of [
             // where the hold's own scroll took it). At a desk the dock scores
             // 0.005. In the guide the hold's scroll still takes it.
             if (sel !== "[data-guide-section]") {
-                const shift = await page.evaluate(() => (window as unknown as { __shift: number }).__shift);
-                expect(shift, "layout shift across the change").toBeLessThan(0.01);
+                const { shift, shifted } = await page.evaluate(() => {
+                    const w = window as unknown as { __shift: number; __shifted: string[] };
+                    return { shift: w.__shift, shifted: w.__shifted };
+                });
+                expect(shift, `layout shift across the change: ${shifted.join(" | ")}`).toBeLessThan(0.01);
             }
         } finally {
             await ctx.close();

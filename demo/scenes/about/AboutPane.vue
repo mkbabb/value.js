@@ -168,7 +168,7 @@ import { COLOR_MODEL_KEY } from "../../color-session/keys";
 import ColorSpaceSelector from "../../shared/ui/ColorSpaceSelector.vue";
 import { Markdown, loadedDoc, preloadDoc } from "./markdown";
 import { katexSettled } from "./katex/engine";
-import { fade, fadeIn, fadeOut, hide } from "./fade";
+import { ended, fade, fadeIn, fadeOut, hide } from "./fade";
 import { ghostOf } from "./ghost";
 import { useReaderPlace } from "./useReaderPlace";
 import type { Partner } from "./space-code";
@@ -506,10 +506,9 @@ async function change() {
             // speed, and the frame that ends it draws the new body's first
             // step in (a frame between them stood bare, 31 to 57 ms at a desk).
             // An out that has already ended hands over here and now.
-            await out.ready.catch(() => undefined);
             if (out.playState !== "finished") {
                 out.updatePlaybackRate(1);
-                await out.finished.catch(() => undefined);
+                await ended(out);
             }
         }
     } finally {

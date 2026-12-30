@@ -35,6 +35,9 @@ function ms(raw: string, fallback: number): number {
     return raw.endsWith("ms") ? n : n * 1000;
 }
 
+/** How long `fade` runs. */
+export const fadeMs = () => ms(token("--duration-fast", "0.2s"), 200);
+
 /**
  * Fade `el` from `from` to `to` opacity. The animation holds nothing once it
  * ends: the element's own style decides its rest.
@@ -42,7 +45,7 @@ function ms(raw: string, fallback: number): number {
 export function fade(el: Element, from: number, to: number, ease: "arrive" | "change" = "arrive"): Animation | null {
     if (typeof (el as HTMLElement).animate !== "function") return null;
     return (el as HTMLElement).animate([{ opacity: from }, { opacity: to }], {
-        duration: ms(token("--duration-fast", "0.2s"), 200),
+        duration: fadeMs(),
         easing: token(ease === "arrive" ? "--ease-decelerate" : "--ease-standard", "ease"),
         fill: "backwards",
     });
@@ -56,7 +59,7 @@ export function fade(el: Element, from: number, to: number, ease: "arrive" | "ch
 export function fadeOut(el: Element, from = parseFloat(getComputedStyle(el).opacity)): Animation | null {
     if (typeof (el as HTMLElement).animate !== "function") return null;
     return (el as HTMLElement).animate([{ opacity: Number.isFinite(from) ? from : 1 }, { opacity: 0 }], {
-        duration: 0.6 * ms(token("--duration-fast", "0.2s"), 200),
+        duration: 0.6 * fadeMs(),
         easing: token("--ease-accelerate", "ease-in"),
         fill: "forwards",
     });
@@ -75,6 +78,29 @@ export function hide(el: Element): Animation | null {
 }
 
 const FRAME_MS = 1000 / 60;
+
+/**
+ * Resolves in the frame that ends `out`: the frame it finishes in, or, where
+ * frames run long, the last one before it would finish between two of them.
+ * What follows in that frame's own work is drawn with it, so nothing is ever
+ * painted between the two.
+ */
+export function ended(out: Animation): Promise<void> {
+    return new Promise((resolve) => {
+        let last = Number(document.timeline.currentTime);
+        const step = () => {
+            const now = Number(document.timeline.currentTime);
+            const gap = now - last;
+            last = now;
+            const left = Number(out.effect?.getComputedTiming().endTime ?? 0) - Number(out.currentTime ?? 0);
+            if (out.playState === "finished" || (gap > 1.5 * FRAME_MS && left <= gap)) {
+                if (out.playState !== "finished") out.finish();
+                resolve();
+            } else requestAnimationFrame(step);
+        };
+        step();
+    });
+}
 
 /**
  * The in that follows an out. The frame that first shows the new body shows
