@@ -51,18 +51,58 @@ export function fade(el: Element, from: number, to: number, ease: "arrive" | "ch
     });
 }
 
+const FRAME_MS = 1000 / 60;
+
+/** An out under way (`fadeOut`). */
+export interface Out {
+    /** Slow it so it ends as `workLeftMs` of work does: never faster than its own speed, never under `slowest` of it. */
+    pace(workLeftMs: number, slowest: number): void;
+    /** Let it end at its own speed. Resolves in the work of the frame that ends it, so what follows is drawn with that frame. */
+    end(): Promise<void>;
+}
+
 /**
- * c19: fade `el` out from `from` (the opacity it stands at, unless given),
- * in six tenths of an arrival (the motion canon's out), and hold it out
- * until the animation is cancelled or `el` leaves the page.
+ * c19: fade `el` out, in six tenths of an arrival (the motion canon's out),
+ * and hold it out until it leaves the page.
+ *
+ * It is stepped here, a frame at a time, and each frame moves it on by at
+ * most two frames' worth. Work that holds the page holds the look where it
+ * stands, and never runs it out unseen. Left to the compositor, its speed had
+ * to be changed while it ran, and each change could start it over there: the
+ * old look faded, stood whole again for a frame, then went (films at a desk).
  */
-export function fadeOut(el: Element, from = parseFloat(getComputedStyle(el).opacity)): Animation | null {
-    if (typeof (el as HTMLElement).animate !== "function") return null;
-    return (el as HTMLElement).animate([{ opacity: Number.isFinite(from) ? from : 1 }, { opacity: 0 }], {
-        duration: 0.6 * fadeMs(),
+export function fadeOut(el: HTMLElement): Out | null {
+    if (typeof el.animate !== "function") return null;
+    const length = 0.6 * fadeMs();
+    el.style.willChange = "opacity";
+    const run = el.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: length,
         easing: token("--ease-accelerate", "ease-in"),
         fill: "forwards",
     });
+    run.pause();
+    let at = 0;
+    let rate = 1;
+    let done = (): void => undefined;
+    const over = new Promise<void>((resolve) => (done = resolve));
+    let last: number | null = null;
+    const step = (now: number) => {
+        if (!el.isConnected) return done();
+        at = Math.min(length, at + rate * Math.min(last === null ? 0 : now - last, 2 * FRAME_MS));
+        last = now;
+        run.currentTime = at;
+        if (at >= length) done();
+        else requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    return {
+        pace: (workLeftMs, slowest) => (rate = Math.max(slowest, Math.min(1, (length - at) / Math.max(workLeftMs, 1)))),
+        end: () => {
+            rate = 1;
+            // Already over: in the next frame, so it is a frame's work still.
+            return at < length ? over : new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        },
+    };
 }
 
 /**
@@ -75,32 +115,6 @@ export function fadeOut(el: Element, from = parseFloat(getComputedStyle(el).opac
 export function hide(el: Element): Animation | null {
     if (typeof (el as HTMLElement).animate !== "function") return null;
     return (el as HTMLElement).animate([{ opacity: 0 }, { opacity: 0 }], { duration: 60_000, fill: "forwards" });
-}
-
-const FRAME_MS = 1000 / 60;
-
-/**
- * Resolves in the frame that ends `out`: the frame it finishes in, or, where
- * frames run long, the last one before it would finish between two of them.
- * What follows in that frame's own work is drawn with it, so nothing is ever
- * painted between the two. An `out` already over resolves in the next frame,
- * always from a frame's work, so a `fadeIn` after it has its first step drawn.
- */
-export function ended(out: Animation): Promise<void> {
-    return new Promise((resolve) => {
-        let last = Number(document.timeline.currentTime);
-        const step = () => {
-            const now = Number(document.timeline.currentTime);
-            const gap = now - last;
-            last = now;
-            const left = Number(out.effect?.getComputedTiming().endTime ?? 0) - Number(out.currentTime ?? 0);
-            if (out.playState === "finished" || (gap > 1.5 * FRAME_MS && left <= gap)) {
-                if (out.playState !== "finished") out.finish();
-                resolve();
-            } else requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-    });
 }
 
 /**
