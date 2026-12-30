@@ -684,6 +684,22 @@ for (const [width, height] of [
                 };
                 requestAnimationFrame(() => setTimeout(drawn, 0));
             });
+        // The window closes once the well has its new text, stands at rest (no
+        // tween on it, no height held) and a drawn frame has shown it there,
+        // however slowly a loaded software rasteriser draws.
+        const settled = () =>
+            page.waitForFunction(() => {
+                const w = window as unknown as { __wf: Frame[] };
+                const el = document.querySelector<HTMLElement>(".code-editor")!;
+                const last = w.__wf[w.__wf.length - 1]!;
+                return (
+                    last.text !== w.__wf[0]!.text &&
+                    last.text === (el.textContent ?? "") &&
+                    el.getAnimations().length === 0 &&
+                    el.style.blockSize === "" &&
+                    Math.abs(last.h - el.getBoundingClientRect().height) < 0.5
+                );
+            });
         const frames = () =>
             page.evaluate(() => {
                 const w = window as unknown as { __wf: Frame[]; __wfOn: boolean };
@@ -709,13 +725,13 @@ for (const [width, height] of [
         const b = await box(bar);
         await page.mouse.click(b.x + b.width / 2, b.y + 6);
         await expect(bar.locator("[data-stop-id]")).toHaveCount(3);
-        await page.waitForTimeout(900);
+        await settled();
         check(await frames(), "a minted stop");
 
         await watch();
         await main.getByRole("button", { name: /Remove/ }).first().click();
         await expect(bar.locator("[data-stop-id]")).toHaveCount(2);
-        await page.waitForTimeout(900);
+        await settled();
         check(await frames(), "a removed stop");
 
         // Each move rode one tween, on the rows' clock, from the height the
