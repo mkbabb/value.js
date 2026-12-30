@@ -261,7 +261,7 @@ const CALC_SIZE = /^calc-size$/i;
  * `<calc-sum>` that admits it.
  */
 export function keepsCalcSize(v: CssValue, at: "out" | "math" | "size" = "out"): boolean {
-    if (v.kind === "scalar") return !isKeyword(v, SIZE) || at !== "math";
+    if (v.kind === "scalar") return at !== "math" || !isKeyword(v, SIZE);
     if (v.kind === "list") return v.items.every((item) => keepsCalcSize(item, at));
     if (!CALC_SIZE.test(v.name)) return v.args.every((a) => keepsCalcSize(a, at === "out" && MATH_FUNCTION.test(v.name) ? "math" : at));
     if (substitutes(v)) return true;

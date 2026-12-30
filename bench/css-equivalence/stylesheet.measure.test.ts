@@ -164,6 +164,42 @@ const declarationNames = (node: unknown): string[] =>
                 ...Object.values(node).flatMap(declarationNames)];
 const CUT = /[{}]/;
 
+/**
+ * SH-4 · COMMENTS (css-syntax-3 §4.3.2 — a comment produces no token). The retired layer read a
+ * comment's text as the sheet's: an apostrophe or a brace in one opened a string or a block, a `;` in
+ * one ended a declaration, and one that led a declaration joined its name, so it refused real sheets
+ * and read others wrong. The class governs a cell only when HEAD accepts the sheet and its value is
+ * deep-equal to what the retired layer reads from the same sheet with its comments taken out: the
+ * comments are then the whole of the difference, and HEAD's answer is the retired layer's own. An
+ * unknown at-rule's `body` is its source text, comments and all; it alone is compared with them out.
+ */
+function withoutComments(sheet: string): string | null {
+    let out = "";
+    let quote = "";
+    for (let i = 0; i < sheet.length; i++) {
+        const char = sheet.charAt(i);
+        if (!quote && sheet.startsWith("/*", i)) {
+            const end = sheet.indexOf("*/", i + 2);
+            if (end < 0) return null;
+            i = end + 1;
+            continue;
+        }
+        if (quote && char === "\\") out += sheet.charAt(i++);
+        else if (quote) quote = char === quote ? "" : quote;
+        else if (char === '"' || char === "'") quote = char;
+        out += sheet.charAt(i);
+    }
+    return out === sheet ? null : out;
+}
+
+const bareBodies = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(bareBodies);
+    if (node === null || typeof node !== "object") return node;
+    const unknownRule = "kind" in node && node.kind === "unknown" && "atName" in node;
+    return Object.fromEntries(Object.entries(node).map(([key, value]) =>
+        [key, unknownRule && key === "body" && typeof value === "string" ? withoutComments(value) ?? value : bareBodies(value)]));
+};
+
 const SHEET_CLASSES: Readonly<Record<string, (sheet: string, after: ParseResult<Stylesheet>) => boolean>> = {
     "SH-1": (sheet, after) => {
         if (after.ok) return false;
@@ -185,6 +221,10 @@ const SHEET_CLASSES: Readonly<Record<string, (sheet: string, after: ParseResult<
         const read = declarationNames(after.value);
         const healed = new Set(cut.map((name) => name.replace(/^[\s\S]*[{}]\s*/, "")));
         return cut.some((name) => CUT.test(name)) && !read.some((name) => CUT.test(name)) && read.every((name) => healed.has(name));
+    },
+    "SH-4": (sheet, after) => {
+        const bare = withoutComments(sheet);
+        return after.ok && bare !== null && isDeepStrictEqual(hybrid.parseStylesheet(bare), bareBodies(after));
     },
 };
 

@@ -20,7 +20,13 @@ Version 4 is a clean capability-based package. It has no root export. Import one
 - `@mkbabb/value.js/transform`
 - `@mkbabb/value.js/quantize`
 
-The removed root, `/parsing`, and `/units` entries have no aliases or compatibility shims.
+The removed root, `/parsing`, and `/units` entries have no aliases or compatibility shims. Three names from them that people still look for:
+
+| 3.x | 4.x |
+| --- | --- |
+| `parseCSSSubValue`, later `parseCSSValues` | `parseCssValues` on `/css`: the whole list, always as a list |
+| `extractFunctions` | `collectCustomFunctions` on `/css`: every `@function` in a sheet, nested ones included |
+| `color2Into` | Colours are immutable now, so there is no colour to write into. In a hot loop, `mixColorsInto(c, c, 0, { space }, out)` on `/color` writes `c`'s channels in `space`, then its alpha, into your `Float64Array`, and `toRgba8Into` writes its bytes |
 
 ## CSS parsing
 
@@ -41,6 +47,8 @@ if (!serialized.ok) {
 
 console.log(serialized.value);
 ```
+
+CSS is read by a grammar, never by regular expressions over the source. The grammar is six [BBNF](https://github.com/mkbabb/bbnf-lang) files, compiled ahead of time, so the package has no parser dependency; they ship with it, under `src/css/grammar/`, for anyone who wants to read or build on them.
 
 The `/css` capability also owns structured CSS values, stylesheet/keyframe parsing, animation and timeline collection, custom functions, property descriptors, timing functions, and canonical serialization.
 
@@ -155,7 +163,7 @@ npm run lint
 
 CI runs lint, typecheck, the unit suite without a browser (`npm run test:unit`), the build and the api suite. The browser suites (Playwright, boot-smoke, Lighthouse) never run in CI; run `npm run preship` locally before a ship.
 
-The published package contains only the seven capability entries and their declarations. Demo integration tests live on the downstream consumer lane and are not part of the producer release graph.
+The published package contains the seven capability entries, their declarations and the grammar files. Demo integration tests live on the downstream consumer lane and are not part of the producer release graph.
 
 ## License
 

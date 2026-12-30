@@ -1,11 +1,27 @@
 # Changelog
 
-## [4.3.1] — 2026-12-04
+## [4.4.0] — 2026-12-30
+
+This release finishes the job 4.3.0 named: every CSS Color case in the Web Platform Tests that this parser can answer without a page now agrees with them. It also reads stylesheets as people write them, comments and all. Along the way every remaining hand-written scan of CSS text moved into the grammar, and the parser came out smaller. A few results change, listed under Changed. 4.3.1 was prepared but never published, and its two entries are here.
+
+### Added
+
+- **`contrast-color()`** (css-color-5 §7). `parseCssColor("contrast-color(navy)")` answers white or black, whichever has the higher WCAG contrast with the colour given, and white when they tie. `contrast-color(currentcolor)` answers `color_context_required`.
+- **Every CSS math function in a colour** (css-values-4 §10). `round()`, `mod()`, `rem()`, `sin()`, `cos()`, `tan()`, `asin()`, `acos()`, `atan()`, `atan2()`, `pow()`, `sqrt()`, `hypot()`, `log()` and `exp()` now resolve in a channel or an alpha beside `calc()`, `min()`, `max()`, `clamp()`, `abs()` and `sign()`; before, they were refused. `clamp()` takes `none` for either bound, and two quantities of the same type divide to a number (`calc(96px / 1in)`).
+- **The grammar ships with the package.** The BBNF files the parser is compiled from are in `src/css/grammar/`. Nothing imports them at runtime.
 
 ### Changed
 
+- **A relative colour keeps its origin's missing components** (css-color-5 §4). `rgb(from rgb(none 51 102) r g b)` is `rgb(none 51 102)`, where 4.3 answered 0 for the missing channel, and an alpha the origin is missing stays missing. Inside a math function a missing component is still 0. If you read `.channels` of a relative colour, a channel can now be `"none"`, as it always could be for a colour written directly.
+- **A colour function takes only the arguments its own syntax has.** `rgb(from red srgb r g b)` and `color(from red r g b)` were accepted and are now refused.
+- **Comments in a stylesheet stand for nothing** (css-syntax-3 §4.3.2). An apostrophe, a brace or a semicolon inside a comment no longer opens a string, opens a block or ends a declaration, so `a { /* it's fine */ color: red }` parses where it was refused, and a comment before a declaration is no longer read into its name.
+- **At-keywords end where their identifier does.** `@media(min-width: 1px)`, `@keyframes` followed by a newline or a comment, and `! important` with a space now read as a browser reads them.
+- **`serializeCssValue` leaves strings alone.** Whitespace before a `:` or `;` inside a string (`"a  ;b"`) was removed; it now stays.
+- `color-mix()` converts through the same functions as `convertColor`, so its results can differ from 4.3's in the last digits of a double.
 - **`safeAccentColor` stops its search at the byte, and is about twice as fast where it walks.** Its two WCAG bisections ran a fixed 32 halvings each. A colour on screen is its `toRgba8` bytes, so the walk now stops once the passing and the failing ends paint the same bytes, or paint neighbouring bytes whose own byte ratio already fails the floor; 32 is still the most it takes. Over a seeded corpus of 40,000 accents, surfaces and floors, every answer paints the same bytes as before, clears the same floor and refuses in the same cases. The answer's lightness can differ from 4.3.0's below one byte step, so its `serializeCssColor` text can differ in the trailing digits while the colour painted is the same. `contrastInk` and every caller of `safeAccentColor` gain the same speed.
 - **The README shows how to keep a mix inside sRGB.** `mixColors` answers what `color-mix()` answers: the mix in the space you name, not mapped into any gamut, so two sRGB colours mixed in OKLab can land outside sRGB. The colour section now shows `mapColorToGamut(mixed, "srgb")` for when the answer must be an sRGB colour; it keeps the mix's lightness and hue. No code changed. An OKLCh colour mixed in OKLab sits on OKLab's unit scale and paints the canonical OKLab → sRGB bytes, and a new test holds both, so a consumer can mix through the library instead of keeping its own matrix.
+- The README says what replaced `parseCSSSubValue`, `extractFunctions` and `color2Into`, which 4.0 removed. Each has a direct equivalent, so none is restored.
+- The generated parser is smaller. Minified and gzipped, `grammar.js` is 14,966 bytes against 15,181, and `color.js` is 5,560 against 6,054. A bundle that imports only `parseCssColor` is 16,319 bytes against 18,988, and one that imports all of `/css` is 46,342 against 49,668.
 
 ## [4.3.0] — 2026-11-06
 

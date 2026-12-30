@@ -16,14 +16,17 @@
 
 
 // ── top-level lists ──────────────────────────────────────────────────────────────────
-commaRun   = ( /[^(),"']+/ | quoted | textGroup ) * ;
+//
+// A `/`, with the comment it opens: what the comment holds separates nothing and opens nothing.
+slashRun   = /\/(?:\*[\s\S]*?\*\/)?/ ;
+commaRun   = ( /[^(),"'\/]+/ | quoted | textGroup | slashRun ) * ;
 commaItems = commaRun , ( "," >> commaRun ) * ;
 // A `[]` or `{}` block pairs too (css-syntax-3 §5.4.8): a custom property's `[a;b]` / `{a;b}` is one
 // declaration (`customBlk`, `value.bbnf`; X.P.W8 `.cust2`). A `[`/`{` no bracket closes is read alone,
 // as before: the item it sits in is then refused by its own reader.
 // A comment stands for nothing (css-syntax-3 §4.3.2): its `;` separates nothing, and one that leads an
 // item is no part of it (`/* note */ color: red`).
-semiRun    = ( /[^()[{;"'\/]+/ | quoted | textGroup | customBlk | /[[{]|\/(?:\*[\s\S]*?\*\/)?/ ) * ;
+semiRun    = ( /[^()[{;"'\/]+/ | quoted | textGroup | customBlk | slashRun | /[[{]/ ) * ;
 semiItems  = sp >> semiRun , ( ";" >> sp >> semiRun ) * ;
 spaceRun   = ( /[^()\s"']+/ | quoted | textGroup ) + ;
 spaceItems = ws >> ( spaceRun << ws ) * ;
@@ -33,15 +36,13 @@ restText   = /[\s\S]+/ ? ;
 // ── rule lists (css-syntax-3 §5.4.1) ─────────────────────────────────────────────────
 // Between rules: whitespace, a stray `;`, comments. A rule is a prelude — any text outside a `()`
 // block or a string, up to a `{` or `;` — closed by `;` or by a `{}` block whose body is read as
-// text (braces nest; strings and comments are opaque, so an apostrophe in a comment opens no string; the body is parsed by its own reader). A sheet that does
-// not end on a rule boundary ends on exactly one of three named faults: an unclosed comment, an
-// unclosed block, or a prelude no `{`/`;` closes.
+// text (braces nest; strings and comments are opaque, so an apostrophe in a comment opens no string;
+// the body is parsed by its own reader). A sheet that does not end on a rule boundary ends on exactly
+// one of three named faults: an unclosed comment, an unclosed block, or a prelude no `{`/`;` closes.
 comment      = /\/\*[\s\S]*?\*\// ;
 ruleGap      = ( /[\s;]+/ | comment ) * ;
 preludeRun   = ( /[^{;()"'\/]+/ | quoted | textGroup | slashRun ) * ;
 blockBody    = ( /[^{}"'\/]+/ | quoted | slashRun | openQuote | "{" , blockBody , "}" ) * ;
-// A `/`, with the comment it opens.
-slashRun     = /\/(?:\*[\s\S]*?\*\/)?/ ;
 // A string a block body never closes runs to the end of input (the block is then unclosed).
 openQuote    = /["'][\s\S]*/ ;
 semiTail     = ";" ;
@@ -58,10 +59,10 @@ ruleList     = ruleGap >> ( ( ruleBlock << ruleGap ) * , ( openComment | openBlo
 // (css-syntax-3 §4.3.1; the minified `@media(min-width:1px)`).
 atPrelude        = atNamed | atStartingStyle | atOther ;
 atNamed          = atKind , sp >> restText ;
-atKind           = /@(keyframes|property|function|scope|scroll-timeline|view-timeline)(?![\w-])/i ;
+atKind           = /@(?:(keyframes|property|function|scroll-timeline|view-timeline)(?=[\s\/])|(scope)(?![\w-]))/i ;
 atStartingStyle  = /@starting-style$/i ;
 atOther          = atName , sp >> restText ;
-atName           = /@[^\s(\/]*/ ;
+atName           = /@(?:[^\s(\/]|\/(?!\*))*/ ;
 
 // `@property <custom-property-name>` (css-properties-values-api-1 §3).
 propertyName = /--[-_a-zA-Z][-_a-zA-Z\d]*/ ;

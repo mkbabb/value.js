@@ -83,7 +83,7 @@ export const stylesheetActions = {
     ruleList: { kind: "map", fn: ([blocks, fault]: readonly [RuleBlock[], ListFault | undefined]) => ({ blocks, fault }) },
 
     // At-rule preludes.
-    atKind: { kind: "groups", fn: (name: string) => name.toLowerCase() },
+    atKind: { kind: "groups", fn: (named: string | undefined, scope: string) => (named ?? scope).toLowerCase() },
     atNamed: { kind: "map", fn: ([kind, rest]: readonly [string, string]) => ({ at: kind, name: kind, rest: rest.trim() }) },
     atStartingStyle: { kind: "map", fn: () => ({ at: "starting-style", name: "starting-style", rest: "" }) },
     atName: { kind: "map", fn: (token: string) => token.slice(1) },
