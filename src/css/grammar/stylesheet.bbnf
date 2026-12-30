@@ -10,14 +10,10 @@
 //
 // Every rule here yields TEXT, or a value built from its parts' text: a run's action receives the
 // text its match covered (a `text` action), and a composite rule's action destructures its parts
-// where the grammar puts them (positional sequences) — the grammar alone decides where a run ends. `quoted`
-// and `textGroup` are this module's own leaves because `value.bbnf` gives `string` a value action.
+// where the grammar puts them (positional sequences) — the grammar alone decides where a run ends.
 
 @import "tokens.bbnf" ;
 
-quoted     = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/ ;
-textGroup  = "(" , textBody , ")" ;
-textBody   = ( /[^()"']+/ | quoted | textGroup ) * ;
 
 // ── top-level lists ──────────────────────────────────────────────────────────────────
 commaRun   = ( /[^(),"']+/ | quoted | textGroup ) * ;
@@ -25,8 +21,10 @@ commaItems = commaRun , ( "," >> commaRun ) * ;
 // A `[]` or `{}` block pairs too (css-syntax-3 §5.4.8): a custom property's `[a;b]` / `{a;b}` is one
 // declaration (`customBlk`, `value.bbnf`; X.P.W8 `.cust2`). A `[`/`{` no bracket closes is read alone,
 // as before: the item it sits in is then refused by its own reader.
-semiRun    = ( /[^()[{;"']+/ | quoted | textGroup | customBlk | /[[{]/ ) * ;
-semiItems  = semiRun , ( ";" >> semiRun ) * ;
+// A comment stands for nothing (css-syntax-3 §4.3.2): its `;` separates nothing, and one that leads an
+// item is no part of it (`/* note */ color: red`).
+semiRun    = ( /[^()[{;"'\/]+/ | quoted | textGroup | customBlk | /[[{]|\/(?:\*[\s\S]*?\*\/)?/ ) * ;
+semiItems  = sp >> semiRun , ( ";" >> sp >> semiRun ) * ;
 spaceRun   = ( /[^()\s"']+/ | quoted | textGroup ) + ;
 spaceItems = ws >> ( spaceRun << ws ) * ;
 // The trailing text of a production, possibly empty (`?`: a regex leaf fails at end of input).
@@ -35,13 +33,15 @@ restText   = /[\s\S]+/ ? ;
 // ── rule lists (css-syntax-3 §5.4.1) ─────────────────────────────────────────────────
 // Between rules: whitespace, a stray `;`, comments. A rule is a prelude — any text outside a `()`
 // block or a string, up to a `{` or `;` — closed by `;` or by a `{}` block whose body is read as
-// text (braces nest; strings are opaque; the body is parsed by its own reader). A sheet that does
+// text (braces nest; strings and comments are opaque, so an apostrophe in a comment opens no string; the body is parsed by its own reader). A sheet that does
 // not end on a rule boundary ends on exactly one of three named faults: an unclosed comment, an
 // unclosed block, or a prelude no `{`/`;` closes.
 comment      = /\/\*[\s\S]*?\*\// ;
 ruleGap      = ( /[\s;]+/ | comment ) * ;
-preludeRun   = ( /[^{;()"']+/ | quoted | textGroup ) * ;
-blockBody    = ( /[^{}"']+/ | quoted | openQuote | "{" , blockBody , "}" ) * ;
+preludeRun   = ( /[^{;()"'\/]+/ | quoted | textGroup | slashRun ) * ;
+blockBody    = ( /[^{}"'\/]+/ | quoted | slashRun | openQuote | "{" , blockBody , "}" ) * ;
+// A `/`, with the comment it opens.
+slashRun     = /\/(?:\*[\s\S]*?\*\/)?/ ;
 // A string a block body never closes runs to the end of input (the block is then unclosed).
 openQuote    = /["'][\s\S]*/ ;
 semiTail     = ";" ;
@@ -54,18 +54,14 @@ openRule     = /[\s\S]+/ ;
 ruleList     = ruleGap >> ( ( ruleBlock << ruleGap ) * , ( openComment | openBlock | openRule ) ? ) ;
 
 // ── at-rule preludes (a rule's trimmed prelude) ───────────────────────────────────────
-atPrelude        = atKeyframes | atProperty | atFunction | atScope | atStartingStyle
-                 | atScrollTimeline | atViewTimeline | atOther ;
-atKeyframes      = /@keyframes /i , restText ;
-atProperty       = /@property /i , restText ;
-atFunction       = /@function /i , restText ;
-atScope          = /@scope/i , restText ;
+// An at-keyword ends where its identifier does: whitespace, a comment or a `(` may follow it
+// (css-syntax-3 §4.3.1; the minified `@media(min-width:1px)`).
+atPrelude        = atNamed | atStartingStyle | atOther ;
+atNamed          = atKind , sp >> restText ;
+atKind           = /@(keyframes|property|function|scope|scroll-timeline|view-timeline)(?![\w-])/i ;
 atStartingStyle  = /@starting-style$/i ;
-atScrollTimeline = /@scroll-timeline /i , restText ;
-atViewTimeline   = /@view-timeline /i , restText ;
-atOther          = atName , atRest ? ;
-atName           = /@[^ ]*/ ;
-atRest           = " " >> restText ;
+atOther          = atName , sp >> restText ;
+atName           = /@[^\s(\/]*/ ;
 
 // `@property <custom-property-name>` (css-properties-values-api-1 §3).
 propertyName = /--[-_a-zA-Z][-_a-zA-Z\d]*/ ;
@@ -79,7 +75,7 @@ syntaxAlts   = syntaxPart , ( "|" , syntaxPart ) * ;
 // `@scope (<scope-start>)? [to (<scope-end>)]?` (css-cascade-6 §2.5): each group's text.
 scopeGroup   = "(" >> textBody << ")" ;
 scopeLimit   = /[tT][oO]/ >> ws >> scopeGroup ;
-scopePrelude = ws , ( scopeGroup , ( ws >> scopeLimit ) ? , ws ) ? ;
+scopePrelude = ws >> ( scopeGroup , ( ws >> scopeLimit ) ? << ws ) ? ;
 
 // `@function <dashed-function>( <function-parameter>#? )` (css-mixins-1 §2.1). The parameter
 // list is the text up to the prelude's last `)`; each parameter is `<custom-property-name>
@@ -96,10 +92,10 @@ paramHead      = paramName , paramSyntax ? ;
 
 // ── declarations (css-syntax-3 §5.4.6) ────────────────────────────────────────────────
 // `name: value !important?` — the name is the text before the first `:`.
-declName       = /[^:]+/ ;
-declValue      = /(?:(?![!]important\s*$)[\s\S])+/i ? ;
-declImportant  = /!important\s*$/i ;
-declaration    = declName , ":" , declValue , declImportant ? ;
+declName       = /(?:(?!\/\*)[^:])+/ ;
+declValue      = /(?:(?!!\s*important\s*$)[\s\S])+/i ? ;
+declImportant  = /!\s*important\s*$/i ;
+declaration    = declName , sp >> ":" , declValue , declImportant ? ;
 // A comma list with its separators kept, so an empty item is found where it stands.
 listComma      = "," ;
 commaSpans     = commaRun , ( listComma , commaRun ) * ;

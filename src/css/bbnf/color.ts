@@ -90,8 +90,6 @@ function readChannel(component: Component, reading: Reading): Channel | ColorNod
 }
 
 const RGB: Reading = { percent: 255, number: 1, min: 0, max: 255 };
-const RGB_PCT: Reading = { percent: 255, min: 0, max: 255 };
-const RGB_NUM: Reading = { number: 1, min: 0, max: 255 };
 const UNIT: Reading = { percent: 1, numberIsPercent: true, min: 0, max: 1 };
 const UNIT_PCT: Reading = { percent: 1, min: 0, max: 1 };
 const HUE: Reading = { number: 1, angle: true };
@@ -125,7 +123,6 @@ function build([a, b, c, alpha]: Channels, readings: readonly [Reading, Reading,
     return made.ok ? colorNode(made.value) : invalid(made.error.code);
 }
 
-const LEGACY_ALPHA: Reading = ALPHA;
 
 /**
  * A hex colour's digits (css-color-4 §5.2) as its `rgb` colour: the digits are read ONCE as one integer and
@@ -186,11 +183,25 @@ const RELATIVE = {
     oklch: { names: "lch", readings: [OK_L, OK_C, HUE], factory: oklch },
 } as const satisfies Partial<Record<CssColorSpace, RelativeFn>>;
 
-/** `hwb()` (§8), `lab()`/`lch()` (§9.1–§9.2), `oklab()`/`oklch()` (§9.3–§9.4): the modern form alone. */
-function modernFn([name, a, b, c, alpha]: readonly [string, ...Channels]): ColorNode {
-    const { readings, factory } = RELATIVE[name.toLowerCase() as "lab"];
-    //  Only a relative `hwb()` may leave the sRGB gamut.
-    return build([a, b, c, alpha], factory === hwb ? [HUE, UNIT, UNIT] : readings, ALPHA, factory);
+/** `rgb()`, `hsl()` and `hwb()` clamp to the sRGB gamut (§5.1, §7, §8); only a relative colour may leave it. */
+const CLAMPED: Readonly<{ rgb: Readings } & Partial<Record<CssColorSpace, Readings>>> = {
+    rgb: [RGB, RGB, RGB], hsl: [HUE, UNIT, UNIT], hwb: [HUE, UNIT, UNIT],
+};
+const isType = (type: string) => (c: Component | undefined): boolean => c?.kind === "quantity" && c.type === type;
+
+/** `rgb()`/`rgba()`, `hsl()`/`hsla()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()` over three channels and an alpha. */
+function channelFn([head, parts]: readonly [string, Channels | Readonly<{ legacy: Channels }>]): ColorNode {
+    const name = head.toLowerCase();
+    const space = (name === "rgba" ? "rgb" : name === "hsla" ? "hsl" : name) as keyof typeof RELATIVE;
+    const { readings, factory } = RELATIVE[space];
+    if (!("legacy" in parts)) return build(parts, CLAMPED[space] ?? readings, ALPHA, factory);
+    const { legacy } = parts;
+    const channels = legacy.slice(0, 3);
+    //  No `none`; in rgb() no number beside a percentage (§5.1), in hsl() no bare number but the hue (§7).
+    if (legacy.some((c) => c?.kind === "none")) return invalid("color");
+    if (space === "hsl") return build(legacy, [HUE, UNIT_PCT, UNIT_PCT], ALPHA, factory);
+    return space !== "rgb" || channels.some(isType("percentage")) && channels.some(isType("number")) ? invalid("color")
+        : build(legacy, CLAMPED.rgb, ALPHA, factory);
 }
 
 /**
@@ -287,12 +298,8 @@ const mixItem = (color: ColorNode | Numeric, percent: Numeric | undefined): MixI
  * puts it (positional sequences: an unmatched optional keeps its `undefined` slot).
  */
 export const colorActions = {
-    rgbModern: { kind: "map", fn: (v: Channels) => build(v, [RGB, RGB, RGB], ALPHA, rgb) },
-    rgbLegacyPct: { kind: "map", fn: (v: Channels) => build(v, [RGB_PCT, RGB_PCT, RGB_PCT], LEGACY_ALPHA, rgb) },
-    rgbLegacyNum: { kind: "map", fn: (v: Channels) => build(v, [RGB_NUM, RGB_NUM, RGB_NUM], LEGACY_ALPHA, rgb) },
-    hslModern: { kind: "map", fn: (v: Channels) => build(v, [HUE, UNIT, UNIT], ALPHA, hsl) },
-    hslLegacy: { kind: "map", fn: (v: Channels) => build(v, [HUE, UNIT_PCT, UNIT_PCT], LEGACY_ALPHA, hsl) },
-    modernFn: { kind: "map", fn: modernFn },
+    channelFn: { kind: "map", fn: channelFn },
+    legacy: { kind: "map", fn: (parts: Channels) => ({ legacy: parts }) },
     colorFn: { kind: "map", fn: ([space, a, b, c, alpha]: readonly [string, ...Channels]) => predefined(space, [a, b, c, alpha]) },
     hex: { kind: "map", fn: hexColor },
     colorKeyword: { kind: "map", fn: keywordColor },

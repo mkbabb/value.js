@@ -14,7 +14,7 @@
 // `@mkbabb/value.js/color` publishes without the value and stylesheet productions (X-W12U `.g2s`).
 colorTop = sp >> color << sp ;
 
-color = colorMix | lightDark | contrastColor | relativeColor | rgbFn | hslFn | modernFn | colorFn | varFn | hex | colorKeyword ;
+color = colorMix | lightDark | contrastColor | relativeColor | channelFn | colorFn | varFn | hex | colorKeyword ;
 
 // ── components (css-color-4 §4.1) ────────────────────────────────────────────────
 // A channel's token. Which types a position admits (an <angle> only as a hue, no percentage there) is the
@@ -23,26 +23,13 @@ component  = mathFn | percentage | angle | number | none ;
 alphaValue = mathFn | percentage | number | none ;
 alphaTail  = ( slash >> alphaValue ) ? ;
 
-// ── rgb() / rgba() — §5.1 modern, and <legacy-rgb-syntax> ──────────────────────
-// The legacy comma forms admit neither `none` nor a mix of numbers and percentages
-// (KFA-14; css-color-4's changelog: "Made explicit that legacy forms do not support none").
-rgbFn        = /rgba?\(\s*/i >> ( rgbModern | rgbLegacyPct | rgbLegacyNum ) << close ;
-rgbModern    = component , sp >> component , sp >> component , alphaTail ;
-rgbLegacyPct = legacyPct , comma >> legacyPct , comma >> legacyPct , legacyAlpha ;
-rgbLegacyNum = legacyNum , comma >> legacyNum , comma >> legacyNum , legacyAlpha ;
-legacyPct    = mathFn | percentage ;
-legacyNum    = mathFn | number ;
-legacyHue    = mathFn | angle | number ;
-legacyAlpha  = ( comma >> ( mathFn | percentage | number ) ) ? ;
-
-// ── hsl() / hsla() — §7, and <legacy-hsl-syntax> ────────────────────────────────
-hslFn     = /hsla?\(\s*/i >> ( hslModern | hslLegacy ) << close ;
-hslModern = component , sp >> component , sp >> component , alphaTail ;
-hslLegacy = legacyHue , comma >> legacyPct , comma >> legacyPct , legacyAlpha ;
-
-// ── hwb() §8 · lab()/lch() §9.1–9.2 · oklab()/oklch() §9.3–9.4 — modern only ─────
-modernFn = /(?:hwb|(?:ok)?l(?:ab|ch))(?=\()/i ,
-           /\(\s*/ >> component , sp >> component , sp >> component , alphaTail << close ;
+// ── rgb() §5 · hsl() §7 · hwb() §8 · lab()/lch() §9.1–§9.2 · oklab()/oklch() §9.3–§9.4 ──────
+// Three channels and an alpha: space-separated, or in rgb() and hsl() the comma-separated legacy form,
+// which admits neither `none` nor a mix of numbers and percentages (KFA-14; css-color-4's changelog: "Made
+// explicit that legacy forms do not support none"). The action holds the legacy form to those two rules.
+channelFn = /(?:rgba?|hsla?|hwb|(?:ok)?l(?:ab|ch))(?=\()/i , /\(\s*/ >> ( modern | legacy ) << close ;
+modern    = component , sp >> component , sp >> component , alphaTail ;
+legacy    = component , comma >> component , comma >> component , ( comma >> alphaValue ) ? ;
 
 // ── color() — §10, the predefined spaces (display-p3-linear included) ─────────────
 colorFn    = /color\(\s*/i >> colorSpace , sp1 >> component , sp >> component , sp >> component , alphaTail << close ;

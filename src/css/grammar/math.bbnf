@@ -31,4 +31,4 @@ calcConstant = /(?:-?infinity|nan|pi|e)(?![\w-])|sibling-(?:index|count)\(\s*\)/
 calcKeyword = /[a-zA-Z][\w-]*(?![\w(-])/ ;
 
 // var() — its value is unknown until computed-value time (css-variables-1 §3).
-varFn      = /(?:var|env)(?=\()/i , /\(\s*/ >> ( dashedIdent | ident ) , ( comma >> balanced ) ? << close ;
+varFn      = /(?:var|env)(?=\()/i , /\(\s*/ >> ( dashedIdent | ident ) , ( comma >> textBody ) ? << close ;

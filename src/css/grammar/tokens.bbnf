@@ -43,6 +43,9 @@ ident      = /(?:--|-?(?:[_a-zA-Z\u0080-\uffff]|\\(?:[\da-fA-F]{1,6}[ \t\n\r\f]?
 dashedIdent = /--[\w-]+/ ;
 string     = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/ ;
 
-// An opaque balanced run — the body of `var()`/`env()` fallbacks, whose grammar is the
-// property's own and is checked only at computed-value time (css-variables-1 §3).
-balanced   = ( /[^()"']+/ | string | "(" , balanced , ")" ) * ;
+// Opaque text: a string (`quoted`, since `value.bbnf` gives `string` a value action), and a run whose
+// parentheses pair — the body of `var()`/`env()` fallbacks, whose grammar is the property's own and is
+// checked only at computed-value time (css-variables-1 §3), and a `()` block's in the stylesheet's texts.
+quoted     = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/ ;
+textGroup  = "(" , textBody , ")" ;
+textBody   = ( /[^()"']+/ | quoted | textGroup ) * ;
