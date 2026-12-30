@@ -1,12 +1,8 @@
-// SERVED MODEL: claude-opus-5-5
-//
 // stylesheet.bbnf — every text the stylesheet layer (`../stylesheet.ts` · `../rules.ts` ·
 // `../timeline.ts` · `../syntax.ts`, through `../bbnf/sheet.ts`) reads above the component value:
 // top-level lists (css-syntax-3 §5.4.8 — a delimiter inside a `()` block or a string does not
 // separate), rule lists, at-rule preludes, declarations, the `@property`/`@function`/`@scope`
-// preludes and the timeline functions. X.P.W6.x: these rules replace the hand scanners the retired
-// `grammar.ts` (`splitTopLevel`) and the stylesheet layer (the block, prelude, colon and empty-comma
-// scanners) carried.
+// preludes and the timeline functions.
 //
 // Every rule here yields TEXT, or a value built from its parts' text: a run's action receives the
 // text its match covered (a `text` action), and a composite rule's action destructures its parts
@@ -22,7 +18,7 @@ slashRun   = /\/(?:\*[\s\S]*?\*\/)?/ ;
 commaRun   = ( /[^(),"'\/]+/ | quoted | textGroup | slashRun ) * ;
 commaItems = commaRun , ( "," >> commaRun ) * ;
 // A `[]` or `{}` block pairs too (css-syntax-3 §5.4.8): a custom property's `[a;b]` / `{a;b}` is one
-// declaration (`customBlk`, `value.bbnf`; X.P.W8 `.cust2`). A `[`/`{` no bracket closes is read alone,
+// declaration (`customBlk`, `value.bbnf`). A `[`/`{` no bracket closes is read alone,
 // as before: the item it sits in is then refused by its own reader.
 // A comment stands for nothing (css-syntax-3 §4.3.2): its `;` separates nothing, and one that leads an
 // item is no part of it (`/* note */ color: red`).

@@ -1,5 +1,3 @@
-// SERVED MODEL: claude-opus-5-5
-//
 // math.bbnf — css-values-4 §10 math functions, as a colour channel, an alpha or a
 // `color-mix()` percentage reads them (css-color-4 admits `calc()` in every channel).
 // `+`/`-` need whitespace on both sides (§10.1); `*` and `/` do not. The TYPE of each
@@ -24,7 +22,7 @@ calcProduct = calcValue , ( calcMulOp , calcValue ) * ;
 calcMulOp   = /\s*[*\/]\s*/ ;
 calcValue   = mathFn | calcGroup | calcConstant | percentage | angle | number | dimension | calcKeyword ;
 calcGroup   = /\(\s*/ >> calcSum << close ;
-// … and css-values-5 §8's tree-counting functions, an <integer> only the element knows (X.P.W10 `.k10`).
+// … and css-values-5 §8's tree-counting functions, an <integer> only the element knows.
 calcConstant = /(?:-?infinity|nan|pi|e)(?![\w-])|sibling-(?:index|count)\(\s*\)/i ;
 // A bare keyword inside a calculation: a relative colour's channel name (`r`, `alpha`, …).
 // Outside a relative colour it names nothing and the colour is refused as syntax.

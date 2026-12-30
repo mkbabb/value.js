@@ -1,5 +1,3 @@
-// SERVED MODEL: claude-opus-5-5
-//
 // color.bbnf — CSS Color 4 (https://www.w3.org/TR/css-color-4/) and the CSS Color 5
 // functions `color-mix()` and `light-dark()` (https://www.w3.org/TR/css-color-5/).
 // Every numeric component admits a math function (css-color-4 §4, `calc()` in channels).
@@ -11,7 +9,7 @@
 
 // A whole colour — `parseCssColor`. This module is a root of its own as well as an import of
 // `value.bbnf`: `bbnf gen` compiles it alone, entry `colorTop`, into `generated/color.js`, the parse
-// `@mkbabb/value.js/color` publishes without the value and stylesheet productions (X-W12U `.g2s`).
+// `@mkbabb/value.js/color` publishes without the value and stylesheet productions.
 colorTop = sp >> color << sp ;
 
 color = colorMix | lightDark | contrastColor | relativeColor | channelFn | colorFn | varFn | hex | colorKeyword ;
@@ -48,7 +46,7 @@ relativeComp  = component | calcKeyword ;
 // color-mix() = color-mix( <color-interpolation-method>? , [ <color> && <percentage [0,100]>? ]# )
 colorMix     = /color-mix\(\s*/i >> ( mixMethod << comma ) ? , mixItem , ( comma >> mixItem ) * << close ;
 // The method keeps its keywords as authored (`in`, the space, the hue method's two words) for a value
-// list's `color-mix()` call (`value.bbnf` `mixCall`; X.P.W8 `.t`).
+// list's `color-mix()` call (`value.bbnf` `mixCall`).
 mixMethod    = /in(?![\w-])/i , sp1 >> ( mixPolar | mixRect ) ;
 mixPolar     = polarSpace , ( sp1 >> hueMethod ) ? ;
 mixRect      = rectSpace ;

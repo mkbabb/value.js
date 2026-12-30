@@ -1,7 +1,4 @@
-// SERVED MODEL: claude-opus-5-5
-//
-// value.js's CSS grammar — the SOURCE OF TRUTH (X.P.W6 · the owner's ruling 2026-09-23,
-// "No custom grammar, unless it's BBNF"). X.P.W7: `@mkbabb/bbnf-lang`'s `bbnf gen` compiles these
+// value.js's CSS grammar — the source of truth. `@mkbabb/bbnf-lang`'s `bbnf gen` compiles these
 // modules AHEAD OF TIME (`scripts/gen-grammar.mjs`) into `src/css/bbnf/generated/`, the checked-in
 // parser value.js runs; `src/css/bbnf/actions.ts` gives it its semantic actions (values, never grammar).
 //
@@ -12,7 +9,7 @@
 // ident-boundary lookahead so `nonesuch` is never `none`.
 
 // A comment is consumed as whitespace is, and stands for nothing (css-syntax-3 §4.3.2): every component-
-// value separator below reads `/* … */` wherever it reads whitespace (`auto /**/`, `1px/**/2px`); X.P.W8 `.v`. A `/`
+// value separator below reads `/* … */` wherever it reads whitespace (`auto /**/`, `1px/**/2px`). A `/`
 // that opens a comment is never the slash separator; an unclosed comment is refused.
 ws       = /\s*/ ;
 ws1      = /\s+/ ;
@@ -38,7 +35,7 @@ none       = /none(?![\w-])/i ;
 // before an ident-start code point (ASCII letter, `_`, any non-ASCII code point) or an escape, then
 // ident code points or escapes — the start exact, so a lone `-` and `-1` are not identifiers. Read by
 // `var()`/`env()` in math and, whole, by `src/css/syntax.ts` as a `<custom-ident>`'s token (css-values-4
-// §4.2: a string, a delimiter, a `[]` block or a `<urange>` is not one). X.P.W8 `.x`.
+// §4.2: a string, a delimiter, a `[]` block or a `<urange>` is not one).
 ident      = /(?:--|-?(?:[_a-zA-Z\u0080-\uffff]|\\(?:[\da-fA-F]{1,6}[ \t\n\r\f]?|[^\n\r\f\da-fA-F])))(?:[-_a-zA-Z\d\u0080-\uffff]|\\(?:[\da-fA-F]{1,6}[ \t\n\r\f]?|[^\n\r\f\da-fA-F]))*/ ;
 dashedIdent = /--[\w-]+/ ;
 string     = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/ ;
