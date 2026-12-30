@@ -367,7 +367,8 @@ useSliderAnnouncements({
 /* R.W3 Lane C / C1 — the instrument-needle notch (treatment § MICRO-1).
  * A 1px center hairline on the glass-ui spectrum thumb, inked by the SAME
  * value-aware `--slider-thumb-border-color` feed as the border, so needle,
- * ring, and dot always agree about the live color's regime. */
+ * ring, and dot always agree about the live color's regime. It is the thumb's
+ * `::before`: glass's `::after` is the hit band past the rail's ends (11.4.0). */
 .channel-slider .slider-thumb {
     position: relative;
     /* T.W8-P11-R2 (LAND · cursor grammar): the app's PRIMARY drag control
@@ -396,7 +397,7 @@ useSliderAnnouncements({
 .channel-slider[data-held] .slider-track {
     cursor: grabbing;
 }
-.channel-slider .slider-thumb::after {
+.channel-slider .slider-thumb::before {
     content: "";
     position: absolute;
     left: 50%;
