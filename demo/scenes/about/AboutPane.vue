@@ -330,6 +330,13 @@ let changing = false;
 const FRAME_BUDGET_MS = 12;
 /** The slowest the out is paced: a fifth of its own speed. */
 const SLOWEST_OUT = 0.2;
+/**
+ * The out's speed through the drawing itself, one task nothing can pace from
+ * inside: all but held, so no drawing outlasts it (2.4 s of it left at this
+ * speed; at a fifth, a slow phone's half-second drawing ran the look out and
+ * the card stood bare).
+ */
+const OUT_WHILE_DRAWING = 0.05;
 /** The longest a change waits for its guide's text before it draws without it. */
 const GUIDE_WAIT_MS = 150;
 
@@ -424,8 +431,8 @@ async function setAhead(out: Animation | null) {
         }
         if (latest().selectedColorSpace !== next.space) continue;
         // The drawing runs in one task, which nothing can pace from inside,
-        // and the out runs on the compositor through it: it is slowed to its
-        // slowest first, and a frame is let paint so the compositor has the
+        // and the out runs on the compositor through it: it is all but held
+        // first, and a frame is let paint so the compositor has the
         // new rate (a rate set in the drawing's own task reaches it only once
         // the drawing is done). c19 round 3: paced to the last drawing's
         // length in the same task, the out ran on at full speed while a
@@ -434,7 +441,7 @@ async function setAhead(out: Animation | null) {
         if (out?.playState === "running") {
             await out.ready.catch(() => undefined);
             if (out.playState === "running") {
-                out.updatePlaybackRate(SLOWEST_OUT);
+                out.updatePlaybackRate(OUT_WHILE_DRAWING);
                 await painted();
             }
             if (latest().selectedColorSpace !== next.space) continue;

@@ -96,11 +96,16 @@ export function fadeIn(el: Element): Animation | null {
     if (!run) return null;
     run.pause();
     run.currentTime = FRAME_MS / 4;
-    requestAnimationFrame(() => {
+    // A frame callback asked for from an animation's `finished` runs in that
+    // same frame, so the clock is what says a new frame has come.
+    const first = document.timeline.currentTime;
+    const go = () => {
         if (run.playState !== "paused") return;
         const now = document.timeline.currentTime;
-        if (typeof now === "number") run.startTime = now - 1.25 * FRAME_MS;
+        if (now === first) requestAnimationFrame(go);
+        else if (typeof now === "number") run.startTime = now - 1.25 * FRAME_MS;
         else run.play();
-    });
+    };
+    requestAnimationFrame(go);
     return run;
 }
