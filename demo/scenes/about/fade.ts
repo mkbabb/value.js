@@ -77,22 +77,30 @@ export function hide(el: Element): Animation | null {
 const FRAME_MS = 1000 / 60;
 
 /**
- * The in that follows an out. Its clock starts a quarter of a frame in, so
- * the frame that first shows the new body already shows it rising, from
- * under a tenth (the judge on 4ff5f93aa: the in's first painted frame stood
- * at nothing, and so did the one after it).
+ * The in that follows an out. The frame that first shows the new body shows
+ * it already rising, a quarter of a frame in and under a tenth (the judge on
+ * 4ff5f93aa: the in's first painted frame stood at nothing, and so did the
+ * one after it).
  *
- * Its clock runs from the frame it is called in, the frame that first draws
- * it: call it from that frame's work (an animation's `finished`, a frame
- * callback). Left to start itself, a new animation waits for the compositor,
- * and on a loaded machine that wait held the body under a tenth through
- * 200 ms of drawn frames.
+ * It stands there until the next frame and runs from that one. The frame
+ * that first draws a new space can be a long one on a slow machine, and a
+ * clock left running through it had the body whole in the frame after: a cut
+ * (e2e at a desk under load: one frame at nothing, the next 368 ms later at
+ * full strength). At a frame's pace the two are the same fade.
+ *
+ * Call it from the work of the frame that first draws the body (an
+ * animation's `finished`, a frame callback).
  */
 export function fadeIn(el: Element): Animation | null {
     const run = fade(el, 0, 1);
     if (!run) return null;
-    const now = document.timeline.currentTime;
-    if (typeof now === "number") run.startTime = now - FRAME_MS / 4;
-    else run.currentTime = FRAME_MS / 4;
+    run.pause();
+    run.currentTime = FRAME_MS / 4;
+    requestAnimationFrame(() => {
+        if (run.playState !== "paused") return;
+        const now = document.timeline.currentTime;
+        if (typeof now === "number") run.startTime = now - 1.25 * FRAME_MS;
+        else run.play();
+    });
     return run;
 }

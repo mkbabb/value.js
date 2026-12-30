@@ -115,12 +115,13 @@ function copyOf(el: Element, r: DOMRect, view: View, panned: [Element, number, n
 }
 
 /**
- * Copy what the reader can see of `blocks` into one layer in `port` (their
- * positioned container: the pane's scroll port), each at its block's place.
+ * Copy what the reader can see of `blocks` into one layer in `host` (a
+ * standing empty box at the start of `port`, their scroll port), each at its
+ * block's place.
  * Null when none is in view: the body is not seen, and nothing need stand
  * over it.
  */
-export function ghostOf(port: HTMLElement, blocks: readonly HTMLElement[]): Ghost | null {
+export function ghostOf(port: HTMLElement, host: HTMLElement, blocks: readonly HTMLElement[]): Ghost | null {
     const box = port.getBoundingClientRect();
     // The port's padding box, in the coordinates its content scrolls in.
     const originTop = box.top + port.clientTop - port.scrollTop;
@@ -147,7 +148,7 @@ export function ghostOf(port: HTMLElement, blocks: readonly HTMLElement[]): Ghos
         layer.append(copy);
     }
     if (!layer.childElementCount) return null;
-    port.append(layer);
+    host.append(layer);
     for (const [el, left, top] of panned) el.scrollTo({ left, top, behavior: "instant" });
     return { el: layer, top: originTop, remove: () => layer.remove() };
 }

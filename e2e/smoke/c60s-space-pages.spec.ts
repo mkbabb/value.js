@@ -279,7 +279,8 @@ interface Swap {
  * ancestor), and each frame's space and strength until the test is done.
  * c19 round 2: while the old body's look stands over the body (its copy,
  * `[data-about-ghost]`), that look is what the reader sees of the old space,
- * and its strength is read with the body's.
+ * and its strength is read with the body's. A frame is read once it has
+ * painted (a task posted from its callback), so what is read is what it showed.
  */
 function watchSwap() {
     const card = document.querySelector(".about-card")!;
@@ -300,7 +301,8 @@ function watchSwap() {
         rec.companionAt = strength(companion);
     }).observe(facts, { attributes: true, attributeFilter: ["data-space-facts"] });
     const t0 = performance.now();
-    const frame = () => {
+    const painted = new MessageChannel();
+    painted.port1.onmessage = () => {
         const ghost = card.querySelector("[data-about-ghost]");
         rec.frames.push({
             t: Math.round(performance.now() - t0),
@@ -309,6 +311,9 @@ function watchSwap() {
             companion: strength(companion),
             ghost: ghost ? strength(ghost) : 0,
         });
+    };
+    const frame = () => {
+        painted.port2.postMessage(0);
         if (!rec.done) requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -507,6 +512,11 @@ for (const [cell, context, sel] of [
             await page.waitForTimeout(1_000);
             await page.evaluate(placeReader, [sel, 0.25] as const);
             await page.evaluate(() => {
+                const w = window as unknown as { __shift: number };
+                w.__shift = 0;
+                new PerformanceObserver((list) => {
+                    for (const e of list.getEntries()) w.__shift += (e as PerformanceEntry & { value: number }).value;
+                }).observe({ type: "layout-shift" });
                 location.hash = "#/?space=kelvin";
             });
             await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "kelvin");
@@ -523,6 +533,14 @@ for (const [cell, context, sel] of [
             // Under a pixel is the scroll offset's own rounding, not a move.
             const moved = after.filter((p) => Math.abs(p.top - before.top) >= 1);
             expect(moved, `the section under the reader moved from ${before.top}: ${JSON.stringify(moved.slice(0, 6))}`).toEqual([]);
+            // The browser agrees: the picker's shorter plate over a phone's
+            // card is taken by its scroll anchoring (0.098 on 68831ea03,
+            // where the hold's own scroll took it). At a desk the dock scores
+            // 0.005. In the guide the hold's scroll still takes it.
+            if (sel !== "[data-guide-section]") {
+                const shift = await page.evaluate(() => (window as unknown as { __shift: number }).__shift);
+                expect(shift, "layout shift across the change").toBeLessThan(0.01);
+            }
         } finally {
             await ctx.close();
         }

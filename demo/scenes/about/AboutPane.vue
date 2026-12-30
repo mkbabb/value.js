@@ -153,6 +153,12 @@
                     </p>
                 </CardContent>
             </div>
+
+            <!-- Where the old look stands across a space change (ghost.ts). It is
+                 always here, empty: a box put into the scroll port and taken out
+                 again lays the whole card out both times, and one put into this
+                 lays out only itself. -->
+            <div ref="ghostHost" class="about-ghost-host" aria-hidden="true" />
     </PaneShell>
 </template>
 
@@ -235,7 +241,10 @@ const hue = ref<HueInterpolationMethod>("shorter");
  */
 const companion = shallowRef<{ road: Component; mix: Component; code: Component } | null>(null);
 const companionEl = useTemplateRef<HTMLElement>("companionEl");
+const ghostHost = useTemplateRef<HTMLElement>("ghostHost");
 const veiled = ref(true);
+/** The longest the companion waits, laid out and unseen, for its faces. */
+const FACES_WAIT_MS = 2000;
 let prepare: typeof piecesFor | null = null;
 /**
  * What drawing a space costs this page, in ms: the companion's first draw,
@@ -274,7 +283,8 @@ onMounted(async () => {
     drawMs = performance.now() - t;
     workMs = 2 * drawMs;
     await frame();
-    await document.fonts.ready;
+    // A face that takes longer than a reader waits holds back only itself.
+    await Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, FACES_WAIT_MS))]);
     await frame();
     if (companionEl.value) fade(companionEl.value, 0, 1);
     veiled.value = false;
@@ -359,9 +369,15 @@ watch(
  * Pace `out` to the work left: if the work would outlast it, slow it so it
  * ends as the work does (never faster than its own speed, never slower than
  * `SLOWEST_OUT`). The rate changes from the value on screen, so nothing jumps.
+ *
+ * Never while its start is pending (c19 round 4, films at 1440 dark: the old
+ * look fell to a third, stood whole again a frame later, and fell a second
+ * time). The out starts on the compositor in the frame after the change, and
+ * the page learns its start time only after that frame: a rate set before
+ * then restarted the out from its first frame, wiping what had been shown.
  */
 function pace(out: Animation | null, workLeftMs: number) {
-    if (!out || out.playState !== "running") return;
+    if (!out || out.pending || out.playState !== "running") return;
     const timing = out.effect?.getComputedTiming();
     const left = Number(timing?.endTime ?? 0) - Number(timing?.localTime ?? 0);
     const rate = left <= 0 ? 1 : Math.max(SLOWEST_OUT, Math.min(1, left / Math.max(workLeftMs, 1)));
@@ -423,8 +439,11 @@ async function setAhead(out: Animation | null) {
         // longer drawing held the page, and the card stood bare until the in
         // (a desk, by the select: 50 ms).
         if (out?.playState === "running") {
-            out.updatePlaybackRate(SLOWEST_OUT);
-            await painted();
+            await out.ready.catch(() => undefined);
+            if (out.playState === "running") {
+                out.updatePlaybackRate(SLOWEST_OUT);
+                await painted();
+            }
             if (latest().selectedColorSpace !== next.space) continue;
         }
         const t = performance.now();
@@ -449,20 +468,22 @@ async function change() {
     const port = facts?.parentElement ?? null;
     const guide = body?.querySelector<HTMLElement>(":scope > [data-guide-section]");
     const guideHeight = guide ? guide.getBoundingClientRect().height : null;
-    // Where the page scrolls (a phone), the port is as long as the body; it
-    // keeps that length while the look stands, so the look is never cut.
-    // Where the port scrolls (a desk), its length is the pane's.
-    const portHeight = port && port.scrollHeight <= port.clientHeight + 1 ? port.getBoundingClientRect().height : null;
-    const ghost = !veiled.value && facts && body && port ? ghostOf(port, [facts, ...(Array.from(body.children) as HTMLElement[])]) : null;
+    // Where the page scrolls (a phone), the card ends with the body, which
+    // keeps its length while the look stands, so the look is never cut.
+    // Where the port scrolls (a desk), the card's length is the pane's.
+    // A floor set and let go lays the whole body out twice more, so it is set
+    // only where a shorter space could cut the look: the card ending within a
+    // view of what is seen.
+    const portBox = port && port.scrollHeight <= port.clientHeight + 1 ? port.getBoundingClientRect() : null;
+    const bodyHeight = body && portBox && portBox.bottom < 2 * innerHeight ? body.getBoundingClientRect().height : null;
+    const ghost = !veiled.value && facts && body && port && ghostHost.value ? ghostOf(port, ghostHost.value, [facts, ...(Array.from(body.children) as HTMLElement[])]) : null;
     const under = ghost && facts && body ? [facts, body] : [];
     const hidden = under.map(hide).filter((a): a is Animation => !!a);
     let out: Animation | null = null;
     try {
         if (ghost && port) {
-            // The body under the look moves unseen: the page never anchors
-            // to it, and the port keeps its length so the look stands whole.
-            for (const el of under) el.style.overflowAnchor = "none";
-            if (portHeight !== null) port.style.minBlockSize = `${portHeight}px`;
+            // The body keeps its length so the look stands whole.
+            if (body && bodyHeight !== null) body.style.minBlockSize = `${bodyHeight}px`;
             place.pin(ghost.el, ghost.top);
             out = fadeOut(ghost.el, 1);
         }
@@ -482,6 +503,7 @@ async function change() {
             // An out that ended before the new space was whole hands over in
             // the next frame's work, so the in's clock starts in the frame
             // that first draws it (fade.ts `fadeIn`).
+            await out.ready.catch(() => undefined);
             const late = out.playState === "finished";
             out.updatePlaybackRate(1);
             await out.finished.catch(() => undefined);
@@ -489,8 +511,7 @@ async function change() {
         }
     } finally {
         ghost?.remove();
-        if (port && portHeight !== null) port.style.minBlockSize = "";
-        for (const el of under) el.style.overflowAnchor = "";
+        if (body && bodyHeight !== null) body.style.minBlockSize = "";
         place.keep();
         for (const a of hidden) a.cancel();
         for (const el of under) fadeIn(el);
@@ -510,6 +531,27 @@ async function change() {
 .about-companion[data-veiled] {
     opacity: 0;
     visibility: hidden;
+}
+
+/* The page's scroll anchoring holds on to the card, never to what is inside
+ * it. A space change restyles and refills the body, and an anchor there is let
+ * go, so the picker's shorter plate over a phone's card (88 px for Kelvin) was
+ * taken by the hold's own scroll, which scores as a layout shift (0.098 with
+ * the reader in Mixing; the browser's own scores nothing). The reader's place
+ * inside the card is useReaderPlace's. */
+.about-pane :deep([data-space-facts]),
+.about-companion,
+.about-ghost-host {
+    overflow-anchor: none;
+}
+
+.about-ghost-host {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: 0;
+    block-size: 0;
+    contain: layout;
 }
 
 /* O1109 · about-pane (owner 2026-11-09: "the picker explanation pane is too
