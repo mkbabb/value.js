@@ -24,7 +24,7 @@ This release finishes the job 4.3.0 named: every CSS Color case in the Web Platf
 - **The README shows how to keep a mix inside sRGB.** `mixColors` answers what `color-mix()` answers: the mix in the space you name, not mapped into any gamut, so two sRGB colours mixed in OKLab can land outside sRGB. The colour section now shows `mapColorToGamut(mixed, "srgb")` for when the answer must be an sRGB colour; it keeps the mix's lightness and hue. No code changed. An OKLCh colour mixed in OKLab sits on OKLab's unit scale and paints the canonical OKLab → sRGB bytes, and a new test holds both, so a consumer can mix through the library instead of keeping its own matrix.
 - The README says what replaced `parseCSSSubValue`, `extractFunctions` and `color2Into`, which 4.0 removed. Each has a direct equivalent, so none is restored.
 - **Malformed input no longer takes exponential time.** A run of comments before a missing token was tried every way it could be split, and an unclosed `calc(`, `var(`, `if(` or `color-mix(` was read twice at each depth, so 116 characters could hold the parser for seconds; 4.3 has the same fault. Both are now linear.
-- The generated parser is smaller. Minified and gzipped, `grammar.js` is 15,149 bytes against 15,181, and `color.js` is 5,963 against 6,054. A bundle that imports only `parseCssColor` is 16,903 bytes against 18,988, and one that imports all of `/css` is 47,117 against 49,668.
+- The generated parser is smaller. Minified and gzipped, `grammar.js` is 15,112 bytes against 15,181, and `color.js` is 5,941 against 6,054. A bundle that imports only `parseCssColor` is 16,888 bytes against 18,988, and one that imports all of `/css` is 47,051 against 49,668.
 
 ## [4.3.0] — 2026-11-06
 

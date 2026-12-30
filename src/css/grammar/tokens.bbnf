@@ -48,6 +48,7 @@ string     = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/ ;
 // checked only at computed-value time (css-variables-1 §3), and a `()` block's in the stylesheet's texts.
 quoted     = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/ ;
 // A comment's parentheses and quotes pair with nothing. An unquoted `url( )` is one token (css-syntax-3 §4.3.6),
-// so a `/*` in it opens no comment.
-textGroup  = /(?<=(?<![\w-])url)\([^()"']*\)/i | "(" , textBody , ")" ;
-textBody   = ( /(?:[^()"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | textGroup ) * ;
+// so a `/*` in it opens no comment: each run of text that takes a comment looks back for one where it meets a `/*`
+// (999 characters at most, so a run of comments stays linear).
+textGroup  = "(" , textBody , ")" ;
+textBody   = ( /(?:[^()"'\/]+|\/(?:\*(?<!(?<![\w-])[uU][rR][lL]\(\s*[^()"'\s]{0,999})[\s\S]*?\*\/)?)+/ | quoted | textGroup ) * ;

@@ -40,6 +40,9 @@ describe("a comment stands for nothing (css-syntax-3 §4.3.2)", () => {
     it("an unquoted url is one token: a `/*` in it opens no comment", () =>
         expect(declarations("a { background: url(//a.b/*.png); height: 2px } /* the end */")).toEqual(["background: url(//a.b/*.png)", "height: 2px"]));
 
+    it("nor in a block a custom property holds", () =>
+        expect(declarations("a { --x: {a;url(//b/*.png)}; --y: [a;url( //b/*.png )] /* the end */ }")).toEqual(["--x: {a;url(//b/*.png)}", "--y: [a;url( //b/*.png )] /* the end */"]));
+
     it("nor beside a flag", () =>
         expect(declarations("a { background: url(//a.b/*.png) !important /* the end */ }")).toEqual(["background: url(//a.b/*.png) !"]));
 

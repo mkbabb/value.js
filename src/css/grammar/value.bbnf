@@ -20,11 +20,11 @@ customTop  = sp >> ( customRaw | commaList ) ? << sp ;
 // outside its strings is read as the raw token sequence it is — runs, strings and blocks whose
 // brackets pair (`customBlk`, shared with the stylesheet's `semiRun`) — kept whole as authored. Any
 // other value reads as `commaList`; `valueTop` (every standard property) still refuses a `;`.
-customRaw  = /(?=(?:[^;"'\/]|\/(?!\*)|\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')*;)/ , declRun ;
+customRaw  = /(?=(?:[^;"'\/]|\/(?!\*(?<!(?<![\w-])[uU][rR][lL]\(\s*[^()"'\s]{0,999}))|\/\*(?<!(?<![\w-])[uU][rR][lL]\(\s*[^()"'\s]{0,999})[^*]*\*+(?:[^\/*][^*]*\*+)*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')*;)/ , declRun ;
 // A `<declaration-value>`'s text: no `;` or `!` at its top level (css-syntax-3 §5.4.6), its blocks paired.
-declRun    = ( /(?:[^()[\]{};!"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | customBlk ) * ;
+declRun    = ( /(?:[^()[\]{};!"'\/]+|\/(?:\*(?<!(?<![\w-])[uU][rR][lL]\(\s*[^()"'\s]{0,999})[\s\S]*?\*\/)?)+/ | quoted | customBlk ) * ;
 customBlk  = "(" , blockRun , ")" | "[" , blockRun , "]" | "{" , blockRun , "}" ;
-blockRun   = ( /(?:[^()[\]{}"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | customBlk ) * ;
+blockRun   = ( /(?:[^()[\]{}"'\/]+|\/(?:\*(?<!(?<![\w-])[uU][rR][lL]\(\s*[^()"'\s]{0,999})[\s\S]*?\*\/)?)+/ | quoted | customBlk ) * ;
 commaList  = slashList , ( comma >> slashList ) * ;
 slashList  = spaceList , ( slash >> spaceList ) * ;
 spaceList  = valueTerm , ( termSep >> valueTerm ) * ;

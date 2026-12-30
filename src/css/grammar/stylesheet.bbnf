@@ -14,12 +14,12 @@
 // ── top-level lists ──────────────────────────────────────────────────────────────────
 //
 // A run takes a `/` with the comment it opens: what the comment holds separates nothing and opens nothing.
-commaRun   = ( /(?:[^(),"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | textGroup ) * ;
+commaRun   = ( /(?:[^(),"'\/]+|\/(?:\*(?<!(?<![\w-])[uU][rR][lL]\(\s*[^()"'\s]{0,999})[\s\S]*?\*\/)?)+/ | quoted | textGroup ) * ;
 commaItems = commaRun , ( "," >> commaRun ) * ;
 // A `[]` or `{}` block pairs too (css-syntax-3 §5.4.8): a custom property's `[a;b]` / `{a;b}` is one
 // declaration (`customBlk`, `value.bbnf`). A `[`/`{` no bracket closes is read alone,
 // as before: the item it sits in is then refused by its own reader.
-semiRun    = ( /(?:[^()[{;"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | textGroup | customBlk | /[[{]/ ) * ;
+semiRun    = ( /(?:[^()[{;"'\/]+|\/(?:\*(?<!(?<![\w-])[uU][rR][lL]\(\s*[^()"'\s]{0,999})[\s\S]*?\*\/)?)+/ | quoted | textGroup | customBlk | /[[{]/ ) * ;
 semiItems  = semiRun , ( ";" >> semiRun ) * ;
 spaceRun   = ( /(?:[^()\s"'\/]|\/(?!\*))+/ | quoted | textGroup ) + ;
 spaceItems = sp >> ( spaceRun << sp ) * ;
@@ -34,9 +34,8 @@ restText   = /[\s\S]+/ ? ;
 // one of three named faults: an unclosed comment, an unclosed block, or a prelude no `{`/`;` closes.
 comment      = /\/\*[\s\S]*?\*\// ;
 ruleGap      = ( /[\s;]+/ | comment ) * ;
-preludeRun   = ( /(?:[^{;()"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | textGroup ) * ;
-blockBody    = ( /(?:[^{}("'\/]+|\((?:(?<=(?<![\w-])url\()[^()"']*\))?|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | openQuote | "{" , blockBody , "}" ) * ;
-// Its `(` takes an unquoted `url( )` whole, as `textGroup` does (`tokens.bbnf`).
+preludeRun   = ( /(?:[^{;()"'\/]+|\/(?:\*(?<!(?<![\w-])[uU][rR][lL]\(\s*[^()"'\s]{0,999})[\s\S]*?\*\/)?)+/ | quoted | textGroup ) * ;
+blockBody    = ( /(?:[^{}"'\/]+|\/(?:\*(?<!(?<![\w-])[uU][rR][lL]\(\s*[^()"'\s]{0,999})[\s\S]*?\*\/)?)+/ | quoted | openQuote | "{" , blockBody , "}" ) * ;
 // A string a block body never closes runs to the end of input (the block is then unclosed).
 openQuote    = /["'][\s\S]*/ ;
 semiTail     = ";" ;
@@ -91,8 +90,8 @@ paramHead      = paramName , paramSyntax ? ;
 // The leaf's groups are the name, the value and the flag. Whitespace and comments may stand after the `!` and
 // after `important`; the value is read past its strings, urls and comments whole, so a `!` in one is no flag, and it
 // stops only at the `!` that is.
-declBody       = /(?!:)([^:\/]*(?:\/(?!\*)[^:\/]*)*)(?:\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/\s*)*:((?:[^!(\/"']+|\((?:(?<=(?<![\w-])url\()[^()"']*\))?|\/(?:\*[\s\S]*?\*\/)?|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|!(?!(?:\s|\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/)*important(?:\s|\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/)*$))*)(![\s\S]*)?/i ;
-declaration    = sp >> ( declBody ? ) ;
+declBody       = /(?!:)([^:\/]*(?:\/(?!\*)[^:\/]*)*)(?:\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/\s*)*:([^!]*$|(?:[^!\/"']+|\/(?:\*(?<!(?<![\w-])[uU][rR][lL]\(\s*[^()"'\s]{0,999})[\s\S]*?\*\/)?|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|!(?!(?:\s|\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/)*important(?:\s|\/\*[^*]*\*+(?:[^\/*][^*]*\*+)*\/)*$))*)(![\s\S]*)?/i ;
+declaration    = ( sp1 ? ) >> ( declBody ? ) ;
 // A comma list with its separators kept, so an empty item is found where it stands.
 listComma      = "," ;
 commaSpans     = commaRun , ( listComma , commaRun ) * ;
