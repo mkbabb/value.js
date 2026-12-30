@@ -505,11 +505,9 @@ async function change() {
             // The new space is whole: the look finishes its out at its own
             // speed, and the frame that ends it draws the new body's first
             // step in (a frame between them stood bare, 31 to 57 ms at a desk).
-            // An out that has already ended hands over here and now.
-            if (out.playState !== "finished") {
-                out.updatePlaybackRate(1);
-                await ended(out);
-            }
+            // An out that has already ended hands over in the next one.
+            if (out.playState !== "finished") out.updatePlaybackRate(1);
+            await ended(out);
         }
     } finally {
         // The look stands at nothing now. Taking it out restyles and lays out

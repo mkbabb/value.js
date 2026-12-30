@@ -83,7 +83,8 @@ const FRAME_MS = 1000 / 60;
  * Resolves in the frame that ends `out`: the frame it finishes in, or, where
  * frames run long, the last one before it would finish between two of them.
  * What follows in that frame's own work is drawn with it, so nothing is ever
- * painted between the two.
+ * painted between the two. An `out` already over resolves in the next frame,
+ * always from a frame's work, so a `fadeIn` after it has its first step drawn.
  */
 export function ended(out: Animation): Promise<void> {
     return new Promise((resolve) => {
@@ -98,7 +99,7 @@ export function ended(out: Animation): Promise<void> {
                 resolve();
             } else requestAnimationFrame(step);
         };
-        step();
+        requestAnimationFrame(step);
     });
 }
 
