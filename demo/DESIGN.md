@@ -970,12 +970,14 @@ case: a 0.01ms duration has no effect on a scroll timeline.
 
 **Glass's guard reaches glass alone (glass 11.1.1).** Glass's stilling rule is a plain declaration
 in its own last cascade layer, `reduced-motion`
-(`node_modules/@mkbabb/glass-ui/dist/styles/utilities/a11y-overrides.css`). It stills glass's own
-motion and every utility class, and it loses to any unlayered or inline rule; until 11.1.0 it was
-`!important` in `@layer components` and stilled the demo's own motion too. So:
+(`node_modules/@mkbabb/glass-ui/dist/styles/utilities/a11y-overrides.css`). At 11.4 it stills every
+layered keyframe animation and drops the travel from glass's own controls' transitions; it loses to
+any unlayered or inline rule, and it leaves other transitions alone, a `transition-transform`
+utility included. Until 11.1.0 it was `!important` in `@layer components` and stilled the demo's
+own motion too. So:
 
-- Every demo-owned motion is the demo's to bound under reduce, by R-1 or by its own `reduce` rule
-  that keeps the fade and drops the travel. A transform keyframe or transform transition that
+- Every demo-owned motion is the demo's to bound under reduce, by R-1, by its own `reduce` rule
+  that keeps the fade and drops the travel, or on a utility by `motion-reduce:transition-colors`. A transform keyframe or transform transition that
   relied on glass's guard is a defect.
 - A demo rule such as `transition: opacity 144ms` keeps its clock under reduce with no
   `!important`: under reduce an opacity, colour or ink change fades, never cuts (§ 1.1).

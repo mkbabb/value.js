@@ -34,7 +34,7 @@ config.global.stubs = {
 // jsdom ships no IntersectionObserver, and glass's Sheet and SegmentedTabs mount
 // one (11.2.0 on). Every browser has it, so the harness supplies one that never
 // reports; a suite that needs a report stubs its own.
-if (typeof window !== "undefined" && !("IntersectionObserver" in window)) {
+if (typeof window !== "undefined" && typeof globalThis.IntersectionObserver === "undefined") {
     class QuietIntersectionObserver {
         readonly root = null;
         readonly rootMargin = "0px";
