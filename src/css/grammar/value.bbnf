@@ -37,7 +37,7 @@ spaceList  = valueTerm , ( termSep >> valueTerm ) * ;
 // `[top]auto[stage]1fr[bottom]auto` (css-grid-2 §7.2 `<track-list>`).
 termSep    = /(?:\s|\/\*[\s\S]*?\*\/)+|(?=[:;])|(?<=[:;])|(?<=\))(?=[a-zA-Z_-][\w-]*\()|(?<=\])(?=[^\s,\/()\]:;])|(?<=[^\s,\/(\[:;])(?=\[)/ ;
 
-valueTerm  = colorCall | mixCall | varCall | urlCall | urlString | typeCall | mathCall | ifCall | call | numeric | string | lineNames | operator | identTerm | badTerm ;
+valueTerm  = colorCall | mixCall | varCall | urlCall | urlString | typeCall | mathCall | ifCall | call | numeric | string | lineNames | operator | urange | identTerm | badTerm ;
 // css-values-5 §5.1 `if()`: `if( [ <if-branch> ; ]* <if-branch> ;? )`. Here alone a `;` is a separator:
 // it stands only between branches (or ends the last), and a branch is read as a value list whose terms are
 // never a `;` (`ifTerm`), so a `;` inside a branch's own blocks (`f(a;b)`) and one before any branch stay
@@ -144,19 +144,19 @@ numeric    = /([+-]?(?:\d*\.\d+|\d+)(?:[eE][+-]?\d+)?)([%a-zA-Z-]*)(?![\w\\.])/ 
 // A `-` that starts an identifier (`-zπ`, `-\31`) is not the operator (css-syntax-3 §4.3.10).
 // A `;` is never an operator: `badTerm` reads it, to refuse it.
 operator   = /<=|>=|==|!=|[+*<>=:]|-(?![\w\u0080-\uffff\\-])/ ;
+// A css-syntax-3 §7.1 `<urange>` (css-fonts-4 §4.5 `unicode-range`), read before an identifier:
+// `U+` (either case), hex digits, `?` wildcards, and an optional `-` and hex digits (`U+0025-00FF`,
+// `U+4??`), with comments between its tokens (css-syntax-3 §4: a comment is no token, so §7.1 reads the
+// text around it). Its groups are the digits, the wildcards and the end's digits. The action
+// (`src/css/bbnf/value.ts` `urangeValue`) holds a side to one to six digits, refuses a ranged `?`, a
+// start above the end and an end above U+10FFFF, and spells the range canonically (CSSOM: upper-case,
+// no leading zeros, `?` expanded).
+urange     = /[uU](?:\/\*[\s\S]*?\*\/)*\+(?:\/\*[\s\S]*?\*\/)*([\da-fA-F]*)((?:(?:\/\*[\s\S]*?\*\/)*\?)*)(?:(?:\/\*[\s\S]*?\*\/)*-([\da-fA-F]+))?(?![\w?\\-])/ ;
 // An identifier's code points (css-syntax-3 §4.2 ident-start / ident code point, §4.3.11): ASCII
 // letters, `_`, digits after the start, `-`, any non-ASCII code point (`-zπ`), and an escape — a hex
 // escape of one to six digits with one optional whitespace it consumes (`\31 st`), or any other
 // escaped code point (§4.3.7). The escape is kept as authored.
-// Its first alternative reads a css-syntax-3 §7.1 `<urange>` (css-fonts-4 §4.5 `unicode-range`):
-// `U+` (either case), hex digits, `?` wildcards, and an optional `-` and hex digits (`U+0025-00FF`,
-// `U+4??`), with comments between its tokens (css-syntax-3 §4: a comment is no token, so §7.1 reads the
-// text around it). Its groups are the digits, the wildcards and the end's digits, or the
-// identifier. The action (`src/css/bbnf/value.ts` `urangeValue`) holds a side to one to six digits,
-// refuses a ranged `?`, a start above the end and an end above U+10FFFF, and spells the range
-// canonically (CSSOM: upper-case, no leading zeros, `?` expanded). One alternation, not a rule of its
-// own, because it compiles smaller.
-identTerm  = /[uU](?:\/\*[\s\S]*?\*\/)*\+(?:\/\*[\s\S]*?\*\/)*([\da-fA-F]*)((?:(?:\/\*[\s\S]*?\*\/)*\?)*)(?:(?:\/\*[\s\S]*?\*\/)*-([\da-fA-F]+))?(?![\w?\\-])|((?:[-_a-zA-Z\u0080-\uffff]|\\(?:[\da-fA-F]{1,6}[ \t\n\r\f]?|[^\n\r\f\da-fA-F]))(?:[-_a-zA-Z\d\u0080-\uffff]|\\(?:[\da-fA-F]{1,6}[ \t\n\r\f]?|[^\n\r\f\da-fA-F]))*)(?![\w(\\-])/ ;
+identTerm  = /(?:[-_a-zA-Z\u0080-\uffff]|\\(?:[\da-fA-F]{1,6}[ \t\n\r\f]?|[^\n\r\f\da-fA-F]))(?:[-_a-zA-Z\d\u0080-\uffff]|\\(?:[\da-fA-F]{1,6}[ \t\n\r\f]?|[^\n\r\f\da-fA-F]))*(?![\w(\\-])/ ;
 // css-grid-2 §7.2 `<line-names> = '[' <custom-ident>* ']'` (`grid-template-columns: [rail] 1fr [end]`):
 // a `[]` simple block (css-syntax-3 §5.4.8) holding only whitespace-separated identifiers — never a
 // general `[]` block (`[1px]`, `[a, b]`, `["a"]`, `[[a]]` stay refused). One term, whose action spells
@@ -168,7 +168,7 @@ lineName   = /(?:-?[a-zA-Z_\u0080-\uffff]|--)[\w\u0080-\uffff-]*/ ;
 // A single scalar — `parseCssScalar`: a colour, a number with its unit, a string, an
 // operator token or a keyword.
 scalarTop  = sp >> scalarTerm << sp ;
-scalarTerm = colorMix | lightDark | contrastColor | colorCall | numeric | string | operator | identTerm ;
+scalarTerm = colorMix | lightDark | contrastColor | colorCall | numeric | string | operator | urange | identTerm ;
 
 // ── keyframe selectors ────────────────────────────────────────────────────────────
 keyframeSelector = sp >> ( selectorKeyword | selectorNamed | percentage ) << sp ;

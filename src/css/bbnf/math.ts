@@ -229,6 +229,8 @@ export const mathActions = {
     number: { kind: "map", fn: numberQuantity },
     percentage: { kind: "map", fn: percentageQuantity },
     angle: { kind: "groups", fn: tokenQuantity },
+    channel: { kind: "groups", fn: (digits: string, unit: string): Numeric =>
+        unit === "" ? numberQuantity(digits) : unit === "%" ? percentageQuantity(digits) : tokenQuantity(digits, unit) },
     dimension: { kind: "groups", fn: tokenQuantity },
     none: { kind: "map", fn: (): NoneToken => NONE },
     //  `sibling-index()` / `sibling-count()` (css-values-5 §8) read here too: a number the element decides.

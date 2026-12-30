@@ -13,17 +13,14 @@
 
 // ── top-level lists ──────────────────────────────────────────────────────────────────
 //
-// A `/`, with the comment it opens: what the comment holds separates nothing and opens nothing.
-slashRun   = /\/(?:\*[\s\S]*?\*\/)?/ ;
-commaRun   = ( /[^(),"'\/]+/ | quoted | textGroup | slashRun ) * ;
+// A run takes a `/` with the comment it opens: what the comment holds separates nothing and opens nothing.
+commaRun   = ( /(?:[^(),"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | textGroup ) * ;
 commaItems = commaRun , ( "," >> commaRun ) * ;
 // A `[]` or `{}` block pairs too (css-syntax-3 §5.4.8): a custom property's `[a;b]` / `{a;b}` is one
 // declaration (`customBlk`, `value.bbnf`). A `[`/`{` no bracket closes is read alone,
 // as before: the item it sits in is then refused by its own reader.
-// A comment stands for nothing (css-syntax-3 §4.3.2): its `;` separates nothing, and one that leads an
-// item is no part of it (`/* note */ color: red`).
-semiRun    = ( /[^()[{;"'\/]+/ | quoted | textGroup | customBlk | slashRun | /[[{]/ ) * ;
-semiItems  = sp >> semiRun , ( ";" >> sp >> semiRun ) * ;
+semiRun    = ( /(?:[^()[{;"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | textGroup | customBlk | /[[{]/ ) * ;
+semiItems  = semiRun , ( ";" >> semiRun ) * ;
 spaceRun   = ( /[^()\s"']+/ | quoted | textGroup ) + ;
 spaceItems = ws >> ( spaceRun << ws ) * ;
 // The trailing text of a production, possibly empty (`?`: a regex leaf fails at end of input).
@@ -37,8 +34,8 @@ restText   = /[\s\S]+/ ? ;
 // one of three named faults: an unclosed comment, an unclosed block, or a prelude no `{`/`;` closes.
 comment      = /\/\*[\s\S]*?\*\// ;
 ruleGap      = ( /[\s;]+/ | comment ) * ;
-preludeRun   = ( /[^{;()"'\/]+/ | quoted | textGroup | slashRun ) * ;
-blockBody    = ( /[^{}"'\/]+/ | quoted | slashRun | openQuote | "{" , blockBody , "}" ) * ;
+preludeRun   = ( /(?:[^{;()"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | textGroup ) * ;
+blockBody    = ( /(?:[^{}"'\/]+|\/(?:\*[\s\S]*?\*\/)?)+/ | quoted | openQuote | "{" , blockBody , "}" ) * ;
 // A string a block body never closes runs to the end of input (the block is then unclosed).
 openQuote    = /["'][\s\S]*/ ;
 semiTail     = ";" ;
@@ -88,11 +85,12 @@ paramSyntax    = /\s+/ >> /[^\n]+/ ;
 paramHead      = paramName , paramSyntax ? ;
 
 // ── declarations (css-syntax-3 §5.4.6) ────────────────────────────────────────────────
-// `name: value !important?` — the name is the text before the first `:`.
-declName       = /(?:(?!\/\*)[^:])+/ ;
-declValue      = /(?:(?!!\s*important\s*$)[\s\S])+/i ? ;
-declImportant  = /!\s*important\s*$/i ;
-declaration    = declName , sp >> ":" , declValue , declImportant ? ;
+// `name: value !important?` — the name is the text before the first `:`. A comment before it is no part of
+// it (`/* note */ color: red`), and comments alone are no declaration.
+// The leaf's groups are the name, the value and the flag.
+declComments   = /(?:\/\*[\s\S]*?\*\/\s*)+/ ? ;
+declBody       = /(?!:)([^:\/]*(?:\/(?!\*)[^:\/]*)*)(?:\/\*[\s\S]*?\*\/\s*)*:((?:[^!]+|!(?!\s*important\s*$))*)(!\s*important\s*$)?/i ;
+declaration    = declComments >> ( declBody ? ) ;
 // A comma list with its separators kept, so an empty item is found where it stands.
 listComma      = "," ;
 commaSpans     = commaRun , ( listComma , commaRun ) * ;

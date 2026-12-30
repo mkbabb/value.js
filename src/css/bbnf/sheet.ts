@@ -65,9 +65,12 @@ export const functionParam = (row: string): Readonly<{ head: string; default?: s
 export const paramHead = (head: string): Readonly<{ name: string; syntax?: string }> | null =>
     answer<{ name: string; syntax?: string }>(E.paramHead(head));
 
-/** One declaration: `name: value !important?` (a standard name lowercased, a `--*` name kept as authored; value trimmed, flag removed). */
-export const declaration = (row: string): Readonly<{ name: string; value: string; important: boolean }> | null =>
-    answer<{ name: string; value: string; important: boolean }>(E.declaration(row));
+type DeclarationParts = Readonly<{ name: string; value: string; important: boolean }>;
+/**
+ * One declaration: `name: value !important?` (a standard name lowercased, a `--*` name kept as authored; value
+ * trimmed, flag removed). `undefined` where the text holds comments alone, `null` where it is no declaration.
+ */
+export const declaration = (row: string): DeclarationParts | undefined | null => answer<DeclarationParts | undefined>(E.declaration(row));
 
 /**
  * The offset of the comma that closes an EMPTY item of a top-level comma list (the comma after

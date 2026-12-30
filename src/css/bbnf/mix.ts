@@ -68,8 +68,6 @@ const POWERLESS: Readonly<Partial<Record<CssColorSpace, (b: number, c: number) =
 export function placeIn(color: CssColor, space: CssColorSpace): Placed {
     const source = color.channels as Readonly<Ch3>;
     if (color.space === space) return { ch: [...source], alpha: color.alpha };
-    const src = [...categories(color.space)];
-    const dst = [...categories(space)];
     const ch = [...convert(color.space, space, source.map((v) => (v === "none" ? 0 : v)))] as Ch3;
     const hue = hueOf(space);
     if (space === "hsl" && (ch[1] as number) < 0) {
@@ -84,6 +82,9 @@ export function placeIn(color: CssColor, space: CssColorSpace): Placed {
             if (space !== "hwb") ch[1] = 0;
         }
     }
+    if (!source.includes("none")) return { ch, alpha: color.alpha };
+    const src = [...categories(color.space)];
+    const dst = [...categories(space)];
     src.forEach((cat, i) => { if (cat !== " " && source[i] === "none" && dst.includes(cat)) ch[dst.indexOf(cat)] = "none"; });
     const rest = src.flatMap((cat, i) => (cat === " " || !dst.includes(cat) ? [source[i]] : []));
     if (rest.length > 0 && rest.every((v) => v === "none")) dst.forEach((cat, j) => { if (cat === " " || !src.includes(cat)) ch[j] = "none"; });

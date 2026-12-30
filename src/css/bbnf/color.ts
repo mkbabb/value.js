@@ -112,17 +112,17 @@ type Channels = readonly [Component, Component, Component, Component | undefined
  * factory. The first refusal wins, in source order; a factory's refusal is a syntax refusal.
  */
 function build([a, b, c, alpha]: Channels, readings: readonly [Reading, Reading, Reading], alphaReading: Reading, factory: Factory): ColorNode {
-    const values: (Channel | ColorNode)[] = [
-        readChannel(a, readings[0]), readChannel(b, readings[1]), readChannel(c, readings[2]),
-        alpha === undefined ? 1 : readChannel(alpha, alphaReading),
-    ];
-    const refused = values.find((v): v is ColorNode => typeof v === "object");
-    if (refused !== undefined) return refused;
-    const [x, y, z, w] = values as [Channel, Channel, Channel, Channel];
+    const x = readChannel(a, readings[0]);
+    if (typeof x === "object") return x;
+    const y = readChannel(b, readings[1]);
+    if (typeof y === "object") return y;
+    const z = readChannel(c, readings[2]);
+    if (typeof z === "object") return z;
+    const w = alpha === undefined ? 1 : readChannel(alpha, alphaReading);
+    if (typeof w === "object") return w;
     const made = factory(x, y, z, w);
     return made.ok ? colorNode(made.value) : invalid(made.error.code);
 }
-
 
 /**
  * A hex colour's digits (css-color-4 §5.2) as its `rgb` colour: the digits are read ONCE as one integer and
@@ -169,39 +169,55 @@ const predefined = (space: string, parts: Channels): ColorNode =>
  * channels to 0..1), and the readings and factory its own function would apply.
  */
 type RelativeFn = Readonly<{ names: string; readings: Readings; factory: Factory; scale?: readonly [number, number, number] }>;
+/** A function of three channels: how a relative colour reads it, and where they differ, how the function itself does. */
+type ChannelFn = RelativeFn & Readonly<{ space: CssColorSpace; own?: Readings; legacy?: Readings }>;
 //  A relative sRGB-family colour is not clamped to the sRGB gamut: its origin may lie outside it, and it
-//  serializes as `color(srgb …)` there (css-color-5 §4.2; WPT color-computed-relative-color.html).
+//  serializes as `color(srgb …)` there (css-color-5 §4.2; WPT color-computed-relative-color.html). `rgb()`,
+//  `hsl()` and `hwb()` themselves clamp (§5.1, §7, §8); `rgb()` and `hsl()` alone have a comma form.
 const RGB_OPEN: Reading = { percent: 255, number: 1 };
 const UNIT_OPEN: Reading = { percent: 1, numberIsPercent: true };
-const RELATIVE = {
-    rgb: { names: "rgb", readings: [RGB_OPEN, RGB_OPEN, RGB_OPEN], factory: rgb },
-    hsl: { names: "hsl", readings: [HUE, UNIT_OPEN, UNIT_OPEN], factory: hsl, scale: [1, 100, 100] },
-    hwb: { names: "hwb", readings: [HUE, UNIT_OPEN, UNIT_OPEN], factory: hwb, scale: [1, 100, 100] },
-    lab: { names: "lab", readings: [LAB_L, LAB_AB, LAB_AB], factory: lab },
-    lch: { names: "lch", readings: [LAB_L, LCH_C, HUE], factory: lch },
-    oklab: { names: "lab", readings: [OK_L, OK_AB, OK_AB], factory: oklab },
-    oklch: { names: "lch", readings: [OK_L, OK_C, HUE], factory: oklch },
-} as const satisfies Partial<Record<CssColorSpace, RelativeFn>>;
+const SRGB: Readings = [RGB, RGB, RGB];
+const HUE_UNITS: Readings = [HUE, UNIT, UNIT];
+const HUE_OPEN: Readings = [HUE, UNIT_OPEN, UNIT_OPEN];
+const PERCENTS = [1, 100, 100] as const;
+const RGB_FN: ChannelFn = { space: "rgb", names: "rgb", readings: [RGB_OPEN, RGB_OPEN, RGB_OPEN], factory: rgb, own: SRGB, legacy: SRGB };
+const HSL_FN: ChannelFn = { space: "hsl", names: "hsl", readings: HUE_OPEN, factory: hsl, scale: PERCENTS, own: HUE_UNITS, legacy: [HUE, UNIT_PCT, UNIT_PCT] };
+const HWB_FN: ChannelFn = { space: "hwb", names: "hwb", readings: HUE_OPEN, factory: hwb, scale: PERCENTS, own: HUE_UNITS };
+const LAB_FN: ChannelFn = { space: "lab", names: "lab", readings: [LAB_L, LAB_AB, LAB_AB], factory: lab };
+const LCH_FN: ChannelFn = { space: "lch", names: "lch", readings: [LAB_L, LCH_C, HUE], factory: lch };
+const OKLAB_FN: ChannelFn = { space: "oklab", names: "lab", readings: [OK_L, OK_AB, OK_AB], factory: oklab };
+const OKLCH_FN: ChannelFn = { space: "oklch", names: "lch", readings: [OK_L, OK_C, HUE], factory: oklch };
+/** `channelHead` admits exactly these names, in either case: the letters that tell them apart choose the function, so no name is copied. */
+function channelHead(head: string): ChannelFn {
+    const letter = (i: number) => String.fromCharCode(head.charCodeAt(i) | 32);
+    switch (letter(0)) {
+        case "r": return RGB_FN;
+        case "h": return letter(1) === "s" ? HSL_FN : HWB_FN;
+        case "l": return letter(1) === "a" ? LAB_FN : LCH_FN;
+        default: return letter(3) === "a" ? OKLAB_FN : OKLCH_FN;
+    }
+}
+const isType = (type: string, c: Component): boolean => c.kind === "quantity" && c.type === type;
 
-/** `rgb()`, `hsl()` and `hwb()` clamp to the sRGB gamut (§5.1, §7, §8); only a relative colour may leave it. */
-const CLAMPED: Readonly<{ rgb: Readings } & Partial<Record<CssColorSpace, Readings>>> = {
-    rgb: [RGB, RGB, RGB], hsl: [HUE, UNIT, UNIT], hwb: [HUE, UNIT, UNIT],
-};
-const isType = (type: string) => (c: Component | undefined): boolean => c?.kind === "quantity" && c.type === type;
+/** A sequence's parts, as against a record an action built. `Array.isArray` is the check an engine compiles to a tag test. */
+const isParts = Array.isArray as (value: unknown) => value is readonly unknown[];
+/** A relative colour's parts: its origin, then its components. */
+type Relative = Readonly<{ from: ColorNode | Numeric; comps: Channels }>;
+/** The comma form's later parts, marked apart from the modern form's. */
+type Tail = readonly [Component, Component, Component | undefined];
+type LegacyTail = Readonly<{ legacy: Tail }>;
 
 /** `rgb()`/`rgba()`, `hsl()`/`hsla()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()` over three channels and an alpha. */
-function channelFn([head, parts]: readonly [string, Channels | Readonly<{ legacy: Channels }>]): ColorNode {
-    const name = head.toLowerCase();
-    const space = (name === "rgba" ? "rgb" : name === "hsla" ? "hsl" : name) as keyof typeof RELATIVE;
-    const { readings, factory } = RELATIVE[space];
-    if (!("legacy" in parts)) return build(parts, CLAMPED[space] ?? readings, ALPHA, factory);
-    const { legacy } = parts;
-    const channels = legacy.slice(0, 3);
-    //  No `none`; in rgb() no number beside a percentage (§5.1), in hsl() no bare number but the hue (§7).
-    if (legacy.some((c) => c?.kind === "none")) return invalid("color");
-    if (space === "hsl") return build(legacy, [HUE, UNIT_PCT, UNIT_PCT], ALPHA, factory);
-    return space !== "rgb" || channels.some(isType("percentage")) && channels.some(isType("number")) ? invalid("color")
-        : build(legacy, CLAMPED.rgb, ALPHA, factory);
+function channelFn([fn, parsed]: readonly [ChannelFn, Relative | readonly [Component, Tail | LegacyTail]]): ColorNode {
+    if (!isParts(parsed)) return relativeColor(parsed, fn.space, fn);
+    const [first, tail] = parsed;
+    if (isParts(tail)) return build([first, tail[0], tail[1], tail[2]], fn.own ?? fn.readings, ALPHA, fn.factory);
+    const [second, third, alpha] = tail.legacy;
+    const parts: Channels = [first, second, third, alpha];
+    const has = (type: string) => isType(type, first) || isType(type, second) || isType(type, third);
+    //  No `none`; in rgb() no number beside a percentage (§5.1).
+    if (fn.legacy === undefined || parts.some((c) => c?.kind === "none") || fn.space === "rgb" && has("percentage") && has("number")) return invalid("color");
+    return build(parts, fn.legacy, ALPHA, fn.factory);
 }
 
 /**
@@ -213,15 +229,9 @@ function channelFn([head, parts]: readonly [string, Channels | Readonly<{ legacy
  * (`currentcolor`, a system colour, `var()`, `light-dark()`) keeps `color_context_required`; a refused
  * origin refuses (X.P.W10 `.r10`).
  */
-function relativeColor([name, origin, [named, ...comps]]: readonly [string, ColorNode | Numeric, readonly [string | undefined, Component, Component, Component, Component | undefined]]): ColorNode {
+function relativeColor({ from: origin, comps }: Relative, space: CssColorSpace, fn: RelativeFn): ColorNode {
     const from = asColorNode(origin);
     if (from.kind !== "color") return from;
-    //  Only `color()` names a space, and it always does (§4.10).
-    if ((name === "color") !== (named !== undefined)) return invalid("<color>");
-    const space = spaceOf((named ?? name).toLowerCase());
-    const fn: RelativeFn = named === undefined ? RELATIVE[space as keyof typeof RELATIVE]
-        : { names: space.startsWith("xyz") ? "xyz" : "rgb", readings: COLOR_FNS, factory: PREDEFINED[space] as Factory,
-            ...(space === "rgb" ? { scale: [1 / 255, 1 / 255, 1 / 255] as const } : {}) };
     const { ch, alpha } = placeIn(from.color, space);
     const bound = new Map<string, Channel>([["alpha", alpha], ...ch.map((v, i): [string, Channel] =>
         [fn.names.charAt(i), v === "none" ? v : v * (fn.scale?.[i] ?? 1)])]);
@@ -235,6 +245,15 @@ function relativeColor([name, origin, [named, ...comps]]: readonly [string, Colo
     //  An omitted alpha is the origin's (`/ alpha`).
     return build([read(a), read(b), read(c), given === undefined ? alpha === "none" ? NONE : quantity("number", alpha) : read(given)],
         fn.readings, ALPHA, fn.factory);
+}
+
+/** `color(from <color> <space> …)`: a relative colour in the space it names. */
+function spaceRelative([from, named, comps]: readonly [ColorNode | Numeric, string, Channels]): ColorNode {
+    const space = spaceOf(named.toLowerCase());
+    return relativeColor({ from, comps }, space, {
+        names: space.startsWith("xyz") ? "xyz" : "rgb", readings: COLOR_FNS, factory: PREDEFINED[space] as Factory,
+        ...(space === "rgb" ? { scale: [1 / 255, 1 / 255, 1 / 255] as const } : {}),
+    });
 }
 
 /**
@@ -299,12 +318,14 @@ const mixItem = (color: ColorNode | Numeric, percent: Numeric | undefined): MixI
  */
 export const colorActions = {
     channelFn: { kind: "map", fn: channelFn },
-    legacy: { kind: "map", fn: (parts: Channels) => ({ legacy: parts }) },
-    colorFn: { kind: "map", fn: ([space, a, b, c, alpha]: readonly [string, ...Channels]) => predefined(space, [a, b, c, alpha]) },
+    channelColor: { kind: "map", fn: channelFn },
+    channelHead: { kind: "map", fn: channelHead },
+    legacy: { kind: "map", fn: (tail: Tail): LegacyTail => ({ legacy: tail }) },
+    spaceChannels: { kind: "map", fn: ([space, a, b, c, alpha]: readonly [string, ...Channels]) => predefined(space, [a, b, c, alpha]) },
     hex: { kind: "map", fn: hexColor },
     colorKeyword: { kind: "map", fn: keywordColor },
-    relativeHead: { kind: "groups", fn: (alias: string | undefined, name: string) => (alias ?? name).toLowerCase() },
-    relativeColor: { kind: "map", fn: relativeColor },
+    relative: { kind: "map", fn: ([from, comps]: readonly [ColorNode | Numeric, Channels]): Relative => ({ from, comps }) },
+    spaceRelative: { kind: "map", fn: spaceRelative },
     contrastColor: { kind: "map", fn: contrastColor },
     lightDark: { kind: "map", fn: ([light, dark]: readonly [ColorNode | Numeric, ColorNode | Numeric]): ColorNode =>
         [asColorNode(light), asColorNode(dark)].find((n) => n.kind === "invalid") ?? CONTEXT_NODE },

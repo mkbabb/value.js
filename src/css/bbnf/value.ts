@@ -262,8 +262,8 @@ const leafCallValue = (name: string, arg: string): ValueNode =>
 const lineNamesValue = (names: readonly string[]): CssScalar => keyword(`[${names.join(" ")}]`);
 
 /**
- * A `<urange>` (css-syntax-3 §7.1; css-fonts-4 §4.5 `unicode-range`), as `value.bbnf` `identTerm`'s first
- * alternative captured it: the start's digits, its `?` wildcards, the end's digits. Refused unless each side
+ * A `<urange>` (css-syntax-3 §7.1; css-fonts-4 §4.5 `unicode-range`), as `value.bbnf`
+ * `urange` captured it: the start's digits, its `?` wildcards, the end's digits. Refused unless each side
  * holds one to six digits, no `?` stands in a range, and start ≤ end ≤ U+10FFFF (a `?` reads `0` in the
  * start, `F` in the end). Spelled as CSSOM serializes a `<urange>`: `U+`, upper-case hex without leading
  * zeros, and `-end` when the end differs (`u+0a??` → `U+A00-AFF`). X.P.W8 `.f`; X.P.W10 `.s10`.
@@ -403,8 +403,8 @@ export const valueActions = {
     numeric: { kind: "groups", fn: numericScalar },
     string: { kind: "map", fn: keyword },
     operator: { kind: "map", fn: keyword },
-    identTerm: { kind: "groups", fn: (digits: string | undefined, wildcards: string, last: string | undefined, ident: string): ValueNode =>
-        (digits === undefined ? identScalar(ident, keywordColor) : urangeValue(digits, wildcards, last)) },
+    urange: { kind: "groups", fn: urangeValue },
+    identTerm: { kind: "map", fn: (ident: string) => identScalar(ident, keywordColor) },
     colorCall: { kind: "map", fn: colorScalar },
     //  `color-mix()` / `light-dark()` stand in a scalar position as colours (their node, unwrapped).
     scalarTerm: { kind: "map", fn: (v: ValueNode | ColorNode) =>

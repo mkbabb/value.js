@@ -21,7 +21,7 @@ This release finishes the job 4.3.0 named: every CSS Color case in the Web Platf
 - **`safeAccentColor` stops its search at the byte, and is about twice as fast where it walks.** Its two WCAG bisections ran a fixed 32 halvings each. A colour on screen is its `toRgba8` bytes, so the walk now stops once the passing and the failing ends paint the same bytes, or paint neighbouring bytes whose own byte ratio already fails the floor; 32 is still the most it takes. Over a seeded corpus of 40,000 accents, surfaces and floors, every answer paints the same bytes as before, clears the same floor and refuses in the same cases. The answer's lightness can differ from 4.3.0's below one byte step, so its `serializeCssColor` text can differ in the trailing digits while the colour painted is the same. `contrastInk` and every caller of `safeAccentColor` gain the same speed.
 - **The README shows how to keep a mix inside sRGB.** `mixColors` answers what `color-mix()` answers: the mix in the space you name, not mapped into any gamut, so two sRGB colours mixed in OKLab can land outside sRGB. The colour section now shows `mapColorToGamut(mixed, "srgb")` for when the answer must be an sRGB colour; it keeps the mix's lightness and hue. No code changed. An OKLCh colour mixed in OKLab sits on OKLab's unit scale and paints the canonical OKLab → sRGB bytes, and a new test holds both, so a consumer can mix through the library instead of keeping its own matrix.
 - The README says what replaced `parseCSSSubValue`, `extractFunctions` and `color2Into`, which 4.0 removed. Each has a direct equivalent, so none is restored.
-- The generated parser is smaller. Minified and gzipped, `grammar.js` is 14,966 bytes against 15,181, and `color.js` is 5,560 against 6,054. A bundle that imports only `parseCssColor` is 16,319 bytes against 18,988, and one that imports all of `/css` is 46,342 against 49,668.
+- The generated parser is smaller. Minified and gzipped, `grammar.js` is 15,019 bytes against 15,181, and `color.js` is 5,791 against 6,054. A bundle that imports only `parseCssColor` is 16,720 bytes against 18,988, and one that imports all of `/css` is 46,820 against 49,668.
 
 ## [4.3.0] — 2026-11-06
 
@@ -548,7 +548,7 @@ suite stays green).
 
 ## [0.13.0] — 2026-06-16 (N · the kf-K-dispatched grammar fold — N.W11.D + N.W11′)
 
-The two net-new grammars the keyframes.js-K frontier dispatched (`GRAMMAR-FOLD.md`,
+The two net-new grammars the keyframes.js-K frontier dispatched (``grammar.js` is 15,019 bytes against 15,181, and `color.js` is 5,791 against 6,054. A bundle that imports only `parseCssColor` is 16,720 bytes against 18,988, and one that imports all of `/css` is 46,820 against 49,668.MAR-FOLD.md`,
 ratified 2026-06-15), shipped jointly in the N R2 library track. Both were
 born-RED at 0.12.0 (the symbols were absent across `src/` and `dist/`); they
 resolve and their gate laws hold at this cut. Library-only — zero demo coupling,

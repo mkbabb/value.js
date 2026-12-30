@@ -12,34 +12,40 @@
 // `@mkbabb/value.js/color` publishes without the value and stylesheet productions.
 colorTop = sp >> color << sp ;
 
-color = colorMix | lightDark | contrastColor | relativeColor | channelFn | colorFn | varFn | hex | colorKeyword ;
+color = colorMix | lightDark | contrastColor | channelColor | spaceColor | varFn | hex | colorKeyword ;
 
 // ── components (css-color-4 §4.1) ────────────────────────────────────────────────
 // A channel's token. Which types a position admits (an <angle> only as a hue, no percentage there) is the
 // function's reading rule, applied with its scales (`src/css/bbnf/color.ts` `readChannel`).
-component  = mathFn | percentage | angle | number | none ;
-alphaValue = mathFn | percentage | number | none ;
-alphaTail  = ( slash >> alphaValue ) ? ;
+component  = mathFn | channel | none ;
+channel    = /([+-]?(?:\d*\.\d+|\d+(?!\.\d))(?:e[+-]?\d+)?)(%|(?:deg|grad|rad|turn)(?![\w-])|(?![\w%\\]))/i ;
+alphaTail  = ( slash >> component ) ? ;
 
 // ── rgb() §5 · hsl() §7 · hwb() §8 · lab()/lch() §9.1–§9.2 · oklab()/oklch() §9.3–§9.4 ──────
 // Three channels and an alpha: space-separated, or in rgb() and hsl() the comma-separated legacy form,
 // which admits neither `none` nor a mix of numbers and percentages (KFA-14; css-color-4's changelog: "Made
 // explicit that legacy forms do not support none"). The action holds the legacy form to those two rules.
-channelFn = /(?:rgba?|hsla?|hwb|(?:ok)?l(?:ab|ch))(?=\()/i , /\(\s*/ >> ( modern | legacy ) << close ;
-modern    = component , sp >> component , sp >> component , alphaTail ;
-legacy    = component , comma >> component , comma >> component , ( comma >> alphaValue ) ? ;
+channelFn   = channelHead , channels << close ;
+channelHead = /(?:rgba?|hsla?|hwb|(?:ok)?l(?:ab|ch))\(\s*/i ;
+channels    = component , ( modern | legacy ) ;
+modern      = sp >> component , sp >> component , alphaTail ;
+legacy      = comma >> component , comma >> component , ( comma >> component ) ? ;
 
 // ── color() — §10, the predefined spaces (display-p3-linear included) ─────────────
-colorFn    = /color\(\s*/i >> colorSpace , sp1 >> component , sp >> component , sp >> component , alphaTail << close ;
-colorSpace = /(?:srgb-linear|srgb|display-p3-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz-d50|xyz-d65|xyz)(?![\w-])/i ;
+colorFn       = spaceHead >> spaceChannels << close ;
+spaceHead     = /color\(\s*/i ;
+spaceChannels = colorSpace , sp1 >> component , sp >> component , sp >> component , alphaTail ;
+colorSpace    = /(?:srgb-linear|srgb|display-p3-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz-d50|xyz-d65|xyz)(?![\w-])/i ;
 
-// ── relative colour — css-color-5 §4: `<fn>(from <color> …)` ───────────────────────
+// ── the same functions where a colour is resolved, a relative one too — css-color-5 §4: `<fn>(from <color> …)` ──
 // Its action resolves it against its origin (`src/css/bbnf/color.ts`); a context origin answers
-// `color_context_required`. The head captures the function's name; only `color()` names a space.
-relativeColor = relativeHead , sp1 >> color , relativeTail << close ;
-relativeHead  = /(?:(rgb|hsl)a?|(hwb|lab|lch|oklab|oklch|color))\(\s*from(?![\w-])/i ;
-relativeTail  = ( sp1 >> colorSpace ) ? , sp1 >> relativeComp , sp >> relativeComp , sp >> relativeComp ,
-                ( slash >> relativeComp ) ? ;
+// `color_context_required`. `color()` alone names a space, and always does.
+channelColor  = channelHead , ( relative | channels ) << close ;
+spaceColor    = spaceHead >> ( spaceRelative | spaceChannels ) << close ;
+relative      = fromColor , relativeTail ;
+spaceRelative = fromColor , sp1 >> colorSpace , relativeTail ;
+fromColor     = /from(?![\w-])/i >> sp1 >> color ;
+relativeTail  = sp1 >> relativeComp , sp >> relativeComp , sp >> relativeComp , ( slash >> relativeComp ) ? ;
 relativeComp  = component | calcKeyword ;
 
 // ── color-mix() — css-color-5 §3 ────────────────────────────────────────────────

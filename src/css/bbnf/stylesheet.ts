@@ -106,9 +106,6 @@ export const stylesheetActions = {
     // Declarations.
     // A standard property name is ASCII case-insensitive (folded); a custom property name
     // (`--*`) is case-sensitive and kept as authored (css-variables-1 §2: `--Foo` ≠ `--foo`).
-    declName: { kind: "map", fn: (token: string) => declarationName(token.trim()) },
-    declValue: { kind: "text", fn: trim },
-    declImportant: { kind: "map", fn: (): true => true },
-    declaration: { kind: "map", fn: ([name, , value, important]: readonly [string, string, string, true | undefined]) =>
-        ({ name, value, important: important === true }) },
+    declBody: { kind: "groups", fn: (name: string, value: string, flag: string | undefined) =>
+        ({ name: declarationName(name.trim()), value: value.trim(), important: flag !== undefined }) },
 } as const satisfies Partial<Actions>;
