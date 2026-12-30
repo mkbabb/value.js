@@ -87,9 +87,6 @@ const FRAME_MS = 1000 / 60;
  * clock left running through it had the body whole in the frame after: a cut
  * (e2e at a desk under load: one frame at nothing, the next 368 ms later at
  * full strength). At a frame's pace the two are the same fade.
- *
- * Call it from the work of the frame that first draws the body (an
- * animation's `finished`, a frame callback).
  */
 export function fadeIn(el: Element): Animation | null {
     const run = fade(el, 0, 1);

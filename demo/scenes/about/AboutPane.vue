@@ -301,7 +301,10 @@ const blocks = (): HTMLElement[] => [
     ...(companionEl.value?.querySelectorAll<HTMLElement>(SECTIONS) ?? []),
 ];
 const place = useReaderPlace(blocks);
-onBeforeUnmount(() => clearTimeout(floorTimer));
+onBeforeUnmount(() => {
+    clearTimeout(floorTimer);
+    sweep();
+});
 
 /**
  * c19: a new space goes out, then in (motion canon: content of two sizes
@@ -325,6 +328,8 @@ onBeforeUnmount(() => clearTimeout(floorTimer));
  * in, its clock started in the frame that shows it (fade.ts `fadeIn`).
  */
 let changing = false;
+/** Takes the last change's look out of the page (`change`'s last step). */
+let sweep = (): void => undefined;
 
 /** A change's work set into one frame before the frame is handed back. */
 const FRAME_BUDGET_MS = 12;
@@ -450,6 +455,9 @@ async function setAhead(out: Animation | null) {
         shown.value = next;
         await nextTick();
         void companionEl.value?.getBoundingClientRect();
+        // Held in the drawing's own task, so the new space never stands a
+        // frame at the wrong place under the look.
+        place.hold();
         drawMs = performance.now() - t;
         if (latest().selectedColorSpace === next.space) {
             workMs = performance.now() - began;
@@ -460,6 +468,7 @@ async function setAhead(out: Animation | null) {
 
 async function change() {
     changing = true;
+    sweep();
     // Read before anything is redrawn: the reader's place, the guide's
     // length while the old one stands, and the look of what is in view.
     place.read();
@@ -496,21 +505,27 @@ async function change() {
             // The new space is whole: the look finishes its out at its own
             // speed, and the frame that ends it draws the new body's first
             // step in (a frame between them stood bare, 31 to 57 ms at a desk).
-            // An out that ended before the new space was whole hands over in
-            // the next frame's work, so the in's clock starts in the frame
-            // that first draws it (fade.ts `fadeIn`).
+            // An out that has already ended hands over here and now.
             await out.ready.catch(() => undefined);
-            const late = out.playState === "finished";
-            out.updatePlaybackRate(1);
-            await out.finished.catch(() => undefined);
-            if (late) await frame();
+            if (out.playState !== "finished") {
+                out.updatePlaybackRate(1);
+                await out.finished.catch(() => undefined);
+            }
         }
     } finally {
-        ghost?.remove();
+        // The look stands at nothing now. Taking it out restyles and lays out
+        // the whole page, which held the new body's first frame back on a slow
+        // phone, so it goes once the new body is in.
+        sweep = () => {
+            ghost?.remove();
+            sweep = () => undefined;
+        };
         if (port && portHeight !== null) port.style.minBlockSize = "";
         place.keep();
         for (const a of hidden) a.cancel();
-        for (const el of under) fadeIn(el);
+        const ins = under.map(fadeIn);
+        const sweepThis = sweep;
+        void Promise.allSettled(ins.map((a) => a?.finished)).then(() => sweepThis === sweep && sweepThis());
         changing = false;
     }
     // A change that landed in the meantime, else the colour as it stands

@@ -202,5 +202,5 @@ export function useReaderPlace(sections: () => HTMLElement[]) {
 
     onScopeDispose(release);
 
-    return { read, pin, keep };
+    return { read, pin, hold, keep };
 }
