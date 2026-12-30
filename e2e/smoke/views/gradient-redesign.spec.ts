@@ -624,8 +624,12 @@ test("a minted stop's easing interval grows in: the CSS well under the list slid
     const bar = main.getByTestId("gradient-stop-bar");
     // A stop's row is open first, so the interval is all that moves the well.
     await bar.locator("[data-stop-id]").first().click();
-    await expect(main.locator(".row-presence:has([data-testid=gradient-stop-inspector])")).toHaveAttribute("data-present", "");
-    await page.waitForTimeout(600);
+    const inspector = main.locator(".row-presence:has([data-testid=gradient-stop-inspector])");
+    await expect(inspector).toHaveAttribute("data-present", "");
+    // Open and at rest, however long its frames take: still growing, it moves
+    // the well itself.
+    await expect.poll(async () => (await inspector.boundingBox())?.height ?? 0).toBeGreaterThan(20);
+    await expect.poll(() => inspector.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
     await expect(main.locator(".easing-row")).toHaveCount(1);
     await page.evaluate(() => {
         const w = window as unknown as { __well: number[]; __wellOn: boolean };
