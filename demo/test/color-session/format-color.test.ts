@@ -70,7 +70,7 @@ const CASES: readonly (readonly [keyof typeof FIXTURE, string, string, string])[
     ["xyz", "color(xyz 0.234 0.346 0.457)", "color(xyz 0.234 0.346 0.457)", "oklch(68.787% 0.117486 192.838deg)"],
     ["unitEncoding", "color(display-p3 0.123 0.654 0.5)", "color(display-p3 0.123 0.654 0.5)", "oklch(63.939% 0.162518 170.128deg)"],
     ["opponent", "oklch(58.8% 0.02 26deg)", "ictcp · 0.421 · -0.003 · 0.018", "oklch(58.776% 0.020037 25.505deg)"],
-    ["kelvin", "oklch(99.7% 0.005 97deg)", "kelvin · 6500", "oklch(99.692% 0.00543 96.549deg)"],
+    ["kelvin", "oklch(99.7% 0.005 97deg)", "kelvin · 6500K", "oklch(99.692% 0.00543 96.549deg)"],
 ];
 
 describe("G16 — the four registers, exact strings per channel class", () => {
