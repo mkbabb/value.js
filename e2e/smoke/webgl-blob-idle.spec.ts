@@ -153,7 +153,18 @@ test("hero blob idle frame cost: live, one draw per frame, cadence in budget (th
                 message: "the parked hero did not repaint on a register change",
             })
             .toBeGreaterThan(beforeChange);
-        await waitMs(page, IDLE_MS);
+        // The colour eases in over held frames (glass 11.2.0), whose spacing is
+        // the raster's, so the run is waited out by its draws, not by a clock.
+        await expect
+            .poll(
+                async () => {
+                    const from = await lastCanvasDrawCount(page, GOO_BLOB_TESTID);
+                    await waitMs(page, IDLE_MS);
+                    return (await lastCanvasDrawCount(page, GOO_BLOB_TESTID)) - from;
+                },
+                { timeout: 30_000, message: "the hero's colour never finished arriving" },
+            )
+            .toBe(0);
         const after = await idleWindow(page);
         console.log(
             `[blob-idle-cost] software tier: register change → ${(await lastCanvasDrawCount(page, GOO_BLOB_TESTID)) - beforeChange} draws · then window draws=${after.draws} frames=${after.frames.length}`,

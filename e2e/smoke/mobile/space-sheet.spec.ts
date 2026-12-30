@@ -74,7 +74,9 @@ test("no text in the colour-space sheet is under 14 px", async ({ page }) => {
     expect(await textUnder(sheet, 13.95)).toEqual([]);
 });
 
-test("no text in Mix's interpolation sheets is under 14 px", async ({ page }) => {
+// A short list opens anchored to its trigger, a long one as a sheet (glass 11.4);
+// the floor holds for the text of both.
+test("no text in Mix's interpolation lists is under 14 px", async ({ page }) => {
     await page.goto("/#/mix", { waitUntil: "load" });
     for (const name of ["Color space", "Hue method"]) {
         const trigger = page.getByRole("combobox", { name, exact: true }).first();
@@ -82,11 +84,11 @@ test("no text in Mix's interpolation sheets is under 14 px", async ({ page }) =>
         await trigger.scrollIntoViewIfNeeded();
         await page.waitForTimeout(600);
         await trigger.tap();
-        const sheet = page.locator(SHEET).first();
-        await settled(sheet);
-        expect(await textUnder(sheet, 13.95), `${name}'s sheet`).toEqual([]);
+        const list = page.locator('[data-slot="select-content"]').first();
+        await settled(list);
+        expect(await textUnder(list, 13.95), `${name}'s list`).toEqual([]);
         await page.keyboard.press("Escape");
-        await sheet.waitFor({ state: "detached" }).catch(() => {});
+        await list.waitFor({ state: "detached" }).catch(() => {});
         await page.waitForTimeout(600);
     }
 });

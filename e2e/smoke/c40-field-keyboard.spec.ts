@@ -54,9 +54,11 @@ test("the arrows move the colour field by 1, Shift by 10", async ({ page }) => {
 
     expect(await page.evaluate(() => scrollY), "the keys never scroll the page").toBe(scroll0);
 
-    await page.waitForTimeout(300);
-    // glass's ring (`.focus-ring`): a solid outline in the token's own ink.
-    const ring = await field.evaluate((el) => {
+    // glass's ring (`.focus-ring`): a solid outline in the token's own ink. The
+    // keys above moved the colour the ring wears, so it is read once its own
+    // fade has run.
+    const ring = await field.evaluate(async (el) => {
+        await Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined)));
         const s = getComputedStyle(el);
         const probe = document.createElement("i");
         probe.style.color = "var(--focus-ring-color)";

@@ -424,7 +424,8 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
         log("R5 rail-item resolved tokens", census.railTok);
         expect(census.rail!["transform"]?.duration).toBe(census.railTok!.duration);
         expect(census.rail!["transform"]?.timing).toBe(census.railTok!.timing);
-        expect(census.rail!["transform"]?.timing).toMatch(/^linear\(/);
+        // glass 11.4 publishes the press as a bezier (it was a sampled spring).
+        expect(census.rail!["transform"]?.timing).toMatch(/^(linear|cubic-bezier)\(/);
 
         // R8 — the settle family: vj-morph enter transform snappy @ the
         // resolved `--spring-present-duration` (0.44s at glass 7.0.0).
@@ -432,18 +433,22 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
         // ESC-W5c2-1 (COHESION §0ay): equal to the RESOLVED `--spring-present-duration`,
         // read by getComputedStyle on the rule's own element (the census's
         // `vj-morph-enter-active` probe, through the real cascade).
-        expect(census.morph["transform"]?.duration).toBe(
-            await page.evaluate(() => {
-                const el = document.createElement("div");
-                el.className = "vj-morph-enter-active";
-                document.body.appendChild(el);
-                el.style.setProperty("animation-duration", "var(--spring-present-duration)");
-                const resolved = getComputedStyle(el).animationDuration;
-                el.remove();
-                return resolved;
-            }),
-        );
-        expect(census.morph["transform"]?.timing).toMatch(/^linear\(/);
+        // The curve is held to the resolved `--spring-present` the same way: glass
+        // 11.4 publishes it as a bezier, which a `linear(` pattern read as a miss.
+        const present = await page.evaluate(() => {
+            const el = document.createElement("div");
+            el.className = "vj-morph-enter-active";
+            document.body.appendChild(el);
+            el.style.setProperty("animation-duration", "var(--spring-present-duration)");
+            el.style.setProperty("animation-timing-function", "var(--spring-present)");
+            const cs = getComputedStyle(el);
+            const resolved = { duration: cs.animationDuration, timing: cs.animationTimingFunction };
+            el.remove();
+            return resolved;
+        });
+        expect(census.morph["transform"]?.duration).toBe(present.duration);
+        expect(census.morph["transform"]?.timing).toBe(present.timing);
+        expect(present.timing, "the token resolves to a curve of its own").toMatch(/^(linear|cubic-bezier)\(/);
 
         // R11 — the shell nudge: `--ease-standard` @ the RESOLVED
         // `calc(var(--duration-fast) * var(--motion-tempo))` — what its rule

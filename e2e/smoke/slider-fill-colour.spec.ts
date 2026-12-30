@@ -15,7 +15,7 @@ import { mainPane } from "./fixtures/dock";
 
 const COLOR = "oklch(0.62 0.19 25)";
 
-/** The range's fill ink and the live accent, each as OKLCH chroma and hue. */
+/** The range's painted fill and the live accent, each as OKLCH chroma and hue. */
 function fillAndAccent(range: Locator) {
     return range.evaluate((el) => {
         const lch = (value: string) => {
@@ -28,7 +28,7 @@ function fillAndAccent(range: Locator) {
             return m ? { c: Number(m[2]), h: m[3] === "none" ? 0 : Number(m[3]) } : { c: -1, h: -1, raw: out };
         };
         return {
-            fill: lch(getComputedStyle(el).getPropertyValue("--liquid-fill-tint").trim()),
+            fill: lch(getComputedStyle(el).backgroundColor),
             accent: lch(getComputedStyle(document.documentElement).getPropertyValue("--accent-live").trim()),
         };
     });
