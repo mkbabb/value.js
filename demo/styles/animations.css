@@ -342,111 +342,60 @@
  * layout` (shell.css), so the travel stays ink overflow: the document never
  * scrolls sideways while a card is off its seat.
  *
- * Measured on production (the FORTIETH A): the dealt card faded in from 80 ms
- * over 300 ms while the leaver faded over 200 ms, so at 221-255 ms "My
- * Palettes" was drawn over "About the color spaces". Now ONE card's text is
- * legible at a time:
+ * ONE card's text is legible at a time (the FORTIETH A), and the whole change
+ * is over about a quarter second after the press (owner, 2026-12-31:
+ * "transitions between pages is slow and laggy"):
  *
  *   leave — the card slides `--deal-travel` toward the side the move leaves
  *           by (`data-scene-direction`: forward, the left; back, the right)
- *           with a slight turn, and is gone by `--duration-control` (an exit
- *           is quicker than its entrance).
+ *           with a slight turn, and is gone in `--deal-out`.
  *   enter — the arriving card's PLATE is on its seat from its first frame
  *           (no travel, at full strength, over the leaver), so the region is
  *           never empty; its TEXT (the plate's own children; the plate's
  *           material is its pseudo-elements and stays) begins as the leaver
- *           clears, half way through the leaver's clock (its ease-out fade is
- *           near 0.15 there), and comes in on `--duration-fast`. Waiting the
- *           whole leave held an empty plate at 100 to 200 ms.
+ *           clears and comes in on `--deal-in`.
  *
- * Each card runs transform and opacity and nothing else: no height, no
- * width, no filter. At rest only the arriving card is on screen. Under
- * reduced motion the swap is a fade with no travel, never a cut: the root's
- * transitions stay `none` here and PaneSlot runs the two fades in turn on the
- * Web Animations API (DESIGN.md §5.7 G4). Direct-child (`>`) on purpose: an
- * in-pane `vj-enter` keeps the base family above.
+ * PaneSlot runs both on the Web Animations API from the tokens below, so a
+ * second press turns the change round from the pose it has reached. Nothing
+ * here is a clock: the classes only place the leaver. Each card runs transform
+ * and opacity and nothing else. Under reduced motion the two cards fade in
+ * turn with no travel. Direct-child (`>`) on purpose: an in-pane `vj-enter`
+ * keeps the base family above.
  * ----------------------------------------------------------------------- */
 .pane-wrapper {
     position: relative;
+}
+.pane-wrapper > * {
+    --deal-out: 100ms;
+    --deal-in: 150ms;
+    --deal-text-delay: 40ms;
+    /* how far a leaver travels off its seat: a sixth of its own width, at
+     * most 5rem, so a phone card and a desktop card read the same move */
+    --deal-travel: min(16%, 5rem);
+    --deal-turn: 1deg;
+    /* the turn pivots on the card's foot, as a card held in the hand: its top
+     * corners swing sideways and barely rise */
+    transform-origin: 50% 100%;
+}
+.pane-wrapper > .vj-enter-enter-active,
+.pane-wrapper > .vj-enter-leave-active {
+    transition: none;
 }
 .pane-wrapper > .vj-enter-leave-active {
     position: absolute;
     inset: 0 0 auto 0;
     pointer-events: none;
     z-index: -1;
+    /* one promoted box, so its travel invalidates one layer. No PAINT
+     * containment (o1110 D3). The arriving card is not promoted: it does not
+     * move, and a promoted card is a backdrop root, whose glass frosts nothing
+     * until the promotion ends. */
+    will-change: transform, opacity;
+    contain: layout;
 }
-.pane-wrapper > .vj-enter-enter-from {
-    opacity: 1;
-    transform: none;
-}
-.pane-wrapper > .vj-enter-leave-to {
-    opacity: 0;
-    transform: none;
-}
-.pane-wrapper > .vj-enter-enter-active,
-.pane-wrapper > .vj-enter-leave-active {
-    transition: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-    .pane-wrapper > * {
-        /* how far a leaver travels off its seat: a sixth of its own width, at
-         * most 5rem, so a phone card and a desktop card read the same move */
-        --deal-travel: min(16%, 5rem);
-        --deal-turn: 1deg;
-        /* +1 when the move is forward (the leaver goes left), -1 back */
-        --deal-side: 1;
-        /* the arriving text starts as the leaver clears: half its clock */
-        --deal-text-delay: calc(var(--duration-control) / 2);
-        /* the turn pivots on the card's foot, as a card held in the hand:
-         * its top corners swing sideways and barely rise */
-        transform-origin: 50% 100%;
-    }
-    .pane-wrapper > [data-scene-direction="back"] {
-        --deal-side: -1;
-    }
-    /* The arriving text starts as the leaver clears, then hands over: the
-     * plate's children are held at 0 and fade in on `--duration-fast` after
-     * `--deal-text-delay`, run by PaneSlot on the Web Animations API from the
-     * frame the enter's classes move. (They were rules on the plate's
-     * children keyed on the root's enter classes, `… > .glass-resting > *`;
-     * a class change under a universal subject restyles the whole card, some
-     * 1,400 elements on About at 390, at the enter's second frame and again
-     * at its end.)
-     * Vue times the enter by the ROOT's declared transition, so the root
-     * declares the text's clock (its own opacity stays 1: no transition runs
-     * on it, and the enter ends on that clock). */
-    .pane-wrapper > .vj-enter-enter-active {
-        transition: opacity var(--duration-fast) linear var(--deal-text-delay);
-    }
-    .pane-wrapper > .vj-enter-leave-to {
-        opacity: 0;
-        transform: translateX(calc(-1 * var(--deal-side) * var(--deal-travel)))
-            rotate(calc(-1 * var(--deal-side) * var(--deal-turn)));
-    }
-    /* the leaver accelerates away and its text drops at once (an exit's
-     * fade on the ease-out, so no ghost lingers under the arriving plate) */
-    .pane-wrapper > .vj-enter-leave-active {
-        transition:
-            transform var(--duration-control) var(--ease-in),
-            opacity var(--duration-control) var(--ease-decelerate);
-    }
-    /* o1111: a region that deals a new card stays where it now lies
-     * (flipRegions), so its leaver leaves from where it was drawn: flipRegions
-     * pins it there, on the leaver's own `translate`, for the length of the
-     * leave. */
-
-    /* The swap's own compositor layer, for the `*-active` window only (W3-4
-     * S.W3; X.W5.d2 §0ax ESC-W5d2-2): the moving card is one promoted
-     * `contain: layout` box, so its travel invalidates one layer.
-     * No PAINT containment (o1110 D3): a paint-contained card's T-45 carrier
-     * (its own `::before`, shell.css) frosts nothing. */
-    .pane-wrapper > .vj-enter-enter-active,
-    .pane-wrapper > .vj-enter-leave-active {
-        will-change: transform, opacity;
-        contain: layout;
-    }
-}
+/* o1111: a region that deals a new card stays where it now lies (flipRegions),
+ * so its leaver leaves from where it was drawn: flipRegions pins it there, on
+ * the leaver's own `translate`, for the length of the leave. */
 
 /* G9 — THE ROW HAS ONE SPLIT PER STAGE, AND IT DOES NOT TRAVEL (DESIGN.md
  * §5.7; the owner's FORTIETH order, A: "a strange re-sizing issue on the main

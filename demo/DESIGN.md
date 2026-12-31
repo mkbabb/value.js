@@ -574,9 +574,13 @@ Layout tokens (`:root` in `demo/styles/foundation.css`):
       Extract; 2 : 1 (field major) on Browse; equal elsewhere; each track floors at `--pane-min`;
     - **the shared picker keeps one box** (the owner's FORTIETH order, A: "a strange re-sizing
       issue on the main page"): every route whose stage is the shared picker (Picker, Library, Mix,
-      Blob) takes the same track, the golden fraction under `--picker-measure`, and the companion
-      takes the remainder. Library's 2 : 1 field (SS-8 Z1) gave way to it; at 1440 My Palettes is
-      the remainder beside a 651 px picker;
+      Blob) takes the same track, the golden fraction under `--picker-measure`. Library's 2 : 1 field
+      (SS-8 Z1) gave way to it;
+    - **a picker route's cards stand as a pair** (the owner, 31 Dec 2026: "cards are too far
+      apart"): the companion's track takes `--picker-measure` as its ceiling too, and
+      `justify-content: center` centres the two tracks, so the cards are `--pane-gap` apart at every
+      width and the surplus stands outside them. All four routes take the same pair, so the picker's
+      position is one. No pane caps itself to hold the measure;
     - **pane shells never self-clamp** (`w-full` only), and there is no per-width media staircase.
 - **`--card-measure: 32rem`**: the owner's card width (S FINAL.md Ruling #1, "card width ~1/3
   smaller"), worn only by a LONE card centred in a one-region scene (Atmosphere, Not found).
@@ -898,11 +902,11 @@ the standing example (COHESION §0el).
 
 | Register                            | Site                                                                                                                                   | Pairing                                                                                                                                 | Status                 |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Pane swap ENTER (R2)                | the arriving card on the pane wrappers (`demo/styles/animations.css`; its text, `PaneSlot.vue`; §5.7 G2)                               | the plate on its seat from the first frame; its text's opacity `--ease-decelerate` @ `--duration-fast` after half `--duration-control` | landed (FORTIETH A)    |
-| Pane swap LEAVE (R3)                | same block, leave-active; out of flow, under the arriving card                                                                         | transform `--ease-in` and opacity `--ease-decelerate`, both @ `--duration-control`, toward the side the move leaves by              | landed (FORTIETH A)    |
-| Region FLIP (G3)                    | `demo/shell/flipRegions.ts`, from App.vue's one `flip`                                                                                 | `translate` through the Web Animations API on a sine ease-in-out @ the panel clock (no overshoot into the dock band, o1109c; from rest, no first-frame jump, o1110); one read and one write per commit | landed (FORTIETH B)    |
+| Pane swap ENTER (R2)                | the arriving card on the pane wrappers (`demo/shell/PaneSlot.vue`; §5.7 G2)                               | the plate on its seat from the first frame; its text's opacity `--ease-decelerate` @ `--deal-in` after `--deal-text-delay` | landed (31 Dec 2026)    |
+| Pane swap LEAVE (R3)                | same, the leaver; out of flow, under the arriving card                                                                         | transform `--ease-in` and opacity `--ease-decelerate`, both @ `--deal-out`, toward the side the move leaves by              | landed (31 Dec 2026)    |
+| Region FLIP (G3)                    | `demo/shell/flipRegions.ts`, from App.vue's one `flip`                                                                                 | `translate` through the Web Animations API on a sine ease-in-out over 280 ms (no overshoot into the dock band, o1109c; from rest, no first-frame jump, o1110); one read and one write per page change | landed (FORTIETH B)    |
 | Row split (G9)                      | `.pane-container` (`shell.css`)                                                                                                        | none: the shared picker keeps one track; a split that changes re-lays at the stage's commit; the scene's height does not travel (O16) | landed (FORTIETH A)    |
-| Swap containment                    | the pane wrappers, `*-active` window only                                                                                              | `will-change: transform, opacity` + `contain: layout` for the swap's duration (X.W5.d2; no paint containment, which un-frosts the T-45 carrier, o1110) | landed                 |
+| Swap containment                    | the leaving card only                                                                                              | `will-change: transform, opacity` + `contain: layout` for the leave (a promoted arriving card would be a backdrop root, its glass clear until the end) (X.W5.d2; no paint containment, which un-frosts the T-45 carrier, o1110) | landed                 |
 | Specimen press (R4)                 | `demo/palettes/inspector/PaletteInspector.vue`                                                                                         | the producer press drive, `useLiquidPress` (the shared press spring clock, card amplitude). There is no cast (V1-02)                    | landed                 |
 | Channel rail press (R5)             | `.channel-rail-item` (`demo/picker/controls/ComponentSliders/ConsoleRail.vue`)                                                         | `--spring-press` @ its own clock                                                                                                        | landed                 |
 | Interactive scales (R5)             | the editor buttons, add-slot, send-btn                                                                                                 | no producer press atom (`btn-interactive` left glass at `490cc46e`); seat geometry only                                                 | O-52 R-2 (glass)       |
@@ -1012,15 +1016,20 @@ over "About the color spaces". So one card's text is legible at a time:
 
 - **The leaver** slides `--deal-travel` (a sixth of its width, at most 5rem) toward the side the
   move leaves by, with a 1deg turn about its foot: forward, the left; back, the right
-  (`data-scene-direction`, PaneSlot, from the scene order the dock lists, sets `--deal-side`). Its
-  transform runs on `--ease-in` and its fade on `--ease-decelerate`, both at `--duration-control`
-  (120 ms): it is gone before the next card's text begins.
+  (`data-scene-direction`, PaneSlot, from the scene order the dock lists). Its transform runs on
+  `--ease-in` and its fade on `--ease-decelerate`, both over `--deal-out` (100 ms).
 - **The arriving card's plate is on its seat from its first frame**, at full strength over the
   leaver, so the region is never empty. Its text (the plate's own children; the plate's material is
-  its pseudo-elements and stays) comes in on `--duration-fast` after `--duration-control`.
+  its pseudo-elements and stays) comes in over `--deal-in` (150 ms) after `--deal-text-delay` (40 ms).
 - **Two properties.** Each card runs transform and opacity and nothing else: no height, no width,
   no filter. No frame shows two cards' text above 0.15 in one region
   (`e2e/smoke/c40-one-card-text.spec.ts`).
+- **One clock, one engine** (the owner, 31 Dec 2026: "transitions between pages is slow and laggy").
+  PaneSlot runs both cards on the Web Animations API with `:css="false"`: Vue's CSS clock forced a
+  layout for each leaving card inside the commit. `vj-enter-enter-active` and
+  `vj-enter-leave-active` are state, written once per swap, and carry no transition.
+- **The ground rests.** The animated background is held still from the page menu's opening until the
+  change is over (`demo/shell/stillGround.ts`); glass eases it to rest and back.
 - At rest one card is on screen. The leaver sits under the arriving card (z −1 in its wrapper). Its
   travel is ink overflow (the wrapper's `contain: layout`), so the document never scrolls sideways.
 
@@ -1032,9 +1041,10 @@ while it is discarded. Every commit that can move a region (a slot's pane commit
 region set changing) runs through App.vue's one `flip`. The flip reads every region once before
 the mutate and once after it, and writes only after the second read (the FORTIETH B: interleaved
 reads and writes, and a read of the plate's computed `clip-path`, forced 110-453 ms of style and
-layout inside the commit on a 4x phone). A region that moves translates from where it was drawn,
+layout inside the commit on a 4x phone). A page change commits up to three times (the stage's pane, the
+companion's, the row's region set); they share one pass: one read before, one after. A region that moves translates from where it was drawn,
 through the Web Animations API on `translate` (the compositor, no forced restart, and a newer commit
-cancels it and starts from the pose it reached), on a symmetric sine ease at the panel clock: a
+cancels it and starts from the pose it reached), on a symmetric sine ease over 280 ms: a
 stacked reorder travels ~600 px, and the panel spring's overshoot on that travel carried the region
 into the dock band (o1109c); `--ease-out` left rest at five times its mean speed, so the reorder's
 first frame moved the picker 45-100 px (o1110 D3). A region that widens is not opened by a clip any
@@ -1050,11 +1060,9 @@ after a change). The dock's view select also takes the chosen view on its own fr
 the route the change after it (`DockViewSelect.vue`). A later swap before the commit supersedes
 it: one leave, one mount.
 
-**G4 · Reduced motion.** The swap is a fade with no travel, never a cut: the arriving card fades in on
-`--duration-fast` and the leaver out on `--duration-control`. PaneSlot runs these two fades in turn
-through the Web Animations API (written while glass's guard, until 11.1.0, zeroed every CSS
-transition under `reduce`); the root's own transitions stay `none` there. `flipRegions` does
-nothing under reduce.
+**G4 · Reduced motion.** The swap is a fade with no travel, never a cut: the leaver fades out on
+`--duration-control` and the arriving card fades in after it on `--duration-fast`. `flipRegions`
+does nothing under reduce.
 
 **G5 · Each box has one owner.** Region and survivor: G3. Dock content width: glass O-171 R-2. Menu
 plate: glass O-171 R-1. The row's split: G9 (it does not travel). Document scroll: G6.
@@ -1063,10 +1071,13 @@ plate: glass O-171 R-1. The row's split: G9 (it does not travel). Document scrol
 first) now ends above the viewport, which is the case where the browser would clamp anyway. Then
 the anchor is scrolled into view at once, inside the FLIP, and the FLIP is read in document space.
 
-**G7 · Interruption.** CSS transitions reverse from the live value. PaneSlot's rAF mirror coalesces
-A → B → C into one leave and one rise, and a FLIP still in flight is the First of the next.
+**G7 · Interruption.** A second press turns the change round from where it is: the card called back
+runs its own leave backwards, and the card that was arriving leaves with its text at the strength it
+had reached. PaneSlot coalesces presses made before the commit into one leave and one rise, and a
+FLIP still in flight is the First of the next.
 
-**G8 · Clocks.** As in G2. The `(pane, resolved)` key and `PANE_LOAD_DELAY_MS = 200` are unchanged.
+**G8 · Clocks.** As in G2: the hand-over is over 190 ms after the text starts to be played, about a
+quarter second after the press. The `(pane, resolved)` key and `PANE_LOAD_DELAY_MS = 200` are unchanged.
 
 **G9 · Neither the split nor the height travels.** The owner's FORTIETH order, A ("a strange
 re-sizing issue on the main page") retired the track tween of O1105: Home 61.8 % to Library 33.3 %

@@ -393,35 +393,21 @@ async function change() {
     visibility: hidden;
 }
 
-/* O1109 · about-pane (owner 2026-11-09: "the picker explanation pane is too
- * large--they should be contained a bit more and centred") — THE COMPANION
- * TAKES THE PICKER'S MEASURE. The inspector is the row's `1fr` remainder
- * (shell.css, THE PER-ROUTE TRACK RATIO), so About stood as wide as the
- * picker's ceiling left over: 699 px at 1440 and 779 px in the one-track 820
- * band, its guide prose running 70 to 78ch. Its ceiling is now the measure the
- * picker plate already stands at (`--picker-measure`, foundation.css), so the
- * pair read as two cards of one measure, and the shell's `mx-auto` centres the
- * pane in whatever column it is handed (a leaving About is `inset: 0 0 auto 0`
- * in the deck, so it centres the same way). The cap sits on the pane ROOT,
- * not the plate: the T-45 blur carrier is the plate's parent's `::before`
- * (shell.css), so a plate narrower than its parent left the carrier's blur
- * band painting the full column behind it. The block axis is unchanged: the
- * row contract (`pane-row-follow`) still sets its height and the body scrolls
- * in its own port. */
-.about-pane {
-    max-inline-size: var(--picker-measure);
-}
+/* About takes the picker's measure (owner 2026-11-09: "contained a bit more and
+ * centred"). Beside the picker its grid track carries that ceiling (shell.css,
+ * THE PAIR STANDS TOGETHER), so the pane has no cap of its own: a cap here left
+ * the column's slack between the two cards. */
 
 /* O1109 repair (adversary defects 1 and 2), re-measured at critique H-02 —
  * STACKED, THE COMPANION IS THE NEXT CARD OF THE DECK, AT THE PICKER'S WIDTH.
- * In one track the picker fills the column, so the two-track cap above bound
+ * In one track the picker fills the column, so the cap this pane once had bound
  * only at 820 (a 651 px card 64 px in from a 779 px picker, its edges
  * matching nothing) and not at all on phones (the card the picker's width, a
  * screen tall: 366 x 732 at 390). The repair held the card one token in from
  * the picker on each side (`--phi-2`); at 390 that left About 16 px in from
  * the picker above it and from My Palettes in the same deck, a third width
  * on a two-width phone (H-02). Stacked, the picker's measure IS the column,
- * so the companion takes it, as the two-track rule above says, and every
+ * so the companion takes it, and every
  * card of the deck shares one pair of edges. What contains it is its port,
  * the scene band over sqrt(phi) (the step `--picker-measure` takes off the
  * card measure), so the plate reads as a card under the picker rather than a
@@ -432,7 +418,6 @@ async function change() {
  * ceiling it sets for every companion is narrowed here only. */
 @container pane-row not (inline-size >= calc(2 * min(25rem, 100svh) + clamp(0.5rem, 1.25vw, 1.618rem))) {
     .about-pane.pane-row-follow {
-        max-inline-size: none;
         max-block-size: calc(var(--scene-band-block) / 1.272);
     }
 }
@@ -441,7 +426,7 @@ async function change() {
  * phone the document is the one scroller (shell.css, D-20): the port's
  * ceiling above holds in landscape only, where the stacked plates are each
  * one short band. Upright, About is as long as its guide and the page
- * scrolls; it keeps the column's measure from the rule above. */
+ * scrolls. */
 @container pane-row not (inline-size >= calc(2 * min(25rem, 100svh) + clamp(0.5rem, 1.25vw, 1.618rem))) {
     @media (orientation: portrait) {
         .about-pane.pane-row-follow {

@@ -190,4 +190,32 @@ describe("flipRegions — one read, one write (FORTIETH B-1)", () => {
         expect(animations).toHaveLength(0);
         expect(log.slice(mark).filter((op) => op === "write")).toHaveLength(0);
     });
+
+    it("the commits of one page change share one read before and one after", async () => {
+        // the stage's pane, the companion's, and the row's region set, which
+        // is changed by the stage's own commit
+        const { container, stage, inspector } = scene();
+        const applied: string[] = [];
+        const reads: string[] = [];
+        const mark = (what: string) => {
+            applied.push(what);
+            reads.push(log.slice().filter((op) => op === "read").length.toString());
+        };
+        const all = [
+            flipRegions(container, async () => {
+                mark("stage");
+                await Promise.resolve();
+                void flipRegions(container, () => mark("row"));
+                seats.set(stage, { left: 12, top: 300, width: 366, height: 564 });
+            }),
+            flipRegions(container, () => {
+                mark("companion");
+                seats.set(inspector, { left: 12, top: 900, width: 366, height: 420 });
+            }),
+        ];
+        await Promise.all(all);
+        expect(applied.sort()).toEqual(["companion", "row", "stage"]);
+        expect(new Set(reads).size, "nothing is read between the commits").toBe(1);
+        expect(animations.map((a) => a.el), "each region travels once").toEqual([stage, inspector]);
+    });
 });

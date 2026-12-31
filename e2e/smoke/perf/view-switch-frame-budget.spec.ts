@@ -90,32 +90,28 @@ test("view-switch frame budget: first frame ≤ 100ms · long task ≤ 50ms (bui
         };
         w.__firstFrame = null;
         w.__stageEnter = null;
-        // The region-keyed swap witness: the first stage-region pane that
-        // takes the enter-active class, read at that instant.
-        const mo = new MutationObserver((records) => {
-            for (const r of records) {
-                const el = r.target as Element;
-                if (
-                    !el.classList.contains("vj-enter-enter-active") ||
-                    !el.parentElement?.classList.contains("pane-wrapper--stage")
-                )
-                    continue;
-                const durations = getComputedStyle(el)
-                    .transitionDuration.split(",")
-                    .map((t) => parseFloat(t) * (t.trim().endsWith("ms") ? 1 : 1000));
+        // The region-keyed swap witness: the first pane dealt into the stage,
+        // and the clock of its text once it plays (PaneSlot runs the swap on
+        // the Web Animations API; the class is on the card when it arrives).
+        const mo = new MutationObserver(() => {
+            const el = document.querySelector(".pane-wrapper--stage > .vj-enter-enter-active");
+            if (el === null) return;
+            mo.disconnect();
+            const plate = el.matches(".glass-resting") ? el : el.querySelector(":scope > .glass-resting");
+            const text = [...(plate?.children ?? [])].flatMap((k) => k.getAnimations());
+            const played = () => {
+                if (text.length > 0 && text.every((a) => a.playState === "paused")) {
+                    requestAnimationFrame(played);
+                    return;
+                }
                 w.__stageEnter = {
                     direction: el.getAttribute("data-scene-direction"),
-                    durationMs: Math.max(0, ...durations),
+                    durationMs: Math.max(0, ...text.map((a) => Number(a.effect?.getTiming().duration ?? 0))),
                 };
-                mo.disconnect();
-                return;
-            }
+            };
+            played();
         });
-        mo.observe(document.body, {
-            subtree: true,
-            attributes: true,
-            attributeFilter: ["class"],
-        });
+        mo.observe(document.body, { subtree: true, childList: true });
         const onClick = () => {
             const base = w.__lastTs;
             requestAnimationFrame((n) => {
@@ -163,8 +159,8 @@ test("view-switch frame budget: first frame ≤ 100ms · long task ≤ 50ms (bui
     );
     expect(
         stageEnter.durationMs,
-        "the stage region's enter transition must run (an instant cut is not a swap)",
-    ).toBeGreaterThan(0);
+        "the stage region's text must fade in (an instant cut is not a swap)",
+    ).toBeGreaterThanOrEqual(100);
     const maxTask = longtasks.length ? Math.max(...longtasks) : 0;
 
     console.log(

@@ -15,11 +15,15 @@
  *                the stage the major track).
  *   Z-chassis-3m Picker / Mix / Library seat the shared picker, whose stage
  *                stands AT `--picker-measure` (card × √φ, X·§0ho OD-19) at
- *                1440 and 3440 alike; the inspector is the remainder.
- *   Z-LG-3/4   The surplus reaches the stage (workbench routes) or, on the
- *              picker routes, the inspector: stage@3440 > stage@1440 or
- *              inspector@3440 > inspector@1440, and the pane row covers
- *              ≥ 90 % of a 3440 viewport.
+ *                1440 and 3440 alike; its companion stands at it too.
+ *   Z-LG-3/4   The surplus reaches the stage (workbench routes: stage@3440 >
+ *              stage@1440) or stands outside the pair (picker routes, below),
+ *              and the pane row covers ≥ 90 % of a 3440 viewport.
+ *   Z-PAIR     The two cards of a route stand together (owner, 2026-12-31:
+ *              "cards are too far apart"): on every two-card route, at 1024 to
+ *              2560, the space between the two CARDS is `--pane-gap`, the pair
+ *              is centred in the band, and the picker's card has one box on
+ *              every route that shows it.
  *   Z-LG-5     `--pane-max` (the page cap) is gone.
  *   Z-LG-6     The gutter is clamp(0.75rem, 2.5cqi, 3rem): 12 / 36 / 48 px at
  *              390 / 1440 / 3440.
@@ -43,6 +47,7 @@ const ROUTES: Record<string, [string, string]> = {
     "/mix": ["color-picker", "mix"],
     "/browse": ["browse", "palettes"],
     "/palettes": ["color-picker", "palettes"],
+    "/blob": ["color-picker", "blob"],
 };
 
 const GOLDEN = 61.8033989 / 100;
@@ -127,15 +132,15 @@ test.describe("Z1-app-chassis — the row composition", () => {
             expect(share(r, "stage"), `${r} stage share`).toBeCloseTo(GOLDEN, 2);
         }
         // Z-chassis-3m (X·§0ho OD-19): the shared picker's stage stands at the
-        // measure — the ceiling binds below the golden track at 1440 — and the
-        // inspector takes the slack. Library joined this row with the owner's
+        // measure — the ceiling binds below the golden track at 1440 — and its
+        // companion stands at the same measure. Library joined this row with the owner's
         // FORTIETH order, A: its 2 : 1 field narrowed the picker on every
         // change to and from Home.
         const measure = await pickerMeasure(page);
         expect(measure, "--picker-measure = 32rem × √φ").toBeCloseTo(32 * 16 * 1.272, 0);
         for (const r of ["/", "/mix", "/palettes"]) {
             expect(Math.abs(at1440[r]!.stage - measure), `${r} stage@1440 = measure`).toBeLessThanOrEqual(1);
-            expect(share(r, "inspector"), `${r} inspector takes the slack`).toBeGreaterThan(1 - GOLDEN);
+            expect(Math.abs(at1440[r]!.inspector - measure), `${r} inspector@1440 = measure`).toBeLessThanOrEqual(1);
         }
         // Z-chassis-2: the FIELD takes 64–66.7 % — Browse's field is its stage.
         const f = share("/browse", "stage");
@@ -147,18 +152,54 @@ test.describe("Z1-app-chassis — the row composition", () => {
             await go(page, route);
             const u = await widths(page);
             if (route === "/" || route === "/mix" || route === "/palettes") {
-                // Z-LG-3 (picker routes): the ceiling holds and the inspector
-                // spends the surplus.
+                // Z-LG-3 (picker routes): both ceilings hold.
                 expect(Math.abs(u.stage - measure), `${route} stage@3440 = measure`).toBeLessThanOrEqual(1);
-                expect(u.inspector, `${route} inspector@3440 vs @1440`).toBeGreaterThan(
-                    at1440[route]!.inspector,
-                );
+                expect(Math.abs(u.inspector - measure), `${route} inspector@3440 = measure`).toBeLessThanOrEqual(1);
             } else {
                 // Z-LG-3: the stage spends the surplus.
                 expect(u.stage, `${route} stage@3440 vs @1440`).toBeGreaterThan(at1440[route]!.stage);
             }
             // Z-LG-4: the row covers ≥ 90 % of the viewport.
             expect(u.row / ULTRA.width, `${route} row coverage`).toBeGreaterThanOrEqual(0.9);
+        }
+    });
+
+    test("Z-PAIR — the two cards of a route stand the gap apart, centred, at 1024 to 2560", async ({ page }) => {
+        await page.setViewportSize(DESK);
+        await page.goto("/#/", { timeout: 60_000 });
+        await expect(mainPane(page)).toBeVisible({ timeout: 30_000 });
+        for (const width of [1024, 1280, 1440, 1920, 2560]) {
+            await page.setViewportSize({ width, height: width === 1024 ? 768 : 900 });
+            const picker: Record<string, { left: number; width: number }> = {};
+            for (const route of Object.keys(ROUTES)) {
+                await go(page, route);
+                const r = await page.evaluate(() => {
+                    // the painted card of a region: the widest plate in it
+                    const card = (role: string) =>
+                        [...document.querySelectorAll(`.pane-container > .pane-wrapper--${role} .glass-resting`)]
+                            .map((e) => e.getBoundingClientRect())
+                            .sort((a, b) => b.width - a.width)[0]!;
+                    const row = document.querySelector(".pane-container")!;
+                    const band = row.getBoundingClientRect();
+                    const [a, b] = [card("stage"), card("inspector")];
+                    return {
+                        stage: { left: a.left, width: a.width },
+                        gap: b.left - a.right,
+                        token: parseFloat(getComputedStyle(row).columnGap),
+                        before: a.left - band.left,
+                        after: band.right - b.right,
+                    };
+                });
+                const say = `${route}@${width} ${JSON.stringify(r)}`;
+                expect(Math.abs(r.gap - r.token), `the cards stand the gap apart: ${say}`).toBeLessThanOrEqual(1);
+                expect(Math.abs(r.before - r.after), `the pair is centred: ${say}`).toBeLessThanOrEqual(1);
+                if (ROUTES[route]![0] === "color-picker") picker[route] = r.stage;
+            }
+            const home = picker["/"]!;
+            for (const [route, box] of Object.entries(picker)) {
+                expect(Math.abs(box.left - home.left), `${route}@${width} picker x`).toBeLessThanOrEqual(1);
+                expect(Math.abs(box.width - home.width), `${route}@${width} picker width`).toBeLessThanOrEqual(1);
+            }
         }
     });
 

@@ -263,6 +263,7 @@ import { usePaneRouter, PANE_CACHE_MAX, preloadPane, type ResolvedRegion } from 
 import { useRegionSeats } from "../shell/useRegionSeats";
 import { useSceneTargets } from "../shell/useSceneTargets";
 import { flipRegions } from "../shell/flipRegions";
+import { holdGround } from "../shell/stillGround";
 import { usePaletteWiring } from "./composables/usePaletteWiring";
 import { useClipboard } from "@mkbabb/glass-ui/dom";
 import { Toaster } from "@mkbabb/glass-ui/toast";
@@ -457,6 +458,9 @@ provide(CSS_COLOR_KEY, cssColorOpaque);
 const viewManager = useViewManager();
 provide(VIEW_MANAGER_KEY, viewManager);
 const currentConfig = computed(() => viewManager.currentConfig.value);
+
+// The background rests while the cards of a page change move.
+watch(viewManager.currentView, () => holdGround());
 
 // --- Atmosphere boot (S.W5 · row-8 cap cure) ---
 // All three document-root atmosphere/entrance side-effects (`--accent-live`
