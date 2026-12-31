@@ -632,11 +632,12 @@
      * X·§0ho OD-19 (owner 2026-11-04, Safari at 1512: "the picker is still
      * too wide") — THE CEILING IS √φ, NOT φ. The φ-step ceiling sat only
      * ~6 % under the width the owner saw, so it is tightened by half a φ
-     * step to the lone-card measure × √φ (32rem × 1.272 ≈ 40.7rem ≈ 651px)
-     * and the inspector takes the slack (the `1fr` remainder). The ceiling
-     * now binds at 1440 too: the shared picker's stage stands at the measure
-     * on every desktop band, and the surplus beyond it is the inspector's
-     * (Z-chassis-3 / Z-LG-3 in e2e/smoke/ss8-z1-app-chassis.spec.ts read the
+     * step to the lone-card measure × √φ (32rem × 1.272 ≈ 40.7rem ≈ 651px).
+     * The ceiling now binds at 1440 too: the shared picker's stage stands at
+     * the measure on every desktop band. Its companion takes the same ceiling
+     * and the row centres the pair, so the surplus stands outside the two
+     * cards and never between them (shell.css, THE PAIR STANDS TOGETHER;
+     * Z-chassis-3 / Z-LG-3 in e2e/smoke/ss8-z1-app-chassis.spec.ts read the
      * picker routes against the measure accordingly). */
     --picker-measure: calc(var(--card-measure) * 1.272);
     /* X realization V-D1: the spectrum plane's aspect bounds (DESIGN §3.1).

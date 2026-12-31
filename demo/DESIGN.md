@@ -574,9 +574,13 @@ Layout tokens (`:root` in `demo/styles/foundation.css`):
       Extract; 2 : 1 (field major) on Browse; equal elsewhere; each track floors at `--pane-min`;
     - **the shared picker keeps one box** (the owner's FORTIETH order, A: "a strange re-sizing
       issue on the main page"): every route whose stage is the shared picker (Picker, Library, Mix,
-      Blob) takes the same track, the golden fraction under `--picker-measure`, and the companion
-      takes the remainder. Library's 2 : 1 field (SS-8 Z1) gave way to it; at 1440 My Palettes is
-      the remainder beside a 651 px picker;
+      Blob) takes the same track, the golden fraction under `--picker-measure`. Library's 2 : 1 field
+      (SS-8 Z1) gave way to it;
+    - **a picker route's cards stand as a pair** (the owner, 31 Dec 2026: "cards are too far
+      apart"): the companion's track takes `--picker-measure` as its ceiling too, and
+      `justify-content: center` centres the two tracks, so the cards are `--pane-gap` apart at every
+      width and the surplus stands outside them. All four routes take the same pair, so the picker's
+      position is one. No pane caps itself to hold the measure;
     - **pane shells never self-clamp** (`w-full` only), and there is no per-width media staircase.
 - **`--card-measure: 32rem`**: the owner's card width (S FINAL.md Ruling #1, "card width ~1/3
   smaller"), worn only by a LONE card centred in a one-region scene (Atmosphere, Not found).
