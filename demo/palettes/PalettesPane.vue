@@ -185,7 +185,7 @@
                 <!-- UIA-V-104: deleting ONE saved palette is confirmed like deleting all
                      of them (the card menu and the dock's Delete seat both land here);
                      it used to destroy the palette on the click, with no message. -->
-                <Dialog v-model:open="deleteConfirmOpen">
+                <Dialog v-model:open="deleteConfirmOpen" :origin="deleteOpener">
                     <DialogContent surface="glass" dismiss="deliberate">
                         <DialogHeader>
                             <DialogTitle class="font-display font-medium">Delete palette?</DialogTitle>
@@ -206,7 +206,7 @@
                 </Dialog>
 
                 <!-- Delete all confirmation (Glass 7: ConfirmDialog folded onto the Dialog family) -->
-                <Dialog v-model:open="pm.showDeleteAllConfirm.value">
+                <Dialog v-model:open="pm.showDeleteAllConfirm.value" :origin="deleteAllOpener">
                     <DialogContent surface="glass" dismiss="deliberate">
                         <DialogHeader>
                             <DialogTitle class="font-display font-medium">Delete all saved palettes?</DialogTitle>
@@ -259,6 +259,7 @@ import PaneShell from "../shell/PaneShell.vue";
 import type { Palette } from "./types";
 import PaletteInspector from "./inspector/PaletteInspector.vue";
 import ActionFeedback from "../shared/ui/ActionFeedback.vue";
+import { useOpener } from "../shared/useOpener";
 
 const { savedColorStrings } = defineProps<{
     savedColorStrings: string[];
@@ -305,6 +306,8 @@ const cardRefs = reactive<Record<string, InstanceType<typeof PaletteInspector>>>
 // the leave transition; the target is TAKEN before the delete runs and dropped
 // on any dismissal — one acceptance, exactly one delete (Browse's idiom).
 const deleteConfirmOpen = ref(false);
+const deleteOpener = useOpener(deleteConfirmOpen);
+const deleteAllOpener = useOpener(pm.showDeleteAllConfirm);
 const deleteConfirmName = ref("");
 const deleteConfirmLocal = ref(true);
 const deleteConfirmTarget = shallowRef<Palette | null>(null);

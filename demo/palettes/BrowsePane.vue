@@ -197,7 +197,7 @@
         <!-- X-W7 Repair 1 (§2a · ESC-W7e-AP6): the browse-wall admin delete is the
          fifth destructive seat — confirmed first, composed exactly as the four
          Admin seats compose it (the `dismiss="deliberate"` rung, glass 10.1.0). -->
-        <Dialog v-model:open="deleteConfirmOpen">
+        <Dialog v-model:open="deleteConfirmOpen" :origin="deleteOpener">
         <DialogContent surface="glass" dismiss="deliberate">
             <DialogHeader>
                 <DialogTitle class="font-display font-medium">Delete palette?</DialogTitle>
@@ -237,6 +237,7 @@ import { PaletteCardGrid } from "./browser/card";
 import PaletteCardSkeleton from "../shared/ui/PaletteCardSkeleton.vue";
 import PaletteInspector from "./inspector/PaletteInspector.vue";
 import EmptyState from "../shared/ui/EmptyState.vue";
+import { useOpener } from "../shared/useOpener";
 import { SearchFilterBar, TagEditPopover } from "./browser/search";
 import {
     VersionHistoryDrawer,
@@ -498,6 +499,7 @@ async function onFeature(palette: Palette) {
 // while the dialog is open, so its release does not dim the leaving plate (the
 // same reading in PalettesPane and the admin panels' confirms).
 const deleteConfirmOpen = ref(false);
+const deleteOpener = useOpener(deleteConfirmOpen);
 const deleteConfirmName = ref("");
 const deleteConfirmAct = shallowRef<(() => void) | null>(null);
 watch(

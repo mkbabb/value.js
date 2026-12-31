@@ -226,7 +226,7 @@
 
         <!-- X.W7.e (G14): the deliberate rung (Esc · outside, no ✕) is the
              `dismiss="deliberate"` rung (glass 10.1.0, X-W7L). -->
-        <Dialog v-model:open="confirmOpen">
+        <Dialog v-model:open="confirmOpen" :origin="confirmOpener">
             <DialogContent surface="glass" dismiss="deliberate">
                 <DialogHeader>
                     <DialogTitle class="font-display font-medium">Delete flagged palette?</DialogTitle>
@@ -262,6 +262,7 @@ import { Button } from "@mkbabb/glass-ui/button";
 import { Badge } from "@mkbabb/glass-ui/badge";
 import { RefreshCw, Trash2 } from "@lucide/vue";
 import EmptyState from "../../../shared/ui/EmptyState.vue";
+import { useOpener } from "../../../shared/useOpener";
 import { CompactPalette } from "../../../shared/ui/color-chips";
 import ActionFeedback from "../../../shared/ui/ActionFeedback.vue";
 import AdminListSkeleton from "./AdminListSkeleton.vue";
@@ -282,6 +283,7 @@ onMounted(() => flagged.loadFlagged());
 // the leave transition; the act is held separately, TAKEN (cleared) before it
 // runs, and released on any dismissal — one acceptance, exactly one request.
 const confirmOpen = ref(false);
+const confirmOpener = useOpener(confirmOpen);
 const confirmName = ref("");
 const confirmAct = shallowRef<(() => void) | null>(null);
 watch(
