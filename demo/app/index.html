@@ -315,6 +315,43 @@
             }
         </style>
 
+        <!-- The drawn page is not alive yet: the last press on it is kept
+             here and given to the same element once its region has hydrated
+             (composables/boot/earlyPress.ts). A scroll cancels its press, and
+             a drag keeps where it began and where it has got to. -->
+        <script id="vjs-early-press">
+            (function () {
+                if (document.documentElement.getAttribute("data-first-view") !== "shell") return;
+                var types = ["pointerdown", "pointermove", "pointerup", "pointercancel", "click"];
+                var kept = (window.__vjsEarlyPress = { events: [], box: null, stop: stop });
+                function on(e) {
+                    if (e.type === "pointerdown") {
+                        if (!e.isPrimary) return;
+                        kept.events = [e];
+                        kept.box = e.target.getBoundingClientRect();
+                        return;
+                    }
+                    var events = kept.events;
+                    var last = events[events.length - 1];
+                    if (!last) return;
+                    if (e.type === "click") {
+                        if (last.type === "pointerup" && e.target === events[0].target) events.push(e);
+                        return;
+                    }
+                    if (e.pointerId !== events[0].pointerId || last.type === "pointerup" || last.type === "click") return;
+                    if (e.type === "pointercancel") kept.events = [];
+                    else if (e.type === "pointermove" && last.type === "pointermove") events[events.length - 1] = e;
+                    else events.push(e);
+                }
+                function stop() {
+                    for (var i = 0; i < types.length; i++) document.removeEventListener(types[i], on, true);
+                }
+                for (var i = 0; i < types.length; i++) {
+                    document.addEventListener(types[i], on, { capture: true, passive: true });
+                }
+            })();
+        </script>
+
         <script type="module" src="./main.ts"></script>
     </head>
 

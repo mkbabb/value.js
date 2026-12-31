@@ -210,7 +210,12 @@ const handleSpectrumDown = (event: PointerEvent) => {
     // on the dot's handle at once, off it after a sideways start or a tap.
     // A mouse or a pen reaches here at once.
     const el = event.currentTarget as HTMLElement;
-    el.setPointerCapture(event.pointerId);
+    try {
+        el.setPointerCapture(event.pointerId);
+    } catch {
+        // A press made before the field was alive (boot/earlyPress.ts): its
+        // finger has left, so there is nothing to capture, and it still sets.
+    }
     capturedPointerId = event.pointerId;
     capturedElement = el;
     isDragging.value = true;

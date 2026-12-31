@@ -279,6 +279,7 @@ import { useOverture, OVERTURE_KEY } from "./composables/boot/useOverture";
 // the first-paint graph and `dockComponent` is resolved by useDockArrival.
 import { dockComponent, useDockArrival } from "./composables/boot/useDockArrival";
 import { useDevicePixelSnap } from "./composables/useDevicePixelSnap";
+import { answerEarlyPress, dropEarlyPress, holdsEarlyPress, stopEarlyPress } from "./composables/boot/earlyPress";
 
 // X.W12U.g2d (COHESION §0fr.1): the migrate dialog opens only on a login that
 // finds local palettes to move, never before first paint, so it is a LAZY
@@ -310,22 +311,45 @@ const HYDRATES_SHELL =
 // focus input on the region hydrates it at once (Vue replays that event on the
 // hydrated tree), and an idle main thread hydrates it otherwise.
 const STAGE_INPUTS: (keyof HTMLElementEventMap)[] = ["pointerdown", "keydown", "focusin"];
-const hydrateOnIdleOrInput: HydrationStrategy = (hydrate, forEach) => {
-    let hydrated = false;
-    const once = () => {
-        if (hydrated) return;
-        hydrated = true;
-        stopIdle?.();
-        stopInput?.();
-        hydrate();
+// A press made before any of this could hear it is the region's too (earlyPress.ts):
+// it hydrates the region it landed in at once, and is answered when it is alive.
+const hydrateWhenAsked =
+    (inputs: (keyof HTMLElementEventMap)[]): HydrationStrategy =>
+    (hydrate, forEach) => {
+        const region: Element[] = [];
+        forEach((el) => void region.push(el));
+        let hydrated = false;
+        let stopInput: (() => void) | void;
+        let stopIdle: (() => void) | void;
+        const once = (answer: () => void) => {
+            if (hydrated) return;
+            hydrated = true;
+            stopIdle?.();
+            stopInput?.();
+            hydrate();
+            void nextTick(() => {
+                answer();
+                drawnRegions -= 1;
+                if (drawnRegions === 0) stopEarlyPress();
+            });
+        };
+        const alive = () => once(() => answerEarlyPress(region));
+        if (holdsEarlyPress(region)) {
+            alive();
+            return;
+        }
+        // Vue gives the input that hydrates a region to it itself.
+        if (inputs.length > 0) {
+            stopInput = hydrateOnInteraction(inputs)(() => once(() => dropEarlyPress(region)), forEach);
+        }
+        stopIdle = hydrateOnIdle()(alive, forEach);
+        return () => {
+            stopIdle?.();
+            stopInput?.();
+        };
     };
-    const stopInput = hydrateOnInteraction(STAGE_INPUTS)(once, forEach);
-    const stopIdle = hydrateOnIdle()(once, forEach);
-    return () => {
-        stopIdle?.();
-        stopInput?.();
-    };
-};
+/** The regions drawn from the document and not alive yet. */
+let drawnRegions = 0;
 const idleHydratedSlots = new Map<RegionRole, Component>();
 function slotFor(role: RegionRole, firstPane: Component | null): Component {
     if (!HYDRATES_SHELL) return PaneSlot;
@@ -337,8 +361,9 @@ function slotFor(role: RegionRole, firstPane: Component | null): Component {
                 if (loading !== null) await loading.then(noop, noop);
                 return PaneSlot;
             },
-            hydrate: role === "stage" ? hydrateOnIdleOrInput : hydrateOnIdle(),
+            hydrate: hydrateWhenAsked(role === "stage" ? STAGE_INPUTS : []),
         });
+        drawnRegions += 1;
         idleHydratedSlots.set(role, slot);
     }
     return slot;
