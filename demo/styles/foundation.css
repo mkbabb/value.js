@@ -280,6 +280,11 @@
      * EXISTING `--glass-tint-source`/`--glass-tint-strength` knob (no new
      * surface, no demo-local glass recipe). */
     --accent-live: oklch(0.1839 0.0743 2);
+    /* The palette title's ramp, pre-certified for the same colour and plate
+     * (`useViewAccents` stamps the live one). */
+    --palettes-ramp-title-0: oklch(40.195135529931% 0.224685835466 292deg);
+    --palettes-ramp-title-1: oklch(39.345942525778% 0.169437016174 342deg);
+    --palettes-ramp-title-2: oklch(39.06287819106% 0.157366775069 22deg);
 
     /* ── The de-emphasis rung (X.W7.z2 · R-15 ≡ C-11) ──
      * `--ink-muted` is the certified plate-caption ink: `useAtmosphereBoot`
@@ -809,6 +814,9 @@
      * colour on the dark home plate; boot overwrites them for any other
      * colour. */
     --accent-live: oklch(0.952 0.0254 2);
+    --palettes-ramp-title-0: oklch(85.951027656901% 0.083260514773 302deg);
+    --palettes-ramp-title-1: oklch(86.226623373485% 0.079286095314 2deg);
+    --palettes-ramp-title-2: oklch(85.797206791831% 0.097552089393 62deg);
     --ink-muted: oklch(0.9912 0.006 67.7);
     --ink-primary: oklch(0.9912 0.006 67.7);
     --ink-gold: oklch(0.9497 0.0062 67.7);

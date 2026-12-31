@@ -10,7 +10,6 @@ import { renderToString } from "vue/server-renderer";
 
 import { createVjsApp } from "../../demo/app/main";
 import { router } from "../../demo/app/router/index";
-import { SPACE_CATALOG_ENTRIES } from "../../demo/color-session/space-catalog";
 
 export interface ViewRender {
     /** The address, as the hash spells it. */
@@ -28,8 +27,6 @@ export interface ViewRender {
 
 export interface FirstViews {
     views: ViewRender[];
-    /** Each colour space's title, by the name an address or a colour gives it. */
-    spaceLabels: Record<string, string>;
 }
 
 /**
@@ -71,10 +68,5 @@ export async function renderViews(): Promise<FirstViews> {
             modules: [...(context.modules ?? [])],
         });
     }
-    return {
-        views,
-        spaceLabels: Object.fromEntries(
-            SPACE_CATALOG_ENTRIES.map(({ id, label }) => [id, label]),
-        ),
-    };
+    return { views };
 }

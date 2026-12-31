@@ -61,12 +61,8 @@ const source = (name: string) =>
     readFileSync(path.resolve(import.meta.dirname, "first-view", name), "utf8");
 
 /** One of the first view's inline scripts, minified. */
-export function inlineScript(name: string, tokens: Record<string, unknown> = {}): string {
-    const code = Object.entries(tokens).reduce(
-        (text, [token, value]) => text.replace(token, () => JSON.stringify(value)),
-        source(name),
-    );
-    return `<script>${minifyInline(code)}</script>`;
+export function inlineScript(name: string): string {
+    return `<script>${minifyInline(source(name))}</script>`;
 }
 
 function minifyInline(code: string): string {

@@ -295,8 +295,8 @@ export function useOverture(fieldArmed: ComputedRef<boolean>): OvertureBeats {
     // X.W11.p4c (COHESION §0go.2(a)) — THE SHELL SETTLE RETIRES. The first
     // document load's panes settle from the first frame (overture.css,
     // `overture-shell-settle`), keyed on `data-first-view="shell"` or, over a
-    // drawn frame, `"frame"` (whose content also fades in, `overture-frame-fill`
-    // and `-ink`); either stays stamped for the session. `data-shell-settled`
+    // drawn frame, `"frame"` (whose content also fades in, `overture-frame-fill`);
+    // either stays stamped for the session. `data-shell-settled`
     // retires the rule once every settle has finished (the inspector's included: it is in the
     // DOM from the first frame, hydrated or not), or at once when the first
     // route change begins, whichever is first: a KeepAlive return re-inserts
@@ -322,7 +322,7 @@ export function useOverture(fieldArmed: ComputedRef<boolean>): OvertureBeats {
                         .filter(
                             (a) =>
                                 a instanceof CSSAnimation &&
-                                /^overture-(shell-settle|frame-fill|frame-ink)$/.test(a.animationName),
+                                /^overture-(shell-settle|frame-fill)$/.test(a.animationName),
                         );
                     void Promise.allSettled(settling.map((a) => a.finished)).then(
                         retireShellSettle,

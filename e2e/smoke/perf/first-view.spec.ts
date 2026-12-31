@@ -12,8 +12,10 @@ import {
  *   · A page asks for its own files. The app used to fetch all ten lazy panes
  *     after every first load, whichever page was opened.
  *   · A link to Palettes, Browse, Extract or Mix, and a return to `/` with a
- *     colour, paints the scene's plates and titles from the HTML, and the app
- *     mounts over them without moving one.
+ *     colour, paints the scene's plates from the HTML, and the app mounts over
+ *     them without moving one. The titles stand on them in the ink they keep;
+ *     under a linked or stored colour that ink is the app's to certify, so they
+ *     wait for it.
  */
 
 /** Each lazy pane's own chunk, by the name the build gives it. */
@@ -62,19 +64,26 @@ for (const [hash, own] of Object.entries(OWN)) {
 }
 
 const STORED = JSON.stringify({ inputColor: "lab(50% 20 30)", savedColors: [] });
-const FRAMED: readonly { name: string; hash: string; stored?: string }[] = [
+const FRAMED: readonly { name: string; hash: string; stored?: string; own?: true }[] = [
     { name: "#/palettes", hash: "#/palettes" },
     { name: "#/browse", hash: "#/browse" },
     { name: "#/extract", hash: "#/extract" },
     { name: "#/mix", hash: "#/mix" },
-    { name: "#/ with a stored colour", hash: "#/", stored: STORED },
-    { name: "#/ with a linked colour", hash: "#/?space=lab&color=lab(50%25%2020%2030)" },
+    { name: "#/ with a stored colour", hash: "#/", stored: STORED, own: true },
+    { name: "#/ with a linked colour", hash: "#/?space=lab&color=lab(50%25%2020%2030)", own: true },
 ];
 
-/** Every plate and title the scene shows: its box, and the words in it. */
+/** Every plate and title the scene shows: its box, its words, and their ink. */
 const drawn = (page: Page) =>
-    page.evaluate(() =>
-        [
+    page.evaluate(() => {
+        const g = document.createElement("canvas").getContext("2d")!;
+        const painted = (css: string) => {
+            g.clearRect(0, 0, 1, 1);
+            g.fillStyle = css;
+            g.fillRect(0, 0, 1, 1);
+            return [...g.getImageData(0, 0, 1, 1).data];
+        };
+        return [
             ...document.querySelectorAll(
                 '.pane-wrapper > .pane-shell, .pane-header-title, [aria-label="Select color space"] > span',
             ),
@@ -85,15 +94,19 @@ const drawn = (page: Page) =>
                 y: Math.round(y),
                 width: Math.round(width),
                 text: el.matches(".pane-shell") ? "" : el.textContent!.trim(),
+                shown: getComputedStyle(el).visibility === "visible",
+                ink: painted(getComputedStyle(el).color),
+                ramp: getComputedStyle(el.querySelector(".palettes-ramp-text") ?? el)
+                    .backgroundImage,
             };
-        }),
-    );
+        });
+    });
 
 for (const viewport of [
     { width: 1440, height: 900 },
     { width: 390, height: 844 },
 ]) {
-    for (const { name, hash, stored } of FRAMED) {
+    for (const { name, hash, stored, own } of FRAMED) {
         test(`${name} at ${viewport.width} paints its plates before the app, and keeps them`, async ({
             page,
         }) => {
@@ -127,7 +140,9 @@ for (const viewport of [
                 )
                 .toBe(0);
             const frame = await drawn(page);
-            expect(frame.some(({ text }) => text !== "")).toBe(true);
+            const words = frame.filter(({ text }) => text !== "");
+            expect(words.length).toBeGreaterThan(0);
+            for (const word of words) expect(word.shown).toBe(!own);
             // Nothing in it offers a press that could not be answered.
             const controls = page.locator(
                 "#app[data-frame] :is(button, input, [role=slider], [tabindex='0'])",
@@ -147,9 +162,15 @@ for (const viewport of [
             const scene = await drawn(page);
             expect(scene.length).toBe(frame.length);
             for (const [i, was] of frame.entries()) {
-                expect(scene[i]!.text).toBe(was.text);
+                const now = scene[i]!;
+                // A held title is measured by nobody: it is not on the frame.
+                if (was.text !== "" && own) continue;
+                expect(now).toMatchObject({ text: was.text, ramp: was.ramp });
+                // Within 2 of 255, as c40-cold-load-still reads an ink.
+                for (const [k, level] of was.ink.entries())
+                    expect(Math.abs(now.ink[k]! - level)).toBeLessThanOrEqual(2);
                 for (const side of ["x", "y", "width"] as const)
-                    expect(Math.abs(scene[i]![side] - was[side])).toBeLessThanOrEqual(1);
+                    expect(Math.abs(now[side] - was[side])).toBeLessThanOrEqual(1);
             }
         });
     }

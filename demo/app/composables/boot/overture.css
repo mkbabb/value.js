@@ -136,21 +136,21 @@
 
 /* ── B1 · THE DRAWN FRAME (`data-first-view="frame"`; scripts/build/first-view/):
  * a link to a scene, or a return to `/` with a colour, paints the scene's
- * plates and titles from the HTML, at the size the scene takes. `[data-frame]`
+ * plates from the HTML, at the size the scene takes, and its titles where the
+ * colour is the opening one (`data-frame-words`). `[data-frame]`
  * is the root while the frame stands: the rest of each plate keeps its place
  * and is not shown, so nothing is offered that could not answer a press. */
 #app[data-frame] .pane-wrapper [data-slot="card"] > *,
 #app[data-frame] [data-slot="disclosure-chevron"] {
     visibility: hidden;
 }
-#app[data-frame] .pane-header-title,
-#app[data-frame] .picker-header [aria-label="Select color space"] > span {
+html:not([data-frame-words="held"]) #app[data-frame] .pane-header-title,
+html:not([data-frame-words="held"])
+    #app[data-frame]
+    .picker-header
+    [aria-label="Select color space"]
+    > span {
     visibility: visible;
-}
-/* The space title's accent and the palette ramp are certified against the
- * colour once the app has it. Until then the words stand in the plate's ink. */
-#app[data-frame] :is([aria-label="Select color space"], .palettes-ramp-text) {
-    color: var(--foreground);
 }
 @media (prefers-reduced-motion: no-preference) {
     /* The frame's plates settle as the shell's do. The mounted plates take the
@@ -189,18 +189,13 @@
         ) {
         animation: overture-frame-fill 200ms var(--ease-decelerate) backwards;
     }
-    /* The words the frame drew in plain ink take their own colour. */
-    @keyframes overture-frame-ink {
-        from {
-            color: var(--foreground);
-        }
-    }
-    html[data-first-view="frame"]:not([data-shell-settled])
+    /* The words the frame held back arrive with it. */
+    html[data-frame-words="held"]:not([data-shell-settled])
         :is(
-            .pane-header-title .palettes-ramp-text,
-            .pane-wrapper [aria-label="Select color space"]
+            .pane-header-title,
+            .picker-header [aria-label="Select color space"] > span
         ) {
-        animation: overture-frame-ink 300ms var(--ease-standard) backwards;
+        animation: overture-frame-fill 200ms var(--ease-decelerate) backwards;
     }
 }
 

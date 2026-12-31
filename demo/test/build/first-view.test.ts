@@ -6,9 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Rollup } from "vite";
 
-import { resolveHydratedBootModel } from "../../app/composables/boot/hydrate";
 import { parseUrlSeed } from "../../app/composables/boot/seeded-ground";
-import { SPACE_CATALOG, SPACE_CATALOG_ENTRIES } from "../../color-session/space-catalog";
 import { firstViews, inlineScript, withoutNotes } from "../../../scripts/build/first-view";
 
 const chunk = (
@@ -49,7 +47,6 @@ const view = (path: string, name: string, modules: string[], panes: string[]) =>
     regions: panes.map((pane) => ({ pane, html: `<div data-pane="${pane}"><i>${pane}</i></div>` })),
 });
 const RENDER = {
-    spaceLabels: {},
     views: [
         view("/", "picker", ["Picker.vue", "About.vue"], ["color-picker", "about"]),
         view("/mix", "mix", ["Picker.vue", "Mix.vue"], ["color-picker", "mix"]),
@@ -74,9 +71,9 @@ describe("the table", () => {
 });
 
 /** Runs one of the inline scripts as the document would. */
-function run(name: string, tokens?: Record<string, unknown>): string {
+function run(name: string): string {
     let written = "";
-    const code = inlineScript(name, tokens).replace(/^<script>|<\/script>$/g, "");
+    const code = inlineScript(name).replace(/^<script>|<\/script>$/g, "");
     const spy = document.write.bind(document);
     document.write = (text: string) => void (written += text);
     try {
@@ -101,6 +98,7 @@ function visit(hash: string, stamp: "shell" | "client", stored?: string): void {
     (window as unknown as { __vjsUrlSeed: unknown }).__vjsUrlSeed = { parseUrlSeed };
     const { table, panes } = firstViews(RENDER, BUNDLE, "/r", "./");
     const title = '<button aria-label="Select color space"><span>OKLCh</span></button>';
+    delete document.documentElement.dataset.frameWords;
     document.body.innerHTML =
         `<template id="vjs-after-paint"><script type="module" src="entry.js"></script></template>` +
         `<script type="application/json" id="vjs-views">${JSON.stringify(table)}</script>` +
@@ -109,7 +107,6 @@ function visit(hash: string, stamp: "shell" | "client", stored?: string): void {
         [...panes].map(([p, html]) => `<template data-frame-pane="${p}">${html}</template>`).join("");
 }
 const stamp = () => document.documentElement.getAttribute("data-first-view");
-const LABELS = Object.fromEntries(SPACE_CATALOG_ENTRIES.map(({ id, label }) => [id, label]));
 
 describe("the head's fetch set", () => {
     beforeEach(() => (reduced = false));
@@ -158,7 +155,7 @@ describe("the frame", () => {
     beforeEach(() => (reduced = false));
     const draw = () => {
         run("head.js");
-        run("frame.js", { __SPACE_LABELS__: LABELS });
+        run("frame.js");
     };
 
     it("stands the linked scene's panes, in order, and lets nothing be pressed", () => {
@@ -183,31 +180,15 @@ describe("the frame", () => {
     });
 
     it.each([
-        ["#/?space=lab&color=red", undefined],
-        ["#/?color=red", undefined],
-        ["#/?color=red", "hsl(200 50% 50%)"],
-        ["", "oklch(55% 0.16 250deg)"],
-        ["", "#336699"],
-        ["", "rgba(10, 20, 30, 0.5)"],
-        ["", "color(display-p3 0.2 0.4 0.6)"],
-        ["", "lab(50% 20 30)"],
-    ])("names the space the app will open in (%s, stored %s)", (hash, stored) => {
+        ["#/mix", undefined, false],
+        ["#/?color=red", undefined, true],
+        ["#/mix?space=lab&color=red", undefined, true],
+        ["", "oklch(55% 0.16 250deg)", true],
+        ["#/mix", "#336699", true],
+    ])("holds its words back unless the colour is the opening one (%s, stored %s)", (hash, stored, held) => {
         visit(hash, "client", stored);
         draw();
-        const { selectedColorSpace } = resolveHydratedBootModel().model;
-        const titles = [...document.querySelectorAll("#app button > span")].map(
-            (el) => el.textContent,
-        );
-        expect(titles).toEqual([
-            SPACE_CATALOG[selectedColorSpace].label,
-            SPACE_CATALOG[selectedColorSpace].label,
-        ]);
-    });
-
-    it("says no name it is not sure of", () => {
-        visit("", "client", "rebeccapurple");
-        draw();
-        expect(document.querySelector("#app button > span")!.textContent!.trim()).toBe("");
+        expect(document.documentElement.dataset.frameWords).toBe(held ? "held" : undefined);
     });
 });
 

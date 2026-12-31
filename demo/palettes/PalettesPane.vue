@@ -290,13 +290,12 @@ const hiddenBySearch = computed(() =>
 const colorTarget = inject(COLOR_TARGET_PORT_KEY)!;
 
 // WR-8 (P4-R1): alias the per-site TITLE ramp tokens into the shared
-// `.palettes-ramp-text` recipe's `--palettes-ramp-*` slots. The fallbacks
-// mirror utils.css so there is no pre-first-resolve flash (utils.css stays
-// LANE-5-owned + untouched; the token NAMES are kept).
+// `.palettes-ramp-text` recipe's `--palettes-ramp-*` slots. Before the first
+// resolve they hold foundation.css's pre-certified values.
 const rampTitleVars = {
-    "--palettes-ramp-0": "var(--palettes-ramp-title-0, oklch(0.632 0.214 333.5))",
-    "--palettes-ramp-1": "var(--palettes-ramp-title-1, oklch(0.632 0.214 13.5))",
-    "--palettes-ramp-2": "var(--palettes-ramp-title-2, oklch(0.632 0.214 53.5))",
+    "--palettes-ramp-0": "var(--palettes-ramp-title-0)",
+    "--palettes-ramp-1": "var(--palettes-ramp-title-1)",
+    "--palettes-ramp-2": "var(--palettes-ramp-title-2)",
 } as const;
 
 const cardRefs = reactive<Record<string, InstanceType<typeof PaletteInspector>>>({});

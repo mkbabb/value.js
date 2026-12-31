@@ -174,9 +174,7 @@ export function prerenderShell(): Plugin {
                             `<template data-frame-pane="${pane}">${html}</template>`,
                     )
                     .join("\n");
-                const frame = inlineScript("frame.js", {
-                    __SPACE_LABELS__: rendered.spaceLabels,
-                });
+                const frame = inlineScript("frame.js");
                 const shell = afterPaintGraph(index, table)
                     .replace(MOUNT, () => `<div id="app" data-prerendered>${home.html}</div>`)
                     .replace(BODY_END, () => `${templates}\n${frame}\n${body}${BODY_END}`);
