@@ -22,6 +22,9 @@ const FRAMED: readonly string[] = ["/", "/palettes", "/browse", "/extract", "/mi
 export interface FirstView {
     /** Root-relative to the document, scripts and sheets, in the order needed. */
     files: string[];
+    /** The sheets of the drawn panes' own chunks: all the shell waits for. The
+     *  rest follow with the app's chunks, after the paint. */
+    sheets: string[];
     frame: { view: string; panes: string[] } | null;
 }
 
@@ -49,8 +52,15 @@ export function firstViews(
             for (const { pane, html } of view.regions)
                 if (!drawnAtHome.has(pane)) panes.set(pane, html);
         }
+        const files = lazyFiles(bundle, [...new Set(chunks)], entry).map((file) => base + file);
+        const own = new Set(
+            chunks.flatMap((chunk) =>
+                [...(chunk.viteMetadata?.importedCss ?? [])].map((file) => base + file),
+            ),
+        );
         table[view.path] = {
-            files: lazyFiles(bundle, [...new Set(chunks)], entry).map((file) => base + file),
+            files,
+            sheets: files.filter((file) => own.has(file)),
             frame,
         };
     }

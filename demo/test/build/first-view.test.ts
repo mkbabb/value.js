@@ -117,7 +117,9 @@ describe("the head's fetch set", () => {
         expect(stamp()).toBe("shell");
         expect(tags).toContain('as="style" crossorigin href="./About.css"');
         expect(tags).not.toMatch(/modulepreload|<script/);
-        expect(run("sheets.js")).toMatch(/rel="stylesheet"[^>]+About\.css.*hl\.css/);
+        // The drawn pane's own sheet; the one its chunk imports follows the paint.
+        expect(tags).not.toContain("hl.css");
+        expect(run("sheets.js")).toBe('<link rel="stylesheet" crossorigin href="./About.css">');
     });
 
     it("a link asks for the graph and its own chunks, and for no other page's", () => {

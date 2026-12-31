@@ -3,8 +3,8 @@
  * stylesheet (`../first-view.ts`). A script after a stylesheet that is still on
  * its way waits for it, so everything the visit needs is asked for here.
  *
- * - `shell` (`/` hydrates its prerendered markup): only the sheets that markup
- *   needs. The module graph follows the first paint (the body's first script).
+ * - `shell` (`/` hydrates its prerendered markup): only its panes' own
+ *   sheets. The module graph follows the first paint (the body's first script).
  * - Any other view: the module graph and the linked view's own chunks, now.
  *   Where the view has a drawn frame, the stamp turns from `client` to `frame`.
  *   Under reduced motion the dock is first-paint state and a frame holds none,
@@ -16,6 +16,7 @@
     var views = JSON.parse(document.getElementById("vjs-views").textContent);
     var view = (window.__vjsFirstView = views[path] || { files: [], frame: null });
     var shell = root.getAttribute("data-first-view") === "shell";
+    if (shell) view.files = view.sheets;
     if (
         !shell &&
         view.frame &&
@@ -27,7 +28,7 @@
         var file = view.files[i];
         if (/\.css$/.test(file))
             tags += '<link rel="preload" as="style" crossorigin href="' + file + '">';
-        else if (!shell)
+        else
             tags += '<link rel="modulepreload" crossorigin href="' + file + '">';
     }
     if (!shell) tags += document.getElementById("vjs-after-paint").innerHTML;
