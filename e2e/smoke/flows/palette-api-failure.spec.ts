@@ -34,7 +34,7 @@ const AFTER = palette("after-the-outage", "After The Outage");
 
 type Failure = (route: Route) => Promise<void>;
 
-const FAILURES: ReadonlyArray<{ name: string; fail: Failure; names: RegExp }> = [
+const FAILURES: ReadonlyArray<{ name: string; fail: Failure; names: RegExp; plate?: RegExp }> = [
     {
         name: "aborted (network / TLS)",
         fail: (route) => route.abort("failed"),
@@ -49,6 +49,8 @@ const FAILURES: ReadonlyArray<{ name: string; fail: Failure; names: RegExp }> = 
                 body: JSON.stringify({ error: "upstream down" }),
             }),
         names: /503/,
+        // The wall prints the status in words.
+        plate: /Service Unavailable/,
     },
     {
         name: "malformed body",
@@ -87,7 +89,7 @@ async function serve(page: Page, fail: Failure, first: (typeof BEFORE)[] | null)
     return service;
 }
 
-for (const { name, fail, names } of FAILURES) {
+for (const { name, fail, names, plate: says = names } of FAILURES) {
     test(`palette API ${name}, an empty wall: the plate says it with Retry, and no toast repeats it`, async ({ page }) => {
         const service = await serve(page, fail, null);
         await page.goto("/#/browse");
@@ -96,7 +98,7 @@ for (const { name, fail, names } of FAILURES) {
 
         const plate = main.getByRole("alert");
         await expect(plate).toContainText("Couldn't reach the palette service.");
-        await expect(plate).toContainText(names);
+        await expect(plate).toContainText(says);
         await expect(main).not.toContainText("No palettes published yet.");
         await expect(toasts(page)).toHaveCount(0);
 
