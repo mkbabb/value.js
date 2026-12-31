@@ -139,10 +139,11 @@ export function fadeIn(el: Element): Animation | null {
     const first = document.timeline.currentTime;
     const go = () => {
         if (run.playState !== "paused") return;
-        const now = document.timeline.currentTime;
-        if (now === first) requestAnimationFrame(go);
-        else if (typeof now === "number") run.startTime = now - 1.25 * FRAME_MS;
-        else run.play();
+        if (document.timeline.currentTime === first) return void requestAnimationFrame(go);
+        run.currentTime = 1.25 * FRAME_MS;
+        // The browser gives it its start as this frame is shown. A start time
+        // set here ran on while a long frame was still being drawn.
+        run.play();
     };
     requestAnimationFrame(go);
     return run;

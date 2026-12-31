@@ -30,8 +30,13 @@
  * panned to.
  */
 
-/** About's own names on its blocks: the page reads these, the copies drop them. */
-const MARKER = /^data-(space-facts|fact|road|mix|code|guide|o18|veiled|probe)/;
+/**
+ * About's own names on its blocks: the page reads these, the copies drop
+ * them. `sized` lets the guide skip its sections out of view at the size they
+ * were last drawn at (Markdown.vue). A copy has never been drawn, so its
+ * skipped sections would stand first at the estimate, then at their size.
+ */
+const MARKER = /^data-(space-facts|fact|road|mix|code|guide|o18|veiled|probe|sized)/;
 
 function unmark(el: Element): void {
     el.removeAttribute("id");

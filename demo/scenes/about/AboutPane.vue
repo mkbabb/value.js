@@ -372,6 +372,12 @@ watch(
  * times. A space that changes again while this runs is set in its turn.
  */
 async function setAhead(out: Out | null) {
+    // The page above the card has taken the new space by now (a phone's
+    // picker is 88 px shorter for Kelvin). The place is held in that same
+    // task: left to the resize observer, the browser had already scored the
+    // card as moved (0.098 with the reader in the guide).
+    await nextTick();
+    place.hold();
     // The change's own frame paints first, the old look standing and its
     // out begun.
     await painted();

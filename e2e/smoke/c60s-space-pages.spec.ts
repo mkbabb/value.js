@@ -500,10 +500,12 @@ function placeReader([sel, at]: readonly [string, number]): Promise<void> {
     });
 }
 
-for (const [cell, context, sel] of [
-    ["390", PHONE, "[data-mix-section]"],
-    ["390", PHONE, "[data-guide-section]"],
-    ["1440", DESK, "[data-code-section]"],
+for (const [cell, context, sel, at] of [
+    ["390", PHONE, "[data-mix-section]", 0.25],
+    ["390", PHONE, "[data-guide-section]", 0.25],
+    ["1440", DESK, "[data-code-section]", 0.25],
+    // The guide's heading over the view's top: the card scrolled to its end.
+    ["1440", DESK, "[data-guide-section]", -1],
 ] as const) {
     test(`a space change by URL keeps the reader's place mid-card · ${cell} · ${sel}`, async ({ browser }) => {
         const ctx = await browser.newContext(context);
@@ -514,7 +516,7 @@ for (const [cell, context, sel] of [
             await expect(card.locator(".about-companion:not([data-veiled])")).toBeAttached({ timeout: 30_000 });
             await expect(card.locator("[data-guide-section] .markdown-body")).toBeVisible({ timeout: 30_000 });
             await page.waitForTimeout(1_000);
-            await page.evaluate(placeReader, [sel, 0.25] as const);
+            await page.evaluate(placeReader, [sel, at] as const);
             await page.evaluate(() => {
                 const w = window as unknown as { __shift: number; __shifted: string[] };
                 w.__shift = 0;
@@ -549,17 +551,15 @@ for (const [cell, context, sel] of [
             // Under a pixel is the scroll offset's own rounding, not a move.
             const moved = after.filter((p) => Math.abs(p.top - before.top) >= 1);
             expect(moved, `the section under the reader moved from ${before.top}: ${JSON.stringify(moved.slice(0, 6))}`).toEqual([]);
-            // The browser agrees: the picker's shorter plate over a phone's
-            // card is taken by its scroll anchoring (0.098 on 68831ea03,
-            // where the hold's own scroll took it). At a desk the dock scores
-            // 0.005. In the guide the hold's scroll still takes it.
-            if (sel !== "[data-guide-section]") {
-                const { shift, shifted } = await page.evaluate(() => {
-                    const w = window as unknown as { __shift: number; __shifted: string[] };
-                    return { shift: w.__shift, shifted: w.__shifted };
-                });
-                expect(shift, `layout shift across the change: ${shifted.join(" | ")}`).toBeLessThan(0.01);
-            }
+            // The browser agrees. On ee9e50ea5, 0.098 on a phone with the reader
+            // in the guide (the picker's shorter plate was taken a step late) and
+            // 0.041 at a desk with the card scrolled to its end. The desk's
+            // dock scores 0.005 of its own.
+            const { shift, shifted } = await page.evaluate(() => {
+                const w = window as unknown as { __shift: number; __shifted: string[] };
+                return { shift: w.__shift, shifted: w.__shifted };
+            });
+            expect(shift, `layout shift across the change: ${shifted.join(" | ")}`).toBeLessThan(0.01);
         } finally {
             await ctx.close();
         }
