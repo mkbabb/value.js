@@ -800,6 +800,9 @@
     --ink-muted: oklch(0.9912 0.006 67.7);
     --ink-primary: oklch(0.9912 0.006 67.7);
     --ink-gold: oklch(0.9497 0.0062 67.7);
+    /* On this plate the word falls back to the plate's ink and the glyph keeps
+     * the gold, so the two are stamped apart. */
+    --ink-gold-glyph: oklch(0.854 0.1433 86.5);
 }
 
 /* ── The text-selection ink (T.W8 · P11-R1/T-24) ──
