@@ -24,6 +24,12 @@
  * animating waits for those animations to finish rather than reading a moving
  * rect, and every correction is a whole number of layout units, so the offset
  * asked for is the offset the layout applies.
+ *
+ * The snap runs once, when the panes have held still for two frames: a card
+ * whose height travels resizes its wrapper on every frame, and a sync on each
+ * read the page's layout in the middle of that frame's work (55 of the 77
+ * forced reads of one Save on a phone). It reads every wrapper before it
+ * writes any, so one sync lays the page out once.
  */
 
 import { onBeforeUnmount, onMounted } from "vue";
@@ -42,6 +48,9 @@ const EPSILON = 0.01; // px — below this the correction is churn, not cure
  * reads the card's true raw top and the tie resolves the same way every time.
  */
 const LAYOUT_UNIT = 1 / 64;
+
+/** Frames without a resize, a swap or a settle before the tops are read. */
+const REST_FRAMES = 2;
 
 /** Properties whose animation moves a box's painted top. */
 const MOVING_PROPERTY = /^(transform|translate|scale|rotate|top|bottom|inset|margin)/i;
@@ -63,6 +72,7 @@ function movesTheBox(animation: Animation): boolean {
 export function useDevicePixelSnap(container: Ref<HTMLElement | null>) {
     const applied = new WeakMap<HTMLElement, number>();
     let rafId: number | null = null;
+    let quiet = 0;
     let ro: ResizeObserver | null = null;
     let mo: MutationObserver | null = null;
 
@@ -71,6 +81,7 @@ export function useDevicePixelSnap(container: Ref<HTMLElement | null>) {
         const host = container.value;
         if (!host) return;
         const dpr = window.devicePixelRatio || 1;
+        const corrections: { wrapper: HTMLElement; corr: number }[] = [];
 
         for (const wrapper of host.querySelectorAll<HTMLElement>(".pane-wrapper")) {
             const child = wrapper.firstElementChild;
@@ -94,7 +105,9 @@ export function useDevicePixelSnap(container: Ref<HTMLElement | null>) {
             const corr =
                 Math.round((Math.round(rawTop * dpr) / dpr - rawTop) / LAYOUT_UNIT) * LAYOUT_UNIT;
 
-            if (Math.abs(corr - prev) < EPSILON) continue;
+            if (Math.abs(corr - prev) >= EPSILON) corrections.push({ wrapper, corr });
+        }
+        for (const { wrapper, corr } of corrections) {
             if (wrapper.style.position !== "relative") {
                 wrapper.style.position = "relative";
             }
@@ -103,8 +116,15 @@ export function useDevicePixelSnap(container: Ref<HTMLElement | null>) {
         }
     }
 
+    function rest() {
+        quiet += 1;
+        if (quiet < REST_FRAMES) rafId = requestAnimationFrame(rest);
+        else sync();
+    }
+
     function schedule() {
-        rafId ??= requestAnimationFrame(sync);
+        quiet = 0;
+        rafId ??= requestAnimationFrame(rest);
     }
 
     /**

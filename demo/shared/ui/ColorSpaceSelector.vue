@@ -186,6 +186,7 @@ import { resolveColorSpace } from "../../color-session/color-model";
 import { SPACE_CATALOG } from "../../color-session/space-catalog";
 import { SPECIMEN_CHAR_BUDGET } from "../../color-session/format-color";
 import { COLOR_MODEL_KEY } from "../../color-session/keys";
+import { afterPaint } from "../../shell/afterPaint";
 
 const { inline = false } = defineProps<{
     /** The ONE sanctioned host axis (T.W4-1 · S-21 restated): `inline` hosts
@@ -273,6 +274,9 @@ watch(
     { immediate: true },
 );
 
+/** The space chosen and not yet taken. */
+let chosen: DisplayColorSpace | null = null;
+
 /**
  * X-W6.f · X:CSS-1 (f9) — ONE COMMAND, ONE HOME. The space switch used to be
  * two halves in two files: this component emitted a bare string, and a WATCHER
@@ -286,9 +290,18 @@ watch(
  */
 function onSelect(value: string | number) {
     if (!isDisplayColorSpace(value)) return;
-    space.value = value;
-    colorModel?.updateToColorSpace(resolveColorSpace(value));
     openModel.value = false;
+    // The press is the list closing, and it is on screen first: the new space
+    // re-reads the page and redraws the picker and About, which held the
+    // list's first closing frame for 600 to 900 ms on a phone.
+    chosen = value;
+    afterPaint(() => {
+        // A second choice before the frame has painted takes this one's place.
+        if (chosen !== value) return;
+        chosen = null;
+        space.value = value;
+        colorModel?.updateToColorSpace(resolveColorSpace(value));
+    });
 }
 
 /**

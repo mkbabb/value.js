@@ -21,31 +21,57 @@ function ms(raw: string, fallback: number): number {
     return raw.endsWith("ms") ? n : n * 1000;
 }
 
+/** The fades' clock and curves, as the root states them. */
+export interface FadeClock {
+    ms: number;
+    arrive: string;
+    change: string;
+    leave: string;
+}
+
+/**
+ * Read the clock. A run of fades reads it once and hands it on: read by each
+ * fade, it came after the write before it (the fade just started, the body
+ * just swapped) and restyled the page to answer.
+ */
+export function fadeClock(): FadeClock {
+    return {
+        ms: ms(token("--duration-fast", "0.2s"), 200),
+        arrive: token("--ease-decelerate", "ease"),
+        change: token("--ease-standard", "ease"),
+        leave: token("--ease-accelerate", "ease-in"),
+    };
+}
+
 /**
  * Fade `el` from `from` to `to` opacity. The animation holds nothing once it
  * ends: the element's own style decides its rest.
  */
-export function fade(el: Element, from: number, to: number, ease: "arrive" | "change" = "arrive"): Animation | null {
+export function fade(el: Element, from: number, to: number, ease: "arrive" | "change" = "arrive", clock: FadeClock = fadeClock()): Animation | null {
     if (typeof (el as HTMLElement).animate !== "function") return null;
     return (el as HTMLElement).animate([{ opacity: from }, { opacity: to }], {
-        duration: ms(token("--duration-fast", "0.2s"), 200),
-        easing: token(ease === "arrive" ? "--ease-decelerate" : "--ease-standard", "ease"),
+        duration: clock.ms,
+        easing: clock[ease],
         fill: "backwards",
     });
 }
 
 /**
- * c19: fade `el` out from the opacity it stands at, in six tenths of an
- * arrival (the motion canon's out), and hold it out until the animation is
- * cancelled: the caller swaps what it shows, starts the fade in, then
- * cancels this one in the same frame.
+ * c19: fade `els` out from the opacity each stands at, in six tenths of an
+ * arrival (the motion canon's out), and hold them out until the animations are
+ * cancelled: the caller swaps what they show, starts the fade in, then
+ * cancels these in the same frame. Every opacity is read before the first
+ * fade starts.
  */
-export function fadeOut(el: Element): Animation | null {
-    if (typeof (el as HTMLElement).animate !== "function") return null;
-    const from = parseFloat(getComputedStyle(el).opacity);
-    return (el as HTMLElement).animate([{ opacity: Number.isFinite(from) ? from : 1 }, { opacity: 0 }], {
-        duration: 0.6 * ms(token("--duration-fast", "0.2s"), 200),
-        easing: token("--ease-accelerate", "ease-in"),
-        fill: "forwards",
+export function fadeOut(els: Element[], clock: FadeClock): Animation[] {
+    const from = els.map((el) => parseFloat(getComputedStyle(el).opacity));
+    return els.flatMap((el, i) => {
+        if (typeof (el as HTMLElement).animate !== "function") return [];
+        const start = from[i]!;
+        return (el as HTMLElement).animate([{ opacity: Number.isFinite(start) ? start : 1 }, { opacity: 0 }], {
+            duration: 0.6 * clock.ms,
+            easing: clock.leave,
+            fill: "forwards",
+        });
     });
 }

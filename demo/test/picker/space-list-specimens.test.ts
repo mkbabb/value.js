@@ -92,3 +92,31 @@ describe("the colour-space list reads its specimen lines on open (E-2)", () => {
         wrapper.unmount();
     });
 });
+
+describe("a choice closes the list first", () => {
+    it("the new space is taken after the closing frame, and the last choice wins", async () => {
+        const frames: FrameRequestCallback[] = [];
+        vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+        const ports: { onmessage: (() => void) | null }[] = [];
+        vi.stubGlobal(
+            "MessageChannel",
+            class {
+                port1 = { onmessage: null as (() => void) | null, close() {} };
+                port2 = { postMessage: () => ports.push(this.port1) };
+            },
+        );
+        const { wrapper } = await host("oklch(70% 0.15 30)");
+        const select = wrapper.getComponent({ name: "select" });
+        const choose = (space: string) => (select.vm.$attrs["onUpdate:modelValue"] as (v: string) => void)(space);
+        await wrapper.setProps({ open: true });
+        choose("lab");
+        choose("hsl");
+        expect(wrapper.emitted("update:open")?.at(-1)).toEqual([false]);
+        expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+        frames.splice(0).forEach((cb) => cb(0));
+        expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+        ports.splice(0).forEach((p) => p.onmessage?.());
+        expect(wrapper.emitted("update:modelValue")).toEqual([["hsl"]]);
+        wrapper.unmount();
+    });
+});

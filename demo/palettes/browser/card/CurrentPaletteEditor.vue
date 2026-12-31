@@ -194,7 +194,7 @@
 </template>
 
 <script setup lang="ts">
-import { inject, ref, toRef, TransitionGroup } from "vue";
+import { inject, onBeforeUnmount, ref, toRef, TransitionGroup } from "vue";
 import { SAFE_ACCENT_KEY } from "../../../color-session/keys";
 import { formatCount, formatCssCaption } from "../../../color-session/format-color";
 import "../../../shared/ui/swatch-band.css";
@@ -219,6 +219,7 @@ import { WatercolorDot } from "../../../shared/ui/watercolor-dot";
 import SwatchHoverMenu from "../../../shared/ui/SwatchHoverMenu.vue";
 import ActionFeedback from "../../../shared/ui/ActionFeedback.vue";
 import ApiStatusChip from "../../../shared/ui/api-status/ApiStatusChip.vue";
+import { afterPaint } from "../../../shell/afterPaint";
 import { useSwatchActions } from "./composables/useSwatchActions";
 
 const { savedColorStrings, cssColorOpaque, savedPaletteCount, savedPalettes } =
@@ -281,21 +282,38 @@ function saveCurrentPalette() {
         return;
     }
 
-    emit("saved", name, colorsFromStrings(savedColorStrings));
-    currentPaletteName.value = "";
-    duplicateTarget.value = null;
-    emit("clearCurrent");
+    commit((colors) => emit("saved", name, colors));
 }
+
+/**
+ * The press shows first; the card and the emptied editor follow in the next
+ * task (one press held its own frame for 600 ms on a phone). The colours are
+ * taken at the press, and a second press before the first has landed is the
+ * same press. An editor that goes away in between saves on its way out.
+ */
+let pending: (() => void) | null = null;
+function commit(write: (colors: PaletteColor[]) => void) {
+    if (pending) return;
+    const colors = colorsFromStrings(savedColorStrings);
+    const land = () => {
+        if (pending !== land) return;
+        pending = null;
+        write(colors);
+        currentPaletteName.value = "";
+        duplicateTarget.value = null;
+        emit("clearCurrent");
+    };
+    pending = land;
+    afterPaint(land);
+}
+onBeforeUnmount(() => pending?.());
 
 function confirmUpdatePalette() {
     // K-PALID: `duplicateTarget` is an existing LOCAL (store) palette — its
     // store key drives the update. Guard the honest optional `id`.
     const id = duplicateTarget.value?.id;
     if (id == null) return;
-    emit("updated", id, colorsFromStrings(savedColorStrings));
-    currentPaletteName.value = "";
-    duplicateTarget.value = null;
-    emit("clearCurrent");
+    commit((colors) => emit("updated", id, colors));
 }
 </script>
 

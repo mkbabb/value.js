@@ -168,7 +168,7 @@ import { COLOR_MODEL_KEY } from "../../color-session/keys";
 import ColorSpaceSelector from "../../shared/ui/ColorSpaceSelector.vue";
 import { Markdown, preloadDoc } from "./markdown";
 import { katexSettled } from "./katex/engine";
-import { fade, fadeOut } from "./fade";
+import { fade, fadeClock, fadeOut } from "./fade";
 import { useReaderPlace } from "./useReaderPlace";
 import type { Partner } from "./space-code";
 import type { prepareSpace } from "./prepare";
@@ -339,13 +339,14 @@ async function change() {
     const body = companionEl.value;
     const guide = body?.querySelector<HTMLElement>(":scope > [data-guide-section]");
     const guideHeight = guide ? guide.getBoundingClientRect().height : null;
+    const clock = fadeClock();
     let leaving: Animation[] = [];
     try {
         if (!veiled.value && facts && body) {
             const next = latest().selectedColorSpace;
             const doc = SPACE_CATALOG[next].doc;
             if (doc) preloadDoc(doc);
-            leaving = [facts, body].map(fadeOut).filter((a): a is Animation => !!a);
+            leaving = fadeOut([facts, body], clock);
             await Promise.all([
                 ...leaving.map((a) => a.finished.catch(() => undefined)),
                 prepare?.(
@@ -371,8 +372,8 @@ async function change() {
             // Drawn once, unseen (the out holds it at nothing), then in.
             await frame();
             for (const a of leaving) a.cancel();
-            fade(facts, 0, 1);
-            fade(body, 0, 1);
+            fade(facts, 0, 1, "arrive", clock);
+            fade(body, 0, 1, "arrive", clock);
         }
     } finally {
         for (const a of leaving) a.cancel();
