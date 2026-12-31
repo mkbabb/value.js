@@ -66,7 +66,7 @@ export interface Out {
  * and hold it out until it leaves the page.
  *
  * It is stepped here, a frame at a time, and each frame moves it on by at
- * most two frames' worth. Work that holds the page holds the look where it
+ * most three frames' worth. Work that holds the page holds the look where it
  * stands, and never runs it out unseen. Left to the compositor, its speed had
  * to be changed while it ran, and each change could start it over there: the
  * old look faded, stood whole again for a frame, then went (films at a desk).
@@ -85,10 +85,10 @@ export function fadeOut(el: HTMLElement): Out | null {
     let rate = 1;
     let done = (): void => undefined;
     const over = new Promise<void>((resolve) => (done = resolve));
-    let last: number | null = null;
+    let last = Number(document.timeline.currentTime);
     const step = (now: number) => {
         if (!el.isConnected) return done();
-        at = Math.min(length, at + rate * Math.min(last === null ? 0 : now - last, 2 * FRAME_MS));
+        at = Math.min(length, at + rate * Math.min(Math.max(now - last, 0), 3 * FRAME_MS));
         last = now;
         run.currentTime = at;
         if (at >= length) done();

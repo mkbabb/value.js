@@ -519,11 +519,12 @@ for (const [cell, context, sel] of [
                 const w = window as unknown as { __shift: number; __shifted: string[] };
                 w.__shift = 0;
                 w.__shifted = [];
+                const since = performance.now();
                 new PerformanceObserver((list) => {
                     for (const e of list.getEntries()) {
-                        const shift = e as PerformanceEntry & { value: number; sources: { node: Element | null }[] };
+                        const shift = e as PerformanceEntry & { value: number; sources: { node: Element | null; previousRect: DOMRect; currentRect: DOMRect }[] };
                         w.__shift += shift.value;
-                        w.__shifted.push(`${shift.value.toFixed(3)} ${shift.sources.map((s) => s.node?.className ?? "gone").join(", ")}`);
+                        w.__shifted.push(`${shift.value.toFixed(3)} at ${Math.round(e.startTime - since)} ms: ${shift.sources.map((s) => `${s.node?.getAttributeNames().find((n) => n.startsWith("data-") && !n.startsWith("data-v-")) ?? s.node?.className ?? "gone"} ${Math.round(s.previousRect.y)} to ${Math.round(s.currentRect.y)}`).join(", ")}`);
                     }
                 }).observe({ type: "layout-shift" });
                 location.hash = "#/?space=kelvin";
