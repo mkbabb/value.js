@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, toRef, useAttrs, type HTMLAttributes } from "vue";
+import { computed, inject, onMounted, toRef, useAttrs, useTemplateRef, type HTMLAttributes } from "vue";
 import { COLOR_MODEL_KEY } from "../../../color-session/keys";
 import { useWatercolorBlob } from "./useWatercolorBlob";
 import { blendRadiiCSS, hashString } from "./prng";
@@ -18,8 +18,8 @@ defineOptions({ inheritAttrs: false });
  *
  * Safari-safe by construction (USER-DEFECTS §H): the SVG `<filter>` rasterizes ONCE
  * + caches (the HandMark `texture.ts` idiom) and NEVER re-rasterizes per frame; the
- * `animate` liveness rides a seeded COMPOSITOR `transform` wobble the compositor
- * accelerates without touching the filter graph (a per-frame `border-radius` paint
+ * `animate` liveness is a seeded `transform` wobble on the Web Animations API, which
+ * the compositor runs without touching the filter graph (a per-frame `border-radius` paint
  * under the filter is the §H Safari flash, retired here). The pooled filter is
  * picked off `hashString(color + seed)`, the silhouette's own hash, so each dot's
  * shape is its own and neighbours differ in edge too (no twelve clones).
@@ -51,7 +51,7 @@ const props = withDefaults(
          *              palette-slot / placeholder affordance.
          */
         variant?: "solid" | "ghost";
-        /** Run the rAF-driven compositor transform wobble (default false → static). */
+        /** Run the transform wobble (default false → static). */
         animate?: boolean;
         /** Base morph cycle duration in ms (default 4000). */
         cycleDuration?: number;
@@ -90,8 +90,9 @@ const visualStyle = computed(() => attrs.style as HTMLAttributes["style"]);
 // (the spectrum dot and the dock seal, prod 907453615); it now moves with the
 // shape, once, on the settle.
 const colorRef = toRef(props, "color");
-const { borderRadius, hoverBorderRadius, transform, shapeColor } = useWatercolorBlob(colorRef, {
-    animate: props.animate,
+const dot = useTemplateRef<HTMLElement>("dot");
+const { borderRadius, hoverBorderRadius, shapeColor } = useWatercolorBlob(colorRef, {
+    wobbles: props.animate ? dot : undefined,
     cycleDuration: props.cycleDuration,
     range: props.range,
     seed: props.seed,
@@ -109,6 +110,7 @@ const wetBorderRadius = computed(() => blendRadiiCSS(borderRadius.value, hoverBo
 
 <template>
     <span
+        ref="dot"
         aria-hidden="true"
         :class="[visualClass, 'watercolor-swatch', animate && 'watercolor-animated']"
         data-testid="watercolor-swatch"
@@ -121,8 +123,7 @@ const wetBorderRadius = computed(() => blendRadiiCSS(borderRadius.value, hoverBo
                 // BORDER reading the SAME seeded `border-radius` silhouette the solid
                 // fills. The SILHOUETTE (`borderRadius`) is the SAME seeded blob in both
                 // — a ghost of a given seed traces the solid dot's outline (the ONE shape
-                // source). The animate wobble rides `--watercolor-wobble` (a compositor
-                // transform, NOT a per-frame radius paint under the filter).
+                // source).
                 backgroundColor: variant === 'ghost' ? undefined : color,
                 // The outline rides custom properties, so a host's hover can swap
                 // in the second seeded outline (SwatchButton) and the 0.6 s
@@ -133,7 +134,6 @@ const wetBorderRadius = computed(() => blendRadiiCSS(borderRadius.value, hoverBo
                 pointerEvents: 'none',
                 '--watercolor-color': ink ?? color,
                 '--watercolor-filter': filterUrl,
-                '--watercolor-wobble': transform,
             },
         ]"
     >
@@ -164,11 +164,6 @@ const wetBorderRadius = computed(() => blendRadiiCSS(borderRadius.value, hoverBo
     display: inline-block;
     border-radius: var(--watercolor-radius, 48% 52% 55% 45% / 52% 48% 45% 55%);
     filter: var(--watercolor-filter);
-    /* The animate-mode liveness — a seeded COMPOSITOR transform wobble (identity when
-       static). It is GPU-accelerated and never re-rasters the cached filter graph;
-       the per-frame `border-radius` paint under the filter (the §H Safari flash) is
-       retired in favour of this. */
-    transform: var(--watercolor-wobble, none);
     /* Walls the residual Safari `border-radius`+transform flicker into the swatch's
        own stacking context (Apple Dev Forums 705172). Safe here — no `multiply`
        blend to wall (unlike HandMark's highlighter). */
@@ -250,14 +245,6 @@ const wetBorderRadius = computed(() => blendRadiiCSS(borderRadius.value, hoverBo
 @media (prefers-reduced-transparency: reduce) {
     .watercolor-swatch[data-variant="ghost"] {
         background-color: color-mix(in srgb, var(--watercolor-color) 24%, transparent);
-    }
-}
-
-/* Under reduced motion the wobble drops to a single static frame; the filter is
-   static either way. */
-@media (prefers-reduced-motion: reduce) {
-    .watercolor-swatch.watercolor-animated {
-        transform: none;
     }
 }
 </style>
