@@ -137,7 +137,7 @@ function keepsLinearSignature(call: CssCall): boolean {
     });
 }
 
-//  A separator is its text, or `undefined` where `termSep` matched empty (`red:` stands against its `:`).
+//  A separator is its mark (`,` or `/`), or `termSep`'s text (whitespace), `undefined` where that matched empty.
 type IfBranch = readonly [ValueNode, readonly (readonly [string | undefined, ValueNode])[]];
 const SEMI = keyword(";");
 
@@ -160,7 +160,8 @@ const CONDITION_WORD = /^(?:else|not|and|or)$/i;
  * then space), the `:` and `;` keyword tokens standing in the space list, as the serializer spells them
  * (`src/css/serialize.ts`). The first refused term wins; a malformed branch refuses the call.
  */
-function ifValue([name, first, rest, last]: readonly [string, IfBranch, readonly IfBranch[], string | undefined]): ValueNode {
+function ifValue([name, first, rest, last]: readonly [string, IfBranch | undefined, readonly IfBranch[], string | undefined]): ValueNode {
+    if (first === undefined) return callValue([name, undefined]);
     //  The comma groups, each a list of slash groups, each a list of space-separated terms; `space` is the open one.
     let space: CssValue[] = [];
     let slashes: CssValue[][] = [space];
@@ -168,9 +169,8 @@ function ifValue([name, first, rest, last]: readonly [string, IfBranch, readonly
     for (const [i, [head, tail]] of [first, ...rest].entries()) {
         if (i > 0) space.push(SEMI);
         let conditions = 0;
-        for (const [separator, term] of [["", head] as const, ...tail]) {
+        for (const [mark, term] of [["", head] as const, ...tail]) {
             if (isRefused(term)) return term;
-            const mark = (separator ?? "").replace(/\/\*[\s\S]*?\*\//g, "").trim();
             if (conditions >= 0) {
                 //  The condition: space-separated words and calls, ended by the `:` (never a comma or slash).
                 const text = word(term);
@@ -260,25 +260,21 @@ const leafCallValue = (name: string, arg: string): ValueNode =>
  * A grid `<line-names>` block (`value.bbnf` `lineNames`): one keyword, spelled canonically — its
  * identifiers as authored, single-spaced, inside `[` `]` — so it serializes to text that reads back equal.
  */
-const lineNamesValue = (token: string): CssScalar => {
-    const names = token.slice(1, -1).trim();
-    return keyword(names === "" ? "[]" : `[${names.split(/\s+/).join(" ")}]`);
-};
+const lineNamesValue = (names: readonly string[]): CssScalar => keyword(`[${names.join(" ")}]`);
 
 /**
- * A `<urange>` (css-syntax-3 §7.1; css-fonts-4 §4.5 `unicode-range`), read by `value.bbnf` `identTerm`'s
- * first alternative, its comments dropped (css-syntax-3 §4). Refused unless each side holds one to six
- * digits, a `?` wildcard trails and never stands in a range, and start ≤ end ≤ U+10FFFF (a `?` reads `0`
- * in the start, `F` in the end). Spelled as CSSOM serializes a `<urange>`: `U+`, upper-case hex without
- * leading zeros, and `-end` when the end differs (`u+0a??` → `U+A00-AFF`). X.P.W8 `.f`; X.P.W10 `.s10`.
+ * A `<urange>` (css-syntax-3 §7.1; css-fonts-4 §4.5 `unicode-range`), as `value.bbnf`
+ * `urange` captured it: the start's digits, its `?` wildcards, the end's digits. Refused unless each side
+ * holds one to six digits, no `?` stands in a range, and start ≤ end ≤ U+10FFFF (a `?` reads `0` in the
+ * start, `F` in the end). Spelled as CSSOM serializes a `<urange>`: `U+`, upper-case hex without leading
+ * zeros, and `-end` when the end differs (`u+0a??` → `U+A00-AFF`). X.P.W8 `.f`; X.P.W10 `.s10`.
  */
-function urangeValue(token: string): ValueNode {
-    const [lo, hi] = token.replace(/\/\*[\s\S]*?\*\//g, "").slice(2).split("-") as [string, string?];
-    const start = parseInt(lo.replace(/\?/g, "0"), 16);
-    const end = parseInt((hi ?? lo).replace(/\?/g, "F"), 16);
+function urangeValue(digits: string, wildcards: string, last: string | undefined): ValueNode {
+    const wild = wildcards.split("?").length - 1;
+    const start = parseInt(digits + "0".repeat(wild), 16);
+    const end = parseInt(last ?? digits + "F".repeat(wild), 16);
     const hex = (n: number) => n.toString(16).toUpperCase();
-    return /^[\da-f]{0,6}$/i.test(lo.replace(/\?+$/, "")) && lo.length <= 6 && (hi === undefined || /^[\da-f]{1,6}$/i.test(hi))
-        && !(hi && lo.includes("?")) && start <= end && end <= 0x10ffff
+    return digits.length + wild <= 6 && (last === undefined || (last.length <= 6 && wild === 0)) && start <= end && end <= 0x10ffff
         ? keyword(`U+${hex(start)}${end === start ? "" : `-${hex(end)}`}`)
         : refused("css_syntax", "<urange>");
 }
@@ -384,30 +380,10 @@ function linearFn([first, rest]: readonly [CssLinearStop | Refused, readonly (Cs
 const EMPTY: CssEmpty = Object.freeze({ kind: "list", separator: "space", items: Object.freeze([]) as readonly [] });
 
 /**
- * The top-level comma parts of a `varRaw` text (strings and `()`/`{}` blocks read whole), or `null` when
- * the text is no `<declaration-value>`: an unmatched `}`, or a top-level `;` or `!` (css-syntax-3 §5.4.6).
- */
-function rawParts(text: string): string[] | null {
-    const parts: string[] = [];
-    let depth = 0, from = 0, quote = "";
-    for (let i = 0; i < text.length; i++) {
-        const ch = text.charAt(i);
-        if (quote) { if (ch === quote) quote = ""; continue; }
-        if (ch === "\"" || ch === "'") quote = ch;
-        else if (ch === "(" || ch === "{") depth++;
-        else if (ch === ")" || ch === "}") { if (--depth < 0) return null; }
-        else if (depth === 0 && (ch === ";" || ch === "!")) return null;
-        else if (ch === "," && depth === 0) { parts.push(text.slice(from, i)); from = i + 1; }
-    }
-    return depth === 0 ? [...parts, text.slice(from)] : null;
-}
-
-/**
  * `var()` / `env()` (css-variables-1 §2/§3; css-variables-2 #funcdef-var). The component-value reading
  * (`varBody`) is the call it always was, and a name followed by a lone comma keeps an EMPTY fallback. A
  * `var()` text it does not read (`varRaw`) is the free-form `<declaration-value>` name, kept as authored:
- * its name part must hold a token, and a `{}` block in it must be the whole part (css-values-5
- * #component-function-commas; `var({--x})`), else it is refused (X.P.W10 `.v10`).
+ * the grammar holds its name part to css-values-5's {}-wrapping rule (X.P.W10 `.v10`).
  */
 function varValue([name, body]: readonly [string, readonly [ValueNode, string | undefined] | string | undefined]): ValueNode {
     if (body === undefined) return refused("css_syntax", `<${name.toLowerCase()}()>`);
@@ -417,10 +393,7 @@ function varValue([name, body]: readonly [string, readonly [ValueNode, string | 
         return callValue([name, comma !== undefined && single && !isRefused(list) ? Object.freeze({ kind: "list", separator: "comma", items: Object.freeze([list, EMPTY]) }) as ValueNode : list]);
     }
     //  Only `var()` takes the free-form name (css-variables-2); `env()`'s is a `<custom-ident>` (css-env-1).
-    const first = /^var$/i.test(name) ? rawParts(body)?.[0]?.trim() ?? "" : "";
-    const inner = first.slice(1, -1);
-    const ok = first !== "" && (first.startsWith("{") ? first.endsWith("}") && inner.trim() !== "" && !/[{}]/.test(inner) : !/[{}]/.test(first));
-    return ok ? callNode(name, Object.freeze([keyword(body)])) : refused("css_syntax", `<${name.toLowerCase()}()>`);
+    return /^var$/i.test(name) ? callNode(name, Object.freeze([keyword(body)])) : refused("css_syntax", "<env()>");
 }
 
 /**
@@ -431,7 +404,8 @@ export const valueActions = {
     numeric: { kind: "groups", fn: numericScalar },
     string: { kind: "map", fn: keyword },
     operator: { kind: "map", fn: keyword },
-    identTerm: { kind: "map", fn: (token: string) => (/^u(?:\/\*[\s\S]*?\*\/)*\+/i.test(token) ? urangeValue(token) : identScalar(token, keywordColor)) },
+    urange: { kind: "groups", fn: urangeValue },
+    identTerm: { kind: "map", fn: (ident: string) => identScalar(ident, keywordColor) },
     colorCall: { kind: "map", fn: colorScalar },
     //  `color-mix()` / `light-dark()` stand in a scalar position as colours (their node, unwrapped).
     scalarTerm: { kind: "map", fn: (v: ValueNode | ColorNode) =>

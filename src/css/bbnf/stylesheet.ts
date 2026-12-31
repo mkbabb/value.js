@@ -44,7 +44,6 @@ const same = (text: string): string => text;
 const inner = (text: string): string => text.slice(1, -1);
 /** A declaration's property name: `--*` kept as authored, any other name ASCII-lowercased. */
 const declarationName = (name: string): string => (name.startsWith("--") ? name : name.toLowerCase());
-const at = (kind: string) => ([, rest]: readonly [string, string]) => ({ at: kind, name: kind, rest: rest.trim() });
 
 /** `stylesheet.bbnf`'s semantic actions, by production. */
 export const stylesheetActions = {
@@ -84,19 +83,15 @@ export const stylesheetActions = {
     ruleList: { kind: "map", fn: ([blocks, fault]: readonly [RuleBlock[], ListFault | undefined]) => ({ blocks, fault }) },
 
     // At-rule preludes.
-    atKeyframes: { kind: "map", fn: at("keyframes") },
-    atProperty: { kind: "map", fn: at("property") },
-    atFunction: { kind: "map", fn: at("function") },
-    atScope: { kind: "map", fn: at("scope") },
+    atKind: { kind: "groups", fn: (named: string | undefined, scope: string) => (named ?? scope).toLowerCase() },
+    atNamed: { kind: "map", fn: ([kind, rest]: readonly [string, string]) => ({ at: kind, name: kind, rest: rest.trim() }) },
     atStartingStyle: { kind: "map", fn: () => ({ at: "starting-style", name: "starting-style", rest: "" }) },
-    atScrollTimeline: { kind: "map", fn: at("scroll-timeline") },
-    atViewTimeline: { kind: "map", fn: at("view-timeline") },
     atName: { kind: "map", fn: (token: string) => token.slice(1) },
-    atOther: { kind: "map", fn: ([name, other]: readonly [string, string | undefined]) => ({ at: "other", name, rest: other ?? "" }) },
+    atOther: { kind: "map", fn: ([name, rest]: readonly [string, string]) => ({ at: "other", name, rest }) },
     syntaxCore: { kind: "text", fn: same },
     syntaxText: { kind: "map", fn: ([, core]: readonly [unknown, string | undefined, unknown]) => core ?? "" },
     scopeGroup: { kind: "text", fn: inner },
-    scopePrelude: { kind: "map", fn: ([, part]: readonly [unknown, readonly [string, string | undefined, unknown] | undefined]) =>
+    scopePrelude: { kind: "map", fn: (part: readonly [string, string | undefined] | undefined) =>
         ({ root: part?.[0], limit: part?.[1] }) },
     functionName: { kind: "text", fn: same },
     functionParams: { kind: "text", fn: same },
@@ -111,9 +106,6 @@ export const stylesheetActions = {
     // Declarations.
     // A standard property name is ASCII case-insensitive (folded); a custom property name
     // (`--*`) is case-sensitive and kept as authored (css-variables-1 §2: `--Foo` ≠ `--foo`).
-    declName: { kind: "map", fn: (token: string) => declarationName(token.trim()) },
-    declValue: { kind: "text", fn: trim },
-    declImportant: { kind: "map", fn: (): true => true },
-    declaration: { kind: "map", fn: ([name, , value, important]: readonly [string, string, string, true | undefined]) =>
-        ({ name, value, important: important === true }) },
+    declBody: { kind: "groups", fn: (name: string, value: string, flag: string | undefined) =>
+        ({ name: declarationName(name.trim()), value: value.trim(), important: flag !== undefined }) },
 } as const satisfies Partial<Actions>;

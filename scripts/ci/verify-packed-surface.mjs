@@ -21,7 +21,7 @@
  * `expected`, and its case in `SMOKE`. That is the ratchet, not an oversight:
  * an unexercised public entry is exactly what this file exists to refuse.
  */
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -398,6 +398,15 @@ try {
     ]));
     if (JSON.stringify(installedPackage.exports) !== JSON.stringify(expectedExportMap)) {
         throw new Error(`unexpected export map: ${JSON.stringify(installedPackage.exports)}`);
+    }
+    // 4.4.0: the BBNF grammar ships beside the parser compiled from it, byte for byte.
+    const grammar = "src/css/grammar";
+    const files = (await readdir(join(repository, grammar))).sort();
+    const shipped = (await readdir(join(workspace, "node_modules/@mkbabb/value.js", grammar))).sort();
+    if (files.length === 0 || files.join() !== shipped.join()) throw new Error(`packed grammar files: ${shipped.join(", ")}`);
+    for (const file of files) {
+        const [source, packed] = await Promise.all([repository, join(workspace, "node_modules/@mkbabb/value.js")].map((root) => readFile(join(root, grammar, file), "utf8")));
+        if (source !== packed) throw new Error(`packed ${file} differs from the repository's`);
     }
     await writeFile(
         join(workspace, "consumer.ts"),

@@ -24,6 +24,13 @@ import { fileURLToPath } from "node:url";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TARGETS = [{
+    // `parseCssColor` (color-parse.ts), published on `/color` and `/css`. First: `/css`'s action table
+    // imports `parseCssColor`, which binds this module as it loads.
+    grammar: "src/css/grammar/color.bbnf",
+    actions: "src/css/bbnf/color-actions.ts",
+    out: "src/css/bbnf/generated/color.js",
+    entries: ["colorTop"],
+}, {
     grammar: "src/css/grammar/css.bbnf",
     actions: "src/css/bbnf/actions.ts",
     out: "src/css/bbnf/generated/grammar.js",
@@ -36,12 +43,6 @@ const TARGETS = [{
         "functionHead", "functionParam", "paramHead", "declaration", "commaSpans",
         "scrollFn", "viewFn", "timelineLead", "timelineLength", "dashedIdent", "ident",
     ],
-}, {
-    // `parseCssColor` (color-parse.ts), published on `/color` and `/css`
-    grammar: "src/css/grammar/color.bbnf",
-    actions: "src/css/bbnf/color-actions.ts",
-    out: "src/css/bbnf/generated/color.js",
-    entries: ["colorTop"],
 }];
 
 const pkg = path.join(REPO, "node_modules/@mkbabb/bbnf-lang/package.json");

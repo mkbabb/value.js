@@ -368,7 +368,8 @@ export function parseDeclarations(body: string): ParseResult<readonly Declaratio
     if (!rows) return failure(body, "css_syntax", ["declaration"]);
     for (const row of rows) {
         const parsedRow = declaration(row);
-        if (!parsedRow) return failure(row, "css_syntax", ["declaration"]);
+        if (parsedRow === null) return failure(row, "css_syntax", ["declaration"]);
+        if (parsedRow === undefined) continue;
         const { name, value: source, important } = parsedRow;
         const empty = name === "animation" || name.startsWith("animation-") ? emptyListComma(source) : undefined;
         if (empty !== undefined) {
