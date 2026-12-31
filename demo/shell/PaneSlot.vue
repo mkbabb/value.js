@@ -214,8 +214,10 @@ function commit(key: string) {
 }
 
 function schedule(key: string) {
-    if (!transitionName) {
-        // No enter animation to cover a deferred mount — swap now.
+    if (!transitionName || component === null || liveComponent.value === null) {
+        // No enter animation to cover a deferred mount: swap now. So does a
+        // seat that empties or is taken again (`useRegionSeats`): the row's own
+        // commit has already waited for the paint, and the two land together.
         commit(key);
         return;
     }
@@ -238,7 +240,8 @@ watch(
         cancelAnimationFrame(raf);
         pending++;
         window.clearTimeout(hold);
-        const loading = component === null ? null : preloadPane(component);
+        const loading =
+            component === null || liveComponent.value === null ? null : preloadPane(component);
         if (loading === null) {
             schedule(key);
             return;
@@ -349,7 +352,8 @@ function reportMount(instance: TInstance | null) {
 // the commit, a jump of half the change (346 px out of Atmosphere at 1440), and
 // a full-width leaver into Atmosphere would be centred 267 px off its seat.
 function hideLeaving(el: Element) {
-    const drawn = el instanceof HTMLElement ? [el.offsetWidth, el.offsetHeight, el.offsetLeft] : null;
+    // An emptied seat is out of the row: its leaver is not drawn, so it has no size to keep.
+    const drawn = el instanceof HTMLElement && liveComponent.value !== null ? [el.offsetWidth, el.offsetHeight, el.offsetLeft] : null;
     stopDealingText(el);
     el.toggleAttribute("inert", true);
     el.setAttribute("aria-hidden", "true");
@@ -585,7 +589,7 @@ onBeforeUnmount(() => {
                 :ref="(el: unknown) => reportMount(el as TInstance | null)"
                 v-bind="liveProps"
             />
-            <component :is="liveComponent" v-else :key="`${liveKey}:plate`" />
+            <component :is="liveComponent" v-else-if="liveComponent" :key="`${liveKey}:plate`" />
         </KeepAlive>
     </Transition>
     <component :is="liveComponent" v-else-if="liveComponent" :key="`${liveKey}:plate`" />
