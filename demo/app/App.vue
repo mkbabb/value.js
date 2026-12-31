@@ -146,7 +146,7 @@
                  A seat with no region (Atmosphere has no inspector) is an empty
                  hidden element with none of the row's classes: it takes no
                  track, and its slot keeps its cached panes (useRegionSeats). -->
-            <div ref="paneContainer" class="pane-container" :data-stage="stageShown">
+            <div ref="paneContainer" class="pane-container" :data-stage="stageShown" :data-companion="companion">
                 <div
                     v-for="{ role, region } in seats"
                     :key="role"
@@ -261,6 +261,7 @@ import {
 import { useColorPipeline } from "../color-session/useColorPipeline";
 import { usePaneRouter, PANE_CACHE_MAX, preloadPane, type ResolvedRegion } from "../shell/usePaneRouter";
 import { useRegionSeats } from "../shell/useRegionSeats";
+import { useRowCompanion } from "../shell/useRowCompanion";
 import { useSceneTargets } from "../shell/useSceneTargets";
 import { flipRegions } from "../shell/flipRegions";
 import { usePaletteWiring } from "./composables/usePaletteWiring";
@@ -561,6 +562,11 @@ const stageShown = computed(() => {
     const stage = rowRegions.value.find((region) => region.role === "stage");
     return stage === undefined ? undefined : (shownPane.value.stage ?? stage.key);
 });
+// The companion the row is ordered for in one track (shell.css).
+const companion = useRowCompanion(
+    () => shownPane.value,
+    () => regions.value.find((region) => region.role === "inspector")?.key,
+);
 // X.W11.o1 — a region that leaves the scene drops its `data-shown` stamp
 // (`shownPane`, above), so a later return reads its route key again.
 watch(
