@@ -63,6 +63,7 @@ import {
     narrationStep,
     SETTLE_MS,
     frameAt,
+    frameBounds,
     outlineRadii,
     srgbBytesToOklab,
 } from "./paintStage";
@@ -189,9 +190,12 @@ export function useMixingAnimation(
     let lastTarget: PaintTarget | null = null;
     let lastRoom: PaintRoom | undefined;
     let wellEl: HTMLElement | null = null;
-    // The canvas's CSS size, fixed at the press: the plate grows while the
-    // paint is drawn (the host with it), and a canvas stretched to a host
-    // that grew would stretch the paint with it.
+    // The canvas's CSS size, set in px: the plate grows while the paint is
+    // drawn (the host with it), and a canvas stretched to a host that grew
+    // would stretch the paint with it. Measured at the press, when the pane is
+    // still a plate shorter, so the pool, which folds past that edge, was cut
+    // straight across its foot: the canvas grows to the host the first time
+    // the paint reaches its end.
     let size = { w: 0, h: 0 };
 
     const { matches: prefersReducedMotion } = useBreakpoint("(prefers-reduced-motion: reduce)");
@@ -249,6 +253,8 @@ export function useMixingAnimation(
                 const dpr = Math.min(window.devicePixelRatio || 1, 2);
                 const f = frameAt(stage, target, elapsed, lastRoom);
                 f.alpha *= 1 - faded;
+                const reach = frameBounds(f);
+                if (reach && reach.y1 > size.h && hostBox.height > size.h) sizeCanvas(size.w, hostBox.height);
                 renderer.draw(f, size.w, size.h, dpr);
             }
             if (!landed) return;
@@ -258,7 +264,16 @@ export function useMixingAnimation(
         { immediate: false, pauseWhenHidden: true, respectReducedMotion: false },
     );
 
-    /** The well and the plate around it, when they are laid out. */
+    /** The canvas at this CSS size, its pixels at the device's own (2 at most). Resizing clears it: the frame's draw follows. */
+    function sizeCanvas(w: number, h: number) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        size = { w, h };
+        canvas!.style.width = `${w}px`;
+        canvas!.style.height = `${h}px`;
+        canvas!.width = Math.round(w * dpr);
+        canvas!.height = Math.round(h * dpr);
+    }
+
     /** The shown well (a leaving face's comes first on a re-mix, and is passed over), measured; null when none shows. */
     function measureWell(host: HTMLElement, hostBox: DOMRect): HTMLElement | null {
         for (const well of host.parentElement?.querySelectorAll<HTMLElement>("[data-mix-target]") ?? []) {
@@ -474,12 +489,7 @@ export function useMixingAnimation(
             park();
             return false;
         }
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        size = { w: hostBox.width, h: hostBox.height };
-        canvas!.style.width = `${size.w}px`;
-        canvas!.style.height = `${size.h}px`;
-        canvas!.width = Math.round(size.w * dpr);
-        canvas!.height = Math.round(size.h * dpr);
+        sizeCanvas(hostBox.width, hostBox.height);
         // The mix is not known yet; the chips' own paint is all that is drawn.
         stage = { sources, result: sources[0]!.lab };
         renderer!.setStage(stage);

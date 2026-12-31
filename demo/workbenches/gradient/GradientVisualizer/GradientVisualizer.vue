@@ -125,18 +125,20 @@ const { fadePresence, handoverHooks } = useReducedFade();
 // The row's name: "From" for the conic sweep's start, "Direction" for a
 // linear one. While the row shows, a new name is handed over in place (the
 // morph family's hand-over form; under reduced motion its opacity alone), one
-// word at a time, never swapped in one frame. A row folded away shows nothing:
-// it takes its new name at once and comes back already wearing it (judge N1:
-// from Radial, Conic's row came in reading "Direction" and turned to "From"
-// inside its entrance). A row that folds away keeps the name it showed.
+// word at a time, never swapped in one frame. A row that radial sent away is
+// coming back, whether it had folded or was still folding: it takes its new
+// name at once and comes back already wearing it (judge N1: from Radial,
+// Conic's row came in reading "Direction" and turned to "From" inside its
+// entrance; N1b: a row still folding when Conic followed did the same, so the
+// row's presence decides, never its opacity at the press). A row that folds
+// away keeps the name it showed.
 const angleLabel = ref(type.value === "conic" ? "From" : "Direction");
 const labelHandsOver = ref(true);
-watch(type, (next) => {
+watch(type, (next, was) => {
     if (next === "radial") return;
     const word = next === "conic" ? "From" : "Direction";
     if (word === angleLabel.value) return;
-    const row = angleRow.value;
-    labelHandsOver.value = !!row && Number(getComputedStyle(row).opacity) > 0;
+    labelHandsOver.value = was !== "radial";
     angleLabel.value = word;
 });
 const labelHooks = computed(() => (labelHandsOver.value ? handoverHooks.value : {}));
@@ -494,7 +496,8 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
         opacity var(--duration-fast) var(--ease-decelerate) 60ms;
 }
 /* The angle: short and thick (FIFTY-THIRD H), its value set beside it at the
-   readout's size. */
+   readout's size, in a seat as wide as its longest ("360deg"): a five-character
+   seat let the row's fold clip a three-digit angle on a phone. */
 .angle-slider {
     flex: 1 1 auto;
     min-inline-size: 0;
@@ -503,7 +506,8 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
 .angle-readout {
     font-family: var(--font-mono, ui-monospace, monospace);
     font-size: var(--text-body, 1rem);
-    min-inline-size: 5ch;
+    flex: none;
+    inline-size: 6ch;
     text-align: end;
 }
 

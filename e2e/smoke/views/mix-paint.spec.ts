@@ -33,13 +33,53 @@ import { mainPane } from "../fixtures/dock";
  * Born red against dd7b4b045 (the c20 judge, N2): a second mix cut the shown
  * result out in one frame (the plate stood empty, then the well faded in), and
  * under reduced motion the plate blinked (blank for a frame, then whole).
+ *
+ * Born red against 402f5d330 (the c20 judge, round 2):
+ *   · N3: the plate's second frame moved the controls under it 58 to 75 px of
+ *     a 146 px travel (its clock counted the long frame that mounted it);
+ *   · N2b: at 844x390 with the result in view a second mix, which pours
+ *     nothing there, dropped the seat to the well's height for a frame (the
+ *     port's scroll clamped and its content jumped 65 px), and the shown and
+ *     the new result were drawn together for about 85 ms.
  */
 
 const BROWN = [165, 42, 42];
 // oklch(85% 0.16 95), clipped to sRGB bytes.
 const GOLD_CSS = "oklch(85% 0.16 95)";
-/** The narration's time, as a share of the wall clock (see the first test). */
+/** The narration's time, as a share of the wall clock (`slowNarration`). */
 const SLOW = 0.2;
+/** The most narration one drawn frame may carry, in ms. */
+const FRAME_STEP_MS = 40;
+/** The slowed narration (1.8 s, 45 frames at the most) has ended by here, at 500 ms a frame. */
+const SLOWED_END_MS = 30_000;
+
+/**
+ * Slow the narration, and nothing else. Its clock is the sum of its rAF
+ * timestamps' deltas (glass's useRAFLoop reads `requestAnimationFrame` at each
+ * frame), so slowing the timestamps a callback is handed slows its time, and
+ * every frame it draws is the frame of that moment. A software renderer on a
+ * busy machine draws a frame in hundreds of ms: at full speed it can step clean
+ * over a beat (the fold's 400 ms, the landing's 200). At a fifth of the speed,
+ * and never more than `FRAME_STEP_MS` a frame, each beat is drawn in several.
+ */
+async function slowNarration(page: Page) {
+    await page.evaluate(
+        ({ slow, most }) => {
+            const native = window.requestAnimationFrame.bind(window);
+            let last: number | null = null;
+            let shown = 0;
+            window.requestAnimationFrame = (cb) =>
+                native((t) => {
+                    // Every callback of one frame is handed one time.
+                    if (last === null) shown = t;
+                    else shown += Math.min(Math.max(0, t - last) * slow, most);
+                    last = t;
+                    cb(shown);
+                });
+        },
+        { slow: SLOW, most: FRAME_STEP_MS },
+    );
+}
 
 async function openMix(page: Page) {
     await page.goto(`/#/mix?mc=brown%7C${encodeURIComponent(GOLD_CSS)}`);
@@ -144,26 +184,11 @@ test("the mix pours as paint: two paints fold in the pool, then the canvas is go
         { brown: BROWN, gold },
     );
 
-    // The narration's clock is the sum of its rAF timestamps' deltas (glass's
-    // useRAFLoop reads `requestAnimationFrame` at each frame), so slowing the
-    // timestamps a callback is handed slows the narration's time, and nothing
-    // else about it: every frame it draws is the frame of that moment. A
-    // software renderer on a busy runner draws a frame in hundreds of ms, which
-    // at full speed can step clean over the fold's ~400 ms window; at a fifth
-    // of the speed the fold is drawn in several frames.
-    await page.evaluate((slow) => {
-        const native = window.requestAnimationFrame.bind(window);
-        let base: number | null = null;
-        window.requestAnimationFrame = (cb) =>
-            native((t) => {
-                base ??= t;
-                cb(base + (t - base) * slow);
-            });
-    }, SLOW);
+    await slowNarration(page);
 
     await main.getByRole("button", { name: "Mix", exact: true }).click();
     await expect(main.locator("[data-mix-target]")).toBeVisible({ timeout: 2000 });
-    await page.waitForTimeout(1900 / SLOW);
+    await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: SLOWED_END_MS });
 
     const paint = await page.evaluate(
         () =>
@@ -177,9 +202,57 @@ test("the mix pours as paint: two paints fold in the pool, then the canvas is go
 
     // The plate inks in on the clock's settle; the paint's canvas is gone after.
     await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: 3000 });
-    await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 3000 / SLOW });
+    await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: SLOWED_END_MS });
     expect(consoleErrors).toEqual([]);
 });
+
+// The pool folds past the place the pane ended at the press (the plate has since
+// opened under it). Born red against b447e4304: the canvas kept the pane's
+// height at the press, and the swollen pool was cut straight across its foot.
+for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+] as const) {
+    test(`the pool is drawn whole: no paint meets the canvas's own edge (${width})`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        const consoleErrors = setupEnvNoise(page);
+        const main = await openMix(page);
+        await page.evaluate(() => {
+            const w = window as unknown as { __edge: { past: number; cut: number[] } };
+            // `past`: frames with paint below the canvas's height at the press.
+            w.__edge = { past: 0, cut: [] };
+            let first = 0;
+            const read = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+            const painted = (cv: HTMLCanvasElement, y: number) => {
+                read.canvas.width = cv.width;
+                read.canvas.height = 1;
+                read.drawImage(cv, 0, y, cv.width, 1, 0, 0, cv.width, 1);
+                const d = read.getImageData(0, 0, cv.width, 1).data;
+                let n = 0;
+                for (let i = 3; i < d.length; i += 4) if (d[i]! > 128) n++;
+                return n;
+            };
+            const draw = WebGL2RenderingContext.prototype.drawArrays;
+            WebGL2RenderingContext.prototype.drawArrays = function (this: WebGL2RenderingContext, ...args) {
+                draw.apply(this, args);
+                const cv = this.canvas;
+                if (!(cv instanceof HTMLCanvasElement) || !cv.isConnected || !cv.classList.contains("mix-paint-canvas")) return;
+                first ||= cv.height;
+                if (cv.height > first && painted(cv, first) > 0) w.__edge.past++;
+                w.__edge.cut.push(painted(cv, cv.height - 1));
+            };
+        });
+        await slowNarration(page);
+        await main.getByRole("button", { name: "Mix", exact: true }).click();
+        await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: SLOWED_END_MS });
+        await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: SLOWED_END_MS });
+        const edge = await page.evaluate(() => (window as unknown as { __edge: { past: number; cut: number[] } }).__edge);
+        expect(edge.cut.length, "the paint was drawn").toBeGreaterThan(3);
+        expect(Math.max(...edge.cut), `painted px on the canvas's last row, by frame: ${JSON.stringify(edge.cut)}`).toBe(0);
+        expect(edge.past, "the pool folds past the pane's end at the press").toBeGreaterThan(0);
+        expect(consoleErrors).toEqual([]);
+    });
+}
 
 test("reduced motion: nothing pours, the result fades in", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -284,7 +357,7 @@ test("B1: the press answers on its own frame (the chips' paint), then the plate 
         w.__draws = 0;
         w.__pressed = -1;
         const main = [...document.querySelectorAll("main")].pop()!;
-        const btn = [...main.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Mix")!;
+        const btn = main.querySelector<HTMLElement>("[data-testid=mix-verb]")!;
         // The press's own frame is the next one after its click.
         btn.addEventListener("click", () => (w.__pressed = w.__rows.length), { capture: true });
         // One row per frame, read in the frame's first callback: what the
@@ -357,6 +430,11 @@ test("B1: the press answers on its own frame (the chips' paint), then the plate 
     // And they travel the rest over frames of their own, not in one more.
     const between = rows.slice(i, i + 30).filter((r) => r.y - rest > 2 && r.y - rest < travel - 2);
     expect(between.length, `frames on the way: ${trace}`).toBeGreaterThanOrEqual(3);
+    // No frame moves them more than a fifth of the travel: the first step, and
+    // every step after it, the landing's growth included.
+    const steps = rows.slice(i - 1).map((r, k, all) => (k === 0 ? 0 : Math.round((r.y - all[k - 1]!.y) * 10) / 10));
+    const moving = JSON.stringify(steps.filter((d) => d !== 0));
+    for (const d of steps) expect(Math.abs(d), `every step a step, never a jump: ${moving} of ${Math.round(travel)}`).toBeLessThanOrEqual(0.2 * travel);
     expect(consoleErrors).toEqual([]);
 });
 
@@ -458,19 +536,10 @@ test("B3: the pool lands on the dot's own outline, and the well's rim goes under
             }
         };
     });
-    // Slow the narration's clock (as the first test does) so the landing is drawn in several frames.
-    await page.evaluate((slow) => {
-        const native = window.requestAnimationFrame.bind(window);
-        let base: number | null = null;
-        window.requestAnimationFrame = (cb) =>
-            native((t) => {
-                base ??= t;
-                cb(base + (t - base) * slow);
-            });
-    }, SLOW);
+    await slowNarration(page);
     await main.getByRole("button", { name: "Mix", exact: true }).click();
-    await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: 3000 / SLOW });
-    await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 3000 / SLOW });
+    await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: SLOWED_END_MS });
+    await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: SLOWED_END_MS });
     const land = await page.evaluate(() => (window as unknown as { __land: Record<string, unknown> }).__land);
     expect(land.frames, JSON.stringify(land)).toBeGreaterThan(0);
     expect(land.misses, "the paint's edge is the dot's edge: " + JSON.stringify(land)).toBe(0);
@@ -505,7 +574,7 @@ for (const motion of ["no-preference", "reduce"] as const) {
             w.__pressAt = -1;
             w.__facesOn = true;
             const main = [...document.querySelectorAll("main")].pop()!;
-            const btn = [...main.querySelectorAll("button")].find((b) => b.textContent!.trim() === "Mix")!;
+            const btn = main.querySelector<HTMLElement>("[data-testid=mix-verb]")!;
             btn.addEventListener("click", () => (w.__pressAt = performance.now()), { capture: true });
             const strength = (el: Element) => {
                 let k = 1;
@@ -516,10 +585,10 @@ for (const motion of ["no-preference", "reduce"] as const) {
                 }
                 return k;
             };
-            const tick = (t: number) => {
+            const tick = () => {
                 if (!w.__facesOn) return;
                 w.__faces.push({
-                    t,
+                    t: performance.now(),
                     pooled: main.querySelector("[data-pooled]") !== null,
                     faces: [...main.querySelectorAll(".mix-plate__inked, .mix-plate__well")].map((el) => ({
                         kind: el.matches(".mix-plate__well") ? ("well" as const) : ("inked" as const),
@@ -542,9 +611,12 @@ for (const motion of ["no-preference", "reduce"] as const) {
                 }
             }).observe(main, { attributes: true, attributeFilter: ["class"], subtree: true });
         });
+        // The pour is slowed, so the hand-over (a CSS clock) is over well before
+        // the paint reaches the well, however few frames are drawn.
+        await slowNarration(page);
         await mix.click();
-        await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: 10_000 });
-        await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 10_000 });
+        await expect(main.getByText(/^oklab\(/).first()).toBeVisible({ timeout: SLOWED_END_MS });
+        await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: SLOWED_END_MS });
         await page.waitForTimeout(400);
         const { frames, pressAt, leaves } = await page.evaluate(() => {
             const w = window as unknown as { __faces: FaceFrame[]; __pressAt: number; __facesOn: boolean; __leaves: Leave[] };
@@ -596,3 +668,148 @@ for (const motion of ["no-preference", "reduce"] as const) {
         expect(consoleErrors).toEqual([]);
     });
 }
+
+// N2b: at 844x390 the port between the heading and the controls is short, so
+// the result is seen only scrolled into view, and the chips are then out of
+// it: a second mix pours nothing and settles in its press's own task. Two
+// rests: the plate in the port's middle, and the port at its end (the plate's
+// foot in view), where any layout in that task that finds the seat shorter
+// clamps the port's scroll (born red against b12c70756: the seat was held
+// after the patch that swapped the faces, and the port's scroll dropped 16 px).
+test.describe("844x390, touch", () => {
+    test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+    for (const rest of ["centre", "end"] as const) {
+        test(`N2b: a second mix with the result in view and nothing to pour holds the plate where it stands and hands the result over, one face at a time (${rest === "centre" ? "the plate centred in the port" : "the port at its end"})`, async ({ page }) => {
+            const consoleErrors = setupEnvNoise(page);
+            const main = await openMix(page);
+            const mix = main.getByRole("button", { name: "Mix", exact: true });
+            await mix.tap();
+            await expect(main.getByText(/^oklab\(/).first()).toBeAttached({ timeout: 10_000 });
+            await expect(page.locator(".mix-paint-canvas")).toHaveCount(0, { timeout: 10_000 });
+            // The plate whole, then scrolled into the middle of the port (the
+            // port is shorter than the plate; the port stands at its end).
+            const plateRests = () =>
+                page.waitForFunction(() => {
+                    const plate = [...document.querySelectorAll("main")].pop()!.querySelector(".mix-plate");
+                    return !!plate && [plate, plate.parentElement!].every((el) => el.getAnimations().length === 0);
+                });
+            await plateRests();
+            await page.waitForTimeout(300);
+            await main.locator(".mix-plate").evaluate((el, at) => {
+                if (at === "centre") {
+                    el.scrollIntoView({ block: "center", behavior: "instant" });
+                    return;
+                }
+                let port: HTMLElement | null = el.parentElement;
+                while (port && !/(auto|scroll)/.test(getComputedStyle(port).overflowY)) port = port.parentElement;
+                port!.scrollTop = port!.scrollHeight;
+            }, rest);
+            await plateRests();
+            await page.waitForTimeout(400);
+            type Frame = { top: number; st: number; dot: [number, number]; plate: [number, number]; band: [number, number]; pooled: boolean; faces: { kind: string; shown: number }[] };
+            await page.evaluate(() => {
+                const w = window as unknown as { __f: Frame[]; __on: boolean; __pressed: number };
+                w.__f = [];
+                w.__on = true;
+                w.__pressed = -1;
+                const main = [...document.querySelectorAll("main")].pop()!;
+                const plate = main.querySelector<HTMLElement>(".mix-plate")!;
+                let port: HTMLElement | null = plate.parentElement;
+                while (port && !/(auto|scroll)/.test(getComputedStyle(port).overflowY)) port = port.parentElement;
+                const btn = main.querySelector<HTMLElement>("[data-testid=mix-verb]")!;
+                btn.addEventListener("click", () => (w.__pressed = w.__f.length), { capture: true });
+                const strength = (el: Element) => {
+                    let k = 1;
+                    for (let n: Element | null = el; n && n !== main; n = n.parentElement) {
+                        const style = getComputedStyle(n);
+                        if (style.display === "none") return 0;
+                        k *= Number(style.opacity);
+                    }
+                    return k;
+                };
+                const tick = () => {
+                    if (!w.__on) return;
+                    const p = main.querySelector(".mix-plate");
+                    const dot = main.querySelector(".mix-plate__inked [data-mix-target]");
+                    const band = port!.getBoundingClientRect();
+                    w.__f.push({
+                        top: p ? p.getBoundingClientRect().top : NaN,
+                        st: port!.scrollTop,
+                        dot: dot ? [dot.getBoundingClientRect().top, dot.getBoundingClientRect().bottom] : [NaN, NaN],
+                        plate: p ? [p.getBoundingClientRect().top, p.getBoundingClientRect().bottom] : [NaN, NaN],
+                        band: [band.top, band.bottom],
+                        pooled: main.querySelector("[data-pooled]") !== null,
+                        faces: [...main.querySelectorAll(".mix-plate__inked, .mix-plate__well")].map((el) => ({
+                            kind: el.matches(".mix-plate__well") ? "well" : "inked",
+                            shown: strength(el),
+                        })),
+                    });
+                    requestAnimationFrame(tick);
+                };
+                requestAnimationFrame(tick);
+            });
+            // The faces' clocks are made five times as long, so two faces drawn
+            // together (85 ms on master) are read however few frames are drawn.
+            // By their tokens: Vue takes a face away on the length it reads in
+            // its style. Off the 60 Hz lattice, since for the last thousandth of
+            // the old face's clock neither shows.
+            await page.evaluate(() => {
+                const root = document.documentElement.style;
+                root.setProperty("--duration-instant", "0.508s");
+                root.setProperty("--duration-fast", "1.008s");
+            });
+            await mix.tap();
+            await page.waitForTimeout(300);
+            await page.waitForFunction(
+                () => {
+                    const plate = [...document.querySelectorAll("main")].pop()!.querySelector(".mix-plate");
+                    return (
+                        !!plate &&
+                        plate.querySelectorAll(".mix-plate__inked, .mix-plate__well").length === 1 &&
+                        [plate, plate.parentElement!, ...plate.querySelectorAll(".mix-plate__inked")].every((el) => el.getAnimations().length === 0)
+                    );
+                },
+                undefined,
+                { timeout: SLOWED_END_MS },
+            );
+            await page.waitForTimeout(200);
+            const { frames, pressed } = await page.evaluate(() => {
+                const w = window as unknown as { __f: Frame[]; __on: boolean; __pressed: number };
+                w.__on = false;
+                return { frames: w.__f, pressed: w.__pressed };
+            });
+            expect(pressed, "the press was seen").toBeGreaterThan(0);
+            const before = frames[pressed - 1]!;
+            const after = frames.slice(pressed);
+            const trace = JSON.stringify(
+                after.slice(0, 30).map((f) => [Math.round(f.top - before.top), Math.round(f.st - before.st), f.faces.map((x) => `${x.kind[0]}${x.shown.toFixed(2)}`).join(" ")]),
+            );
+            expect(after.length).toBeGreaterThan(5);
+            // The case: the result in view (the dot's middle inside the port's
+            // band with the plate centred; the plate's foot with the port at its
+            // end), and nothing poured.
+            const middle = (f: Frame) => (f.dot[0] + f.dot[1]) / 2;
+            const inView = (f: Frame) => (rest === "centre" ? middle(f) : f.plate[1] - 1);
+            expect(inView(before), `the result is in view before the press: ${JSON.stringify(before)}`).toBeGreaterThanOrEqual(before.band[0]);
+            expect(inView(before), `the result is in view before the press: ${JSON.stringify(before)}`).toBeLessThan(before.band[1]);
+            expect(after.some((f) => f.pooled), "nothing pours here").toBe(false);
+            for (const f of after) {
+                // The plate stands where it stood (the seat holds; the port never clamps).
+                expect(Math.abs(f.top - before.top), `the plate holds its place: ${trace}`).toBeLessThanOrEqual(2);
+                expect(Math.abs(f.st - before.st), `the port's scroll holds: ${trace}`).toBeLessThanOrEqual(1);
+                // One face at every moment, at half strength at least: never two
+                // results over each other, never a blank plate.
+                const shown = f.faces.filter((x) => x.shown > 0.05);
+                expect(shown.length, `one face at a time: ${trace}`).toBe(1);
+                expect(shown[0]!.kind, `no well where nothing pours: ${trace}`).toBe("inked");
+                expect(shown[0]!.shown, `never a blank plate: ${trace}`).toBeGreaterThanOrEqual(0.5);
+            }
+            // The new result inks in where the old one stood, in view.
+            const last = after[after.length - 1]!;
+            expect(inView(last), `the result stays in view: ${JSON.stringify(last)}`).toBeGreaterThanOrEqual(last.band[0]);
+            expect(inView(last), `the result stays in view: ${JSON.stringify(last)}`).toBeLessThan(last.band[1]);
+            expect(consoleErrors).toEqual([]);
+        });
+    }
+});

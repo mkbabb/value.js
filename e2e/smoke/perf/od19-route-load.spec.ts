@@ -173,7 +173,11 @@ test.describe("OD19-ALL route load (built bundle, CPU 4x)", () => {
                                 (c) =>
                                     performance
                                         .getEntriesByType("resource")
-                                        .some((e) => (e.name.split("/").pop() ?? "").startsWith(`${c}-`)),
+                                        .some((e) => {
+                                            // The pane's script: its style sheet has the same name and may land first.
+                                            const file = e.name.split("/").pop() ?? "";
+                                            return file.startsWith(`${c}-`) && file.endsWith(".js");
+                                        }),
                                 chunk,
                             ),
                         { message: `${chunk} was requested`, timeout: 30_000 },
