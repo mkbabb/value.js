@@ -214,10 +214,11 @@ async function copyJSON() {
     text-align: start;
 }
 
-/* UIA-V-673: the disclosure shows keyboard focus on glass's ring token. */
+/* UIA-V-673: the disclosure shows keyboard focus on glass's ring, drawn inside
+ * its edge (the overlay clips). */
 .debug-header:focus-visible {
-    outline: none;
-    box-shadow: inset var(--focus-ring-shadow);
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .debug-title {
@@ -357,5 +358,22 @@ async function copyJSON() {
     background: rgba(60, 140, 255, 0.25);
     border-color: rgba(60, 140, 255, 0.4);
     color: #88bbff;
+}
+/* Under reduced motion the overlay is still (glass 11.1.1's guard no longer
+   stills these unlayered rules): no blink, the chevron turns at once, a
+   press answers by its brightness alone. */
+@media (prefers-reduced-motion: reduce) {
+    .debug-frozen {
+        animation: none;
+    }
+    .debug-toggle {
+        transition: none;
+    }
+    .debug-btn {
+        transition: filter var(--duration-instant) var(--ease-standard);
+    }
+    .debug-btn:active {
+        transform: none;
+    }
 }
 </style>

@@ -10,7 +10,7 @@
             role="img"
             tabindex="0"
             :aria-label="spectrumAriaLabel"
-            class="spectrum-picker flex w-full cursor-crosshair relative"
+            class="spectrum-picker focus-ring flex w-full cursor-crosshair relative"
             :style="spectrumStyle"
             @keydown="handleSpectrumKey"
             @pointerdown="handleSpectrumDown"
@@ -311,14 +311,6 @@ onUnmounted(releaseCapture);
      * page's, on the compositor; a sideways start, a tap and the dot's handle
      * are the field's (the touch-intent lock, handleSpectrumDown). */
     touch-action: pan-y;
-}
-/* Keyboard focus: glass's ring on the field's own corner, eased in and out. */
-.spectrum-picker {
-    transition: box-shadow var(--duration-fast) var(--ease-standard);
-}
-.spectrum-picker:focus-visible {
-    outline: none;
-    box-shadow: var(--focus-ring-shadow);
 }
 /* The dot's handle: glass's coarse touch floor, centred on the dot and kept
  * inside the field (useSpectrumPlateStyle clamps its centre), so it adds no

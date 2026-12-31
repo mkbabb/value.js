@@ -236,7 +236,18 @@ test("O-12 · 3 — idle frame cost at the seat: the live bead draws, at most on
                 message: "the parked bead did not repaint on a register change",
             })
             .toBeGreaterThan(beforeChange);
-        await waitMs(page, IDLE_MS);
+        // The colour eases in over held frames (glass 11.2.0), whose spacing is
+        // the raster's, so the run is waited out by its draws, not by a clock.
+        await expect
+            .poll(
+                async () => {
+                    const from = await lastCanvasDrawCount(page, GOO_BLOB_TESTID);
+                    await waitMs(page, IDLE_MS);
+                    return (await lastCanvasDrawCount(page, GOO_BLOB_TESTID)) - from;
+                },
+                { timeout: 30_000, message: "the bead's colour never finished arriving" },
+            )
+            .toBe(0);
         const afterBefore = await lastCanvasDrawCount(page, GOO_BLOB_TESTID);
         await waitMs(page, WINDOW_MS);
         const after = (await lastCanvasDrawCount(page, GOO_BLOB_TESTID)) - afterBefore;

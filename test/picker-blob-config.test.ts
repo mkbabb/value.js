@@ -105,7 +105,7 @@ describe("V.W20 Picker Blob semantics", () => {
         expect(source).toContain("inject(routeLocationKey, null)");
         expect(template).not.toMatch(/<Tooltip|tabindex=|<button\b/);
         // The one handler is on the producer's click: the satellite scatter.
-        expect(template.match(/@(\w+)=/g)).toEqual(["@animationend=", "@click="]);
+        expect(template.match(/@(\w+)=/g)).toEqual(["@click="]);
         expect(template).toContain(`@click="scatter"`);
         expect(source).toMatch(/function scatter\(\) \{\s+blobRef\.value\?\.nudge\(\);\s+\}/);
         expect(picker).not.toMatch(/<HeroBlob[^>]*@click=/);

@@ -243,7 +243,13 @@ test.describe("O-2: the run in flight breathes, and reduced motion holds it stil
                 .first();
             await expect(ghost).toBeVisible({ timeout: 10_000 });
             await expect(ghost).toHaveAttribute("role", "status");
-            await page.waitForTimeout(300);
+            // The ghost fades in over the card (the swap's own transition, under
+            // reduced motion too); what must hold still is what outlives it.
+            await ghost.evaluate((el) =>
+                Promise.allSettled(
+                    el.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished),
+                ),
+            );
             const running = await ghost.evaluate(
                 (el) =>
                     el

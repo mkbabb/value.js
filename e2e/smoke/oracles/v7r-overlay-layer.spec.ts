@@ -21,8 +21,10 @@ import { mainPane } from "../fixtures/dock";
 async function menuPaintsOnTop(page: Page): Promise<boolean[]> {
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
-    // the open transition settles before the paint read
+    // the menu has opened before the paint is read: its own animation's end, not
+    // a fixed wait (a menu still opening is clipped, so its lower rows miss)
     await page.waitForTimeout(400);
+    await menu.evaluate((m) => Promise.allSettled(m.getAnimations({ subtree: true }).map((a) => a.finished)));
     return menu.evaluate((m) => {
         const r = m.getBoundingClientRect();
         const st = document.createElement("style");

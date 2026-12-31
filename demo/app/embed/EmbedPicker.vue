@@ -95,9 +95,8 @@ watch(cssColorOpaqueFrame, (css) => emit("color", css));
 
 <style scoped>
 /* The plate's shadow falls wholly inside the slice's own box: the frame's edge
-   is never the shadow's edge. glass's resting cast (the under-shadow, 4px 4px
-   16px, and --shadow-lg, 0 4px 20px) reaches ~18px right and ~24px down, past
-   this padding, so the frame cut it into a hard dark sliver at the plate's
+   is never the shadow's edge. glass's resting cast (0 4px 20px) reaches ~20px
+   out and ~24px down, past this padding, so the frame cut it into a hard dark sliver at the plate's
    bottom-right corner, worst where the slice is framed wide. In the slice the
    plate rests on glass's --shadow-sm alone (0 2px 8px), which the padding
    holds, and the host gives the elevation. The top padding seats the hero
@@ -108,8 +107,6 @@ watch(cssColorOpaqueFrame, (css) => emit("color", css));
     padding: 0.25rem 0.75rem 1.5rem;
 }
 .embed-picker :deep(.picker-plate.card) {
-    --glass-under-shadow-default: none;
-    --card-cast-rung: none;
     --shadow-card: var(--shadow-sm);
 }
 /* One strip, one line: the row is the paper (the chip class once, here, never

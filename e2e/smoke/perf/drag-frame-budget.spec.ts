@@ -56,7 +56,10 @@ test("slider-drag frame budget: p50 ≤ 20ms · 0 long tasks > 50ms (built-bundl
 
     const slider = page.getByRole("slider", { name: "L channel" }).first();
     await expect(slider).toBeVisible();
-    const box = await slider.boundingBox();
+    // The scrub runs along the track. The role sits on the thumb, whose own box
+    // is a couple of dozen px, so a scrub inside it moved the value by less than
+    // one step.
+    const box = await page.locator(".channel-slider").first().boundingBox();
     if (!box) throw new Error("L channel slider not laid out");
 
     const y = box.y + box.height / 2;

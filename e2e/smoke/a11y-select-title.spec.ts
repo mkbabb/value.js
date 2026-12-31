@@ -66,8 +66,11 @@ import { fileURLToPath } from "node:url";
  * reads ZERO producer-internal slider variables. "Producer-internal" is given a
  * re-runnable definition rather than a list — a variable the producer DECLARES is its
  * own state; one it only READS through `var()` is a consumer feed seam (measured in the
- * receipt: `--slider-range-origin` is declared 3× by the producer; `--glass-slider-track-background`,
- * `--slider-thumb-bg` and `--slider-thumb-border-color` are declared 0×).
+ * receipt: `--glass-slider-track-background`, `--slider-thumb-bg` and
+ * `--slider-thumb-border-color` are declared 0×). glass 11.4.0 declares two it also
+ * publishes: its MIGRATION asks a site whose rule sets a thumb's `transition` to carry
+ * `translate var(--slider-step-duration) var(--slider-step-curve)`. The fence reads that
+ * sentence off the installed package and lets exactly those names through.
  *
  * `--glass-slider-track-background`'s consumer reads are NOT this gate's failure: `W4.md:89-90` books
  * them (CC-105) to `X.W4.g`, "never before, never by shim", and that unit is closed. The
@@ -533,13 +536,20 @@ test("B3 · slider seam consumed as published — the A-16 receipt exists and th
         "the producer's slider vocabulary must be readable",
     ).toBeGreaterThan(0);
 
-    const declared = sliderVars.filter((v) =>
-        new RegExp(`[;{]\\s*${v}\\s*:`).test(producerCss),
+    const migration = readFileSync(
+        resolve(REPO_ROOT, "node_modules/@mkbabb/glass-ui/MIGRATION.md"),
+        "utf8",
+    ).replace(/\s+/g, " ");
+    const published = migration.includes(
+        "add `translate var(--slider-step-duration) var(--slider-step-curve)` to it",
+    )
+        ? ["--slider-step-duration", "--slider-step-curve"]
+        : [];
+    const declared = sliderVars.filter(
+        (v) =>
+            new RegExp(`[;{]\\s*${v}\\s*:`).test(producerCss) && !published.includes(v),
     );
-    expect(
-        declared,
-        "the producer must still declare the A-16 direction variable — the fence's subject",
-    ).toContain("--slider-range-origin");
+    expect(declared.length, "the producer declares slider internals to fence").toBeGreaterThan(0);
 
     const consumerHits: string[] = [];
     for (const file of [

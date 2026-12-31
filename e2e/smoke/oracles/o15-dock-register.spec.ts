@@ -29,6 +29,8 @@ test.describe("O-15a · the seal abrogation (negative watch)", () => {
         await page.waitForSelector(".glass-dock");
         // The desktop dock auto-collapses ~5s after the pointer leaves it
         // (probed live); the seal exists only in the collapsed summary.
+        // glass 11.2.0 opens a dock on a pointer that moves onto it.
+        await page.mouse.move(5, 5);
         await page.locator(".glass-dock").hover();
         await page.mouse.move(700, 600);
         const seal = page.locator(".dock-seal");

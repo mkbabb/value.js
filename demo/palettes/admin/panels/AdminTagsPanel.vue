@@ -182,7 +182,7 @@
                              its properties; (ATP-31) the parent gap separates it. -->
                         <button
                             type="button"
-                            class="p-0.5 rounded-sm transition-[background-color,transform] hover:bg-accent/50 active:scale-95 active:bg-accent/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                            class="p-0.5 rounded-sm transition-[background-color,transform] motion-reduce:transition-colors hover:bg-accent/50 active:scale-95 active:bg-accent/70 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                             :aria-label="`Delete tag ${tag.name}`"
                             @click="onDeleteClick(tag.name)"
                         >

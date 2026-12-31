@@ -221,11 +221,11 @@ watch(
     gap: 0.25rem;
 }
 
-/* The cell: the disc, then its name under it, so the disc holds only the
+/* The cell: the tile, then its name under it, so the tile holds only the
    curve (V14C-02). The producer Chip
    (mode="selectable") carries press/hover semantics + the pressed wash; the
-   seat sizes it to specimen scale. Its SHAPE is the glass icon circle
-   (`shape="icon"`, aspect-square), chosen ONCE for every tile (X-W6 · X.W6.d —
+   seat sizes it to specimen scale. Its SHAPE is glass's icon
+   shape (`shape="icon"`, aspect-square, on the control corner), chosen ONCE for every tile (X-W6 · X.W6.d —
    d1): the `cell` shape resolved to a capsule, so a 45px-wide tile beside a
    44px one read as a stadium beside a circle.
    Its SURFACE is glass's in-plate veil (`surface="veil"`, SS-8 B22 · C-04 /
@@ -243,7 +243,7 @@ watch(
     display: flex;
     align-items: center;
     justify-content: center;
-    /* The seat's size for the circle: both axes, so the icon shape's
+    /* The seat's size: both axes, so the icon shape's
        aspect-square is honoured at the specimen scale (a 44px target). */
     inline-size: 2.75rem;
     block-size: 2.75rem;

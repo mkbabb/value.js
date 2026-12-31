@@ -418,7 +418,8 @@ watch(namesTab, (to, from) => {
 /* X.W5.c2 · gate D4 — the swap's travel, the MixSourceSelector idiom: the
    direction token sets the `vj-morph` inline offset ON THE BRANCH ROOT ONLY,
    only while its enter-from / leave-to class is on it; the leave mirrors it.
-   Motion only: the global reduced-motion guard (animations.css) zeroes it. */
+   Motion only: under reduced motion the families' reduce block
+   (animations.css) drops the travel and keeps the fade. */
 [data-names-direction="forward"] > .vj-morph-enter-from,
 [data-names-direction="forward"] > .vj-morph-leave-to {
     --vj-morph-x: 1.5rem;

@@ -7,14 +7,9 @@
          curious/excited moods and a click's satellite scatter reach the bead
          while every point outside the disc falls through to the card. The
          software tier keeps the bead an ornament (see the script block). -->
-    <!-- T.W4.5 R2 — @animationend: the caller's `.hero-blob-anchor` class
-         (and with it the W2-4 `blob-emerge` beat) lands on THIS root, so the
-         emerge pose's end fires here; onEmergeEnd re-measures the engine's
-         backing store against the settled box (see the script block). -->
     <div
         class="pointer-events-none"
         :aria-hidden="pressLabel ? undefined : 'true'"
-        @animationend="onEmergeEnd"
     >
         <!-- W6-4 (S.W6): the FOOTPRINT is the caller's law — the pane slot's
              anchor class sets `--blob-fp`; Blob only consumes it. -->
@@ -34,7 +29,6 @@ import {
     computed,
     inject,
     onActivated,
-    onBeforeUnmount,
     reactive,
     shallowRef,
     toRaw,
@@ -385,26 +379,6 @@ watch(
     },
 );
 
-// --- T.W4.5 R2 — THE EMERGE RE-MEASURE (the T-30 boot-blur demo cure) ------
-// The W2-4 `blob-emerge` pose scales the anchor from 0.35 while the engine
-// arms: the substrate presizes its backing store from gBCR (the leaf sizer,
-// BG.W-VIZ-RESIZE-ADOPT), so the bead's canvas boots at ~0.35× resolution —
-// and the transform never fires the leaf ResizeObserver (layout box
-// unchanged), so the idle park FREEZES the low-res frame (measured at dpr2:
-// backing 126×126 for a 180.2px box; a wake re-measures to 360×360). The cure
-// drives the producer's EXISTING re-measure seam — `resume()` re-measures via
-// idempotent `resize()` on the was-suspended path — as a pause()/resume() pair
-// at the emerge pose's animationend, sizing the backing against the settled
-// (untransformed) box with one same-frame repaint. Name-filtered (the engine's own grammars
-// compose inside this subtree). Under PRM the emerge never runs (no-preference-wrapped) and
-// the engine arms against the untransformed box — no cure needed, none fires.
-function onEmergeEnd(e: AnimationEvent) {
-    if (e.animationName !== "blob-emerge") return;
-    blobRef.value?.pause();
-    blobRef.value?.resume();
-    if (softwareParked) blobRef.value?.pause();
-}
-
 // --- X-W11 lhci (G-4 TBT): THE SOFTWARE-RASTER TIER ---------------------------
 // On a device whose WebGL2 is a CPU rasteriser (SwiftShader / llvmpipe / MS
 // Basic Render — the GPU-less or GPU-blocklisted user, and the CI runner), the
@@ -417,13 +391,13 @@ function onEmergeEnd(e: AnimationEvent) {
 // the producer's `isSoftwareWebGLRenderer` (useAtmosphere → `"css"`), and the
 // same answer the producer gives reduced motion: paint the composed bead, then
 // park. The bead keeps its body, palette and ink floor — it is drawn, never
-// stripped — and repaints exactly ONE frame per register change (colour,
-// ramp, scheme, BlobPane tuning), so it still answers the picker. A GPU
+// stripped — and the parked engine paints a register change itself (colour,
+// ramp, scheme, BlobPane tuning; glass 11.2.0): a pick eases to its colour
+// over a short run of held frames, then the bead is still again. A GPU
 // device never takes this branch (an unprovable probe returns false).
 // The tier is the atmosphere's own answer, asked once at boot, never a second
 // GPU-process round trip here (SOFTWARE_RASTER_KEY says why).
 const softwareRaster = inject(SOFTWARE_RASTER_KEY)!;
-let softwareParked = false;
 const pressLabel = computed(() =>
     softwareRaster && route?.name !== "blob" ? "" : "Pulse blob",
 );
@@ -431,31 +405,6 @@ const pressLabel = computed(() =>
 function scatter() {
     blobRef.value?.nudge();
 }
-
-/** One synchronous frame on a parked engine: resume() paints immediately, pause() cancels the loop it would schedule.
- *
- *  OD19 repair 1 (C1-V-06): the repaint is coalesced to ONE per animation frame
- *  and runs inside that frame's callback. glass's `resume()` re-measures the
- *  backing store (`getBoundingClientRect`, the producer's resize seam), and the
- *  register watch fires in the post-flush of every colour write, after that
- *  write's root `setProperty` calls had dirtied style. So each repaint forced a
- *  synchronous style + layout in the input path (417 ms inclusive per drag,
- *  P2 r2). Inside the frame callback the measure reads the layout the frame
- *  computes anyway, and a run of register writes inside one frame repaints once.
- *  The measure itself is glass's (O-102: a parked engine has no repaint seam
- *  that skips the re-measure). */
-let repaintFrame = 0;
-function repaintParked() {
-    if (repaintFrame) return;
-    repaintFrame = requestAnimationFrame(() => {
-        repaintFrame = 0;
-        const blob = blobRef.value;
-        if (!blob || !softwareParked) return;
-        blob.resume();
-        blob.pause();
-    });
-}
-onBeforeUnmount(() => cancelAnimationFrame(repaintFrame));
 
 if (softwareRaster) {
     // Park only once the engine's own first frame has landed: `ready` can
@@ -467,22 +416,10 @@ if (softwareRaster) {
             if (phase !== "ready") return;
             stopReadyWatch();
             requestAnimationFrame(() =>
-                requestAnimationFrame(() => {
-                    blobRef.value?.pause();
-                    softwareParked = true;
-                }),
+                requestAnimationFrame(() => blobRef.value?.pause()),
             );
         },
         { immediate: true },
-    );
-    // `flush: "post"` — the register has been written into `heroConfig` and the
-    // producer's own watchers have run before the frame is drawn.
-    watch(
-        heroRegister,
-        () => {
-            if (softwareParked) repaintParked();
-        },
-        { deep: true, flush: "post" },
     );
 }
 </script>

@@ -1,11 +1,10 @@
 /**
  * Reduced motion is a fade, never a cut (CONVERGE §1; motion canon P6).
  *
- * glass's guard zeroes every CSS transition under `prefers-reduced-motion:
- * reduce` (`transition-duration: 0s !important`), so a `<Transition>` or a
- * transitioned presence that moves under no preference becomes a cut under
- * reduce. PaneSlot answers that for the pane swap with Web Animations, which
- * the guard does not reach; this is the same answer for a single surface.
+ * A `<Transition>` or a transitioned presence that travels under no preference
+ * takes a plain fade here under `prefers-reduced-motion: reduce`, by Web
+ * Animations, as PaneSlot does for the pane swap: glass's reduced-motion layer
+ * (glass 11.1.1 on) stills its own surfaces and leaves the site's to the site.
  *
  * `fadeHooks` are bound on a `<Transition>` only under reduce (a two-argument
  * hook tells Vue to wait for it rather than for the CSS clock, which is right

@@ -281,7 +281,7 @@ const {
     current: openPopoverIndex,
     setOpen: setPopoverOpen,
     close: closePopover,
-} = usePopupMutex<number>({ swapDelay: 0 });
+} = usePopupMutex<number>({ handOff: "at-once" });
 const onPopoverOpenChange = (open: boolean, index: number) => setPopoverOpen(index, open);
 
 const menuOpen = ref(false);
@@ -528,7 +528,7 @@ async function copyWithVerdict(text: string, what: string): Promise<void> {
         "detail detail detail detail detail";
     align-items: center;
     transition:
-        translate var(--duration-fast) var(--ease-cartoon-punch),
+        translate var(--duration-fast) var(--ease-out),
         border-color var(--duration-fast) var(--ease-standard);
     /* The strip sits INSIDE the card's 1px hairline: its corners take the
      * inner radius, so no band pokes past the rounded silhouette (OM-11/OM-12). */
@@ -664,9 +664,14 @@ async function copyWithVerdict(text: string, what: string): Promise<void> {
         border-color: color-mix(in oklab, var(--foreground) 32%, transparent);
     }
 }
+/* Under reduced motion the hairline still firms on its fade (glass 11.1.1's
+ * guard no longer cuts this rule) and the card does not rise. */
 @media (prefers-reduced-motion: reduce) {
     .palette-card {
-        transition: none;
+        transition: border-color var(--duration-fast) var(--ease-standard);
+    }
+    .palette-card:hover {
+        translate: none;
     }
 }
 

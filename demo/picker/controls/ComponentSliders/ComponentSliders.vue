@@ -97,7 +97,7 @@ import { spectrumFieldIsLight } from "../spectrumLuma";
 import { readoutDecimals } from "../../display/ColorComponentDisplay/readoutReservation";
 import { formatFixed } from "../../../color-session/channel-decimals";
 import { POINTER_DEBUG_KEY } from "../../debug/usePointerDebug";
-import { useSliderTouchIntent } from "./composables/useSliderTouchIntent";
+import { useSliderCaptureRecovery } from "./composables/useSliderCaptureRecovery";
 import { useSliderAnnouncements } from "./composables/useSliderAnnouncements";
 import { stopsToGradient } from "../../../shared/ui/color-chips";
 import ConsoleRail from "./ConsoleRail.vue";
@@ -249,10 +249,8 @@ function scrollToSlider(component: string) {
     el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-// The touch gesture's direction lock (a sideways drag is the slider's, a
-// vertical swipe the page's) and the iOS pointer-capture leak recovery live
-// in the colocated composable.
-const { sliderWrapperEls } = useSliderTouchIntent({ currentColorSpace, debug });
+// The iOS pointer-capture leak recovery lives in the colocated composable.
+const { sliderWrapperEls } = useSliderCaptureRecovery({ currentColorSpace, debug });
 
 // U.W-A11Y / U-F27 (BR-4): every channel slider announces a HUMAN-READABLE,
 // unit-aware `aria-valuetext` ("Hue 210°", "Red 128", "Saturation 42%") off the
@@ -269,15 +267,6 @@ useSliderAnnouncements({
 </script>
 
 <style>
-/* The touch gesture (useSliderTouchIntent): a channel slider takes a
- * sideways touch and leaves a vertical one to the page, which pans on the
- * block axis and cancels the slider's pointer. `touch-action` only ever reads
- * a touch, so the rule needs no pointer-class query: a mouse or a pen drives
- * the slider as before. Unscoped, as the reka-emitted root is the target. */
-.channel-slider-seat .channel-slider {
-    touch-action: pan-y;
-}
-
 /* ── THE CONSOLE (T.W4-4 → T.W6.5-P re-seat) ─────────────────────────────
  * Material is the producer veil card (<Card surface="veil"> — T-34, the
  * owner's Q4 material re-cut; the `.console-well` one-home class stays the
@@ -365,6 +354,8 @@ useSliderAnnouncements({
  * name is not spelled here). */
 .channel-slider-seat .channel-slider {
     --channel-rail-band: 1.5rem;
+    /* The ring is a circle: glass 11.2.1 squares it off in Chromium. */
+    --corner-shape-thumb: round;
 }
 @media (pointer: coarse) {
     .channel-slider-seat .channel-slider {
@@ -376,7 +367,8 @@ useSliderAnnouncements({
 /* R.W3 Lane C / C1 — the instrument-needle notch (treatment § MICRO-1).
  * A 1px center hairline on the glass-ui spectrum thumb, inked by the SAME
  * value-aware `--slider-thumb-border-color` feed as the border, so needle,
- * ring, and dot always agree about the live color's regime. */
+ * ring, and dot always agree about the live color's regime. It is the thumb's
+ * `::before`: glass's `::after` is the hit band past the rail's ends (11.4.0). */
 .channel-slider .slider-thumb {
     position: relative;
     /* T.W8-P11-R2 (LAND · cursor grammar): the app's PRIMARY drag control
@@ -386,14 +378,14 @@ useSliderAnnouncements({
      * no producer ask), so the drag cursor lands with it: `grab` at rest,
      * `grabbing` while held (the gradient precedent). */
     cursor: grab;
-    /* owner-1112 hover law — EXTEND glass's thumb list, never replace it.
-     * Glass gives the thumb `transform` on its press spring; this rule had
-     * dropped it, and the hover / held / focus ring (`box-shadow`, glass's
-     * spectrum-thumb rules) was in neither list, so it cut in and out on
-     * every thumb hover. A ring that eases is a fade under reduced motion. */
-    transition: transform var(--spring-press-duration) var(--spring-press),
+    /* owner-1112 hover law — EXTEND glass's thumb list, never replace it. The
+     * thumb travels by `translate` (glass 11.4.0): a key step or a value the
+     * page writes glides on glass's step clock, 0 s under a drag and the short
+     * one under reduced motion. The hover / held ring and the ring's own ink
+     * ease beside it: a colour, so a fade under reduced motion too. */
+    transition: translate var(--slider-step-duration) var(--slider-step-curve),
         box-shadow var(--duration-fast) var(--ease-standard),
-        background-color var(--duration-fast) var(--ease-standard),
+        outline-color var(--duration-instant) var(--ease-standard),
         border-color var(--duration-fast) var(--ease-standard);
 }
 .channel-slider .slider-track {
@@ -405,7 +397,7 @@ useSliderAnnouncements({
 .channel-slider[data-held] .slider-track {
     cursor: grabbing;
 }
-.channel-slider .slider-thumb::after {
+.channel-slider .slider-thumb::before {
     content: "";
     position: absolute;
     left: 50%;

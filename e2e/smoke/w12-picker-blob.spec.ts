@@ -87,6 +87,37 @@ async function motion(page: Page, blob: ReturnType<Page["locator"]>) {
     return { d: Math.max(...diffs), draws, last: frames[frames.length - 1]! };
 }
 
+/** Every CSS transition inside `el` has landed. */
+async function transitionsDone(el: ReturnType<Page["locator"]>) {
+    await expect
+        .poll(
+            () =>
+                el.evaluate((node) =>
+                    [node, ...node.querySelectorAll("*")]
+                        .flatMap((n) => n.getAnimations())
+                        .filter((a) => a instanceof CSSTransition && a.playState === "running").length,
+                ),
+            { timeout: 8_000, message: "a transition on the bead never lands" },
+        )
+        .toBe(0);
+}
+
+/** The engine's draw count once it holds still for half a second: a register change eases in over a run of frames. */
+async function drawsLanded(page: Page) {
+    let last = -1;
+    await expect
+        .poll(
+            async () => {
+                const now = await lastCanvasDrawCount(page, GOO_BLOB_TESTID);
+                const still = now === last;
+                last = now;
+                return still;
+            },
+            { timeout: 10_000, intervals: [500], message: "the parked bead never stops drawing after a register change" },
+        )
+        .toBe(true);
+}
+
 /** The tier HeroBlob took on this page: true = the software-raster tier (paint, park, repaint per register change). */
 async function softwareTier(page: Page): Promise<boolean> {
     return isSoftwareGL(await detectRenderer(page));
@@ -114,7 +145,8 @@ async function changeRegister(page: Page) {
 /**
  * The software-raster tier's contract (§0ge.1 arm A), asserted where the
  * liveness gate would be: painted, parked over the window it measured, then
- * ONE repaint on a register change and parked again.
+ * repainted on a register change (glass eases the colour in over a short run
+ * of held frames) and parked again.
  */
 async function assertSoftwareTier(
     page: Page,
@@ -136,7 +168,7 @@ async function assertSoftwareTier(
             message: "the parked bead did not repaint on a register change",
         })
         .toBeGreaterThan(drawsBefore);
-    await waitMs(page, SPACING_MS);
+    await drawsLanded(page);
     const repainted = decodePng(await blob.screenshot({ animations: "allow" }));
     const changed = meanAbsDiff(window.last, repainted);
     const after = await motion(page, blob);
@@ -167,12 +199,14 @@ test("w12-picker-blob · idle: the bead still moves after 5 s without input", as
 test("w12-picker-blob · hover: the bead moves while the pointer rests on it", async ({
     page,
 }) => {
-    // Skipped, not test.fail: it fails about half the runs, so an expected failure would flake.
-    test.fixme(true, "glass-ui 11.0.2: the parked bead keeps a residual frame diff after its repaint; waits on glass-ui 11.1.1");
     test.setTimeout(60_000);
     const blob = await bootBlob(page);
     await waitMs(page, IDLE_MS);
     await blob.hover({ force: true });
+    // The bead's wrapper lifts its shadow over 0.45 s as the pointer lands; a
+    // first frame taken inside that lift differs from the next with nothing
+    // drawn. The window opens once the lift has landed.
+    await transitionsDone(blob);
     const window = await motion(page, blob);
     const { d, draws } = window;
     console.log(`[w12-blob] hover after ${IDLE_MS}ms idle → max frame diff ${d.toFixed(3)}/255 · ${draws} draws`);

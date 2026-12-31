@@ -5,14 +5,14 @@
              locked while the report is in flight; `scroll` caps it to the
              viewport (A2-VA-X-10: 509 px tall in a 390 px landscape). -->
         <!-- The leave is glass's: the host keeps this dialog mounted through it and
-             releases its subject on `closed`, which fires once the plate has gone
-             (reka's close auto-focus runs as the content unmounts), never in the
-             tick that closes it. -->
+             releases its subject on `closed`, glass's `leave-finished`, which
+             comes after the plate's last painted frame (glass 11.1.4), never in
+             the tick that closes it. -->
         <DialogContent
             surface="glass"
             :dismiss="pending ? 'locked' : 'deliberate'"
             scroll
-            @close-auto-focus="$emit('closed')"
+            @leave-finished="$emit('closed')"
         >
             <DialogHeader>
                 <!-- T.W4-6 (T-15/F7): the producer DialogTitle default is the

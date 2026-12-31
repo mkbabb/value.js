@@ -141,17 +141,21 @@
                  `vj-enter` pane family is keyed on the role in
                  `animations.css`, and the physical side modifiers that rode
                  here until that re-key are retired (quoted once in the wave
-                 record, `execution/A/X-W5.md` § X.W5.d). -->
+                 record, `execution/A/X-W5.md` § X.W5.d).
+
+                 A seat with no region (Atmosphere has no inspector) is an empty
+                 hidden element with none of the row's classes: it takes no
+                 track, and its slot keeps its cached panes (useRegionSeats). -->
             <div ref="paneContainer" class="pane-container" :data-stage="stageShown">
                 <div
-                    v-for="region in rowRegions"
-                    :key="region.role"
-                    class="pane-wrapper w-full min-w-0 min-h-0"
-                    :class="`pane-wrapper--${region.role}`"
-                    :data-pane="region.key"
-                    :data-shown="shownPane[region.role] ?? region.key"
-                    role="region"
-                    :aria-label="region.label"
+                    v-for="{ role, region } in seats"
+                    :key="role"
+                    :class="region && `pane-wrapper w-full min-w-0 min-h-0 pane-wrapper--${role}`"
+                    :hidden="!region"
+                    :data-pane="region?.key"
+                    :data-shown="region ? (shownPane[role] ?? region.key) : undefined"
+                    :role="region ? 'region' : undefined"
+                    :aria-label="region?.label"
                 >
                     <!-- U.W-A11Y · U-F58 + X.W5.a (gate N5, fold W5F-53): the
                          boundary sits PER REGION and OUTSIDE `<KeepAlive>` (the
@@ -165,17 +169,17 @@
                          WATCH (`reset-key`), never by `:key` — a caught plate
                          clears when the user moves to another pane, and the
                          slot's cache beneath it is never remounted. -->
-                    <ErrorBoundary :reset-key="region.key">
+                    <ErrorBoundary :reset-key="region?.key ?? ''">
                         <component
-                            :is="slotFor(region)"
-                            :component="region.component"
-                            :component-key="region.key"
-                            :component-props="region.props"
-                            :on-mount="slotReports(region.role).onMount"
+                            :is="slotFor(role, region?.component ?? null)"
+                            :component="region?.component ?? null"
+                            :component-key="region?.key ?? ''"
+                            :component-props="region?.props"
+                            :on-mount="slotReports(role).onMount"
                             transition-name="vj-enter"
-                            :max="PANE_CACHE_MAX[region.role]"
+                            :max="PANE_CACHE_MAX[role]"
                             appear
-                            :on-appeared="slotReports(region.role).onAppeared"
+                            :on-appeared="slotReports(role).onAppeared"
                             :flip="flip"
                         />
                     </ErrorBoundary>
@@ -256,8 +260,10 @@ import {
 } from "../shell/useViewManager";
 import { useColorPipeline } from "../color-session/useColorPipeline";
 import { usePaneRouter, PANE_CACHE_MAX, preloadPane, type ResolvedRegion } from "../shell/usePaneRouter";
+import { useRegionSeats } from "../shell/useRegionSeats";
 import { useSceneTargets } from "../shell/useSceneTargets";
 import { flipRegions } from "../shell/flipRegions";
+import { holdGround } from "../shell/stillGround";
 import { usePaletteWiring } from "./composables/usePaletteWiring";
 import { useClipboard } from "@mkbabb/glass-ui/dom";
 import { Toaster } from "@mkbabb/glass-ui/toast";
@@ -316,20 +322,19 @@ const hydrateOnIdleOrInput: HydrationStrategy = (hydrate, forEach) => {
     };
 };
 const idleHydratedSlots = new Map<RegionRole, Component>();
-function slotFor(region: { role: RegionRole; component: Component | null }): Component {
+function slotFor(role: RegionRole, firstPane: Component | null): Component {
     if (!HYDRATES_SHELL) return PaneSlot;
-    let slot = idleHydratedSlots.get(region.role);
+    let slot = idleHydratedSlots.get(role);
     if (slot === undefined) {
-        const firstPane = region.component;
         slot = defineAsyncComponent({
             loader: async () => {
                 const loading = firstPane === null ? null : preloadPane(firstPane);
                 if (loading !== null) await loading.then(noop, noop);
                 return PaneSlot;
             },
-            hydrate: region.role === "stage" ? hydrateOnIdleOrInput : hydrateOnIdle(),
+            hydrate: role === "stage" ? hydrateOnIdleOrInput : hydrateOnIdle(),
         });
-        idleHydratedSlots.set(region.role, slot);
+        idleHydratedSlots.set(role, slot);
     }
     return slot;
 }
@@ -454,6 +459,9 @@ const viewManager = useViewManager();
 provide(VIEW_MANAGER_KEY, viewManager);
 const currentConfig = computed(() => viewManager.currentConfig.value);
 
+// The background rests while the cards of a page change move.
+watch(viewManager.currentView, () => holdGround());
+
 // --- Atmosphere boot (S.W5 · row-8 cap cure) ---
 // All three document-root atmosphere/entrance side-effects (`--accent-live`
 // accent axis, per-view accent tokens, aurora + hero-blob) and their provides
@@ -538,6 +546,7 @@ const { regions, bindPane, commitEdit, cancelEdit } = usePaneRouter(
 // the set changes in the same flush, so the dealt card, the row's tracks and
 // the region set land in one frame.
 const rowRegions = shallowRef<ResolvedRegion[]>(regions.value);
+const seats = useRegionSeats(rowRegions);
 const roleSet = (list: readonly ResolvedRegion[]) => list.map((region) => region.role).join();
 watch(
     [regions, () => shownPane.value.stage] as const,

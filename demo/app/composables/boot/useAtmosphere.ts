@@ -42,6 +42,7 @@ import {
 import { provideHeroBlobConfig } from "../../../picker/visual/heroBlobConfig";
 import { GROUND_STORE_KEY, buildGroundRecord, type GroundRecord } from "./ground";
 import { fieldAtomsFor, groundStopsFor } from "./seeded-ground";
+import { groundHeld } from "../../../shell/stillGround";
 
 /**
  * W6-7 — the pointer-as-light strength fed to the aurora cursor model. The
@@ -129,6 +130,9 @@ export function useAtmosphere(
         { onInitError: (err) => console.warn("[aurora] init failed:", err) },
         { renderMode: auroraRenderMode },
     );
+
+    // The field rests while a page changes (`shell/stillGround.ts`).
+    watch(groundHeld, (held) => (held ? aurora.pause() : aurora.resume()));
 
     // The resolved derived palette — ONE computed shared by the CSS-gradient
     // fallback below AND the W6-1 boot-material sink. Recomputes at most once
@@ -307,6 +311,8 @@ export function useAtmosphere(
             window,
             "pointermove",
             (e: PointerEvent) => {
+                // a held field would be drawn again for each move
+                if (groundHeld.value) return;
                 const x = e.clientX / Math.max(window.innerWidth, 1);
                 const y = e.clientY / Math.max(window.innerHeight, 1);
                 // V-W44 (Glass 7): `injectCursorVelocity` was removed — the

@@ -92,13 +92,13 @@ test("O-16 computed-cascade — the dist :root 150ms transition-default clobber 
  * the RESULT, never trusts the declaration).
  *
  * Row map (t-transitions-liquid §2 · the retune table of record):
- *   R2  pane-swap ENTER  — transform `--spring-panel` @ the RESOLVED
- *       `--spring-panel-duration` (own clock)
- *   R3  pane-swap LEAVE (O16's dealt cards, DESIGN.md §5.7) — the card slides
- *       off its side: transform `--ease-in` @ the RESOLVED `--duration-normal`,
- *       and fades on `--duration-fast` (an exit is about six tenths of its
- *       entrance and carries less motion); STRICTLY shorter than the enter
- *       (the exit law, gate 5)
+ *   R2  pane-swap ENTER (DESIGN.md §5.7) — the plate does not travel; its text
+ *       fades in, `--ease-decelerate` @ `--deal-in` after `--deal-text-delay`
+ *   R3  pane-swap LEAVE — the card slides off its side, transform `--ease-in`,
+ *       and fades, `--ease-decelerate`, both @ `--deal-out`; STRICTLY shorter
+ *       than the enter (the exit law, gate 5), and the two together are over
+ *       in 200 ms (owner, 2026-12-31: "transitions between pages is slow")
+ *       Both run on the Web Animations API, so both are read off a live swap.
  *   R4  RETIRED 2026-09-23 (COHESION §0az ESC-W5c3-1) — the producer
  *       `cartoon-surface` register: glass 7.0.0 ships the utility with NO
  *       transition, so there is no producer value to assert. Recorded, never
@@ -111,8 +111,11 @@ test("O-16 computed-cascade — the dist :root 150ms transition-default clobber 
  *       RESOLVED `--spring-press-duration` (the rule reads that token).
  *   R8  skeleton settle  — the vj-morph enter family (transform snappy @ the
  *       RESOLVED `--spring-present-duration`)
- *   R11 .pane-shell nudge — transform `--transition-liquid-spatial` @ the
- *       RESOLVED `--spring-present-duration` (the rule reads that token)
+ *   R11 .pane-shell nudge — transform `--ease-standard` @ the RESOLVED
+ *       `calc(var(--duration-fast) * var(--motion-tempo))` (the rule reads
+ *       those): a bezier at the present clock's 11.1.1 length, since glass
+ *       11.1.2 runs a spring to its end and the press curve over another
+ *       clock ran 1.41 times as fast (glass's dock-frames note)
  *   Resolved-token pattern (§0az): every row measuring a DEMO rule asserts
  *   equality with the token's value resolved by getComputedStyle on the
  *   rule's own element, and the rule reads that token — drift is cured at
@@ -184,12 +187,14 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
             // element's animation-duration / animation-timing-function and
             // reading them back resolves it through each engine's own calc
             // (no animation-name, so nothing runs). Prior inline values restored.
+            // a token name reads as `var(name)`; anything else is the rule's own expression
+            const css = (v: string) => (v.startsWith("--") ? `var(${v})` : v);
             const resolve = (el: Element, duration: string, curve: string) => {
                 const h = el as HTMLElement;
                 const prevD = h.style.getPropertyValue("animation-duration");
                 const prevT = h.style.getPropertyValue("animation-timing-function");
-                h.style.setProperty("animation-duration", `var(${duration})`);
-                h.style.setProperty("animation-timing-function", `var(${curve})`);
+                h.style.setProperty("animation-duration", css(duration));
+                h.style.setProperty("animation-timing-function", css(curve));
                 const cs = getComputedStyle(h);
                 const out = { duration: cs.animationDuration, timing: cs.animationTimingFunction };
                 h.style.setProperty("animation-duration", prevD);
@@ -213,23 +218,19 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
             // element so the `.pane-wrapper--* >` combinator binds).
             const wrapper = document.querySelector(".pane-wrapper--stage");
             const pane = wrapper?.firstElementChild ?? null;
-            let enter: ReturnType<typeof readLegs> | null = null;
-            let leave: ReturnType<typeof readLegs> | null = null;
-            let leaveTok: ReturnType<typeof resolve> | null = null;
-            let textTok: ReturnType<typeof resolve> | null = null;
-            if (pane) {
-                pane.classList.add("vj-enter-enter-active");
-                enter = readLegs(pane);
-                pane.classList.remove("vj-enter-enter-active");
-                pane.classList.add("vj-enter-leave-active");
-                leave = readLegs(pane);
-                // R3's rule reads `--duration-control` / `--ease-in`; R2's text
-                // waits `--duration-control`, then runs `--duration-fast` on
-                // `--ease-decelerate`.
-                leaveTok = resolve(pane, "--duration-control", "--ease-in");
-                textTok = resolve(pane, "--duration-fast", "--ease-decelerate");
-                pane.classList.remove("vj-enter-leave-active");
-            }
+            const leaveTok = pane && resolve(pane, "--deal-out", "--ease-in");
+            const textTok = pane && resolve(pane, "--deal-in", "--ease-decelerate");
+            const delayTok = pane && resolve(pane, "--deal-text-delay", "linear");
+            // the swap's classes are state: neither declares a transition
+            const clocks = pane
+                ? ["vj-enter-enter-active", "vj-enter-leave-active"].map((c) => {
+                      pane.classList.add(c);
+                      const property = getComputedStyle(pane).transitionProperty;
+                      const duration = getComputedStyle(pane).transitionDuration;
+                      pane.classList.remove(c);
+                      return `${property} ${duration}`;
+                  })
+                : null;
 
             // R4 — the producer cartoon register (PaletteCard's root class
             // set); live card walked too when the wall has data.
@@ -256,10 +257,10 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
             // R11 — the live .pane-shell nudge.
             const shell = document.querySelector(".pane-shell");
             const paneShell = shell ? readLegs(shell) : null;
-            // The .pane-shell rule reads `--spring-present-duration` /
-            // `--transition-liquid-spatial`.
+            // The .pane-shell rule reads `calc(var(--duration-fast) *
+            // var(--motion-tempo))` / `--ease-standard`.
             const shellTok = shell
-                ? resolve(shell, "--spring-present-duration", "--transition-liquid-spatial")
+                ? resolve(shell, "calc(var(--duration-fast) * var(--motion-tempo))", "--ease-standard")
                 : null;
 
             // R9 — RECORDED (handed across to W6-2): the current handle, if
@@ -267,10 +268,10 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
             const r9 = document.querySelector("[class*='gradient-stop']");
 
             return {
-                enter,
-                leave,
+                clocks,
                 leaveTok,
                 textTok,
+                delayTok,
                 cartoon,
                 liveCards,
                 btnAtom,
@@ -287,29 +288,15 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
         const log = (row: string, v: unknown) =>
             console.log(`[O-16·W5·${scheme}] ${row}: ${JSON.stringify(v)}`);
 
-        // R2 — the enter (rewritten for the FORTIETH order, A: "a strange
-        // re-sizing", "transitions are very slow"; DESIGN 5.7): the arriving
-        // PLATE is on its seat from its first frame, so the root runs no
-        // transform; its text starts as the leaver clears, half way through
-        // the leaver's clock (`--duration-control` / 2; waiting the whole
-        // leave held an empty plate), and comes in on `--duration-fast`. The
-        // root declares the text's clock (Vue times the enter by the root's
-        // transition), on opacity alone. Equal to the RESOLVED tokens the
-        // rules read (§0az), never literals.
-        expect(census.enter, "R2: no pane wrapper child found").toBeTruthy();
-        log("R2 enter", census.enter);
-        log("R2 resolved tokens", census.textTok);
-        expect(Object.keys(census.enter!), "R2 the arriving plate does not travel").toEqual(["opacity"]);
-        expect(census.enter!["opacity"]!.duration, "R2 the root declares the text's clock").toBe(census.textTok!.duration);
-        const handOver = `${parseFloat(census.leaveTok!.duration) / 2}s`;
-        expect(census.enter!["opacity"]!.delay, "R2 the root starts as the leaver clears").toBe(handOver);
-        // The text: the plate's own children (its material is its
-        // pseudo-elements and stays put) are held at 0 from the card's first
-        // frame and fade in on the Web Animations API (PaneSlot's `dealText`;
-        // as rules keyed on the root's enter classes they restyled the whole
-        // card at each class change). Read off a live swap: every child, held
-        // at 0, then 0 to 1 on `--duration-fast` and `--ease-decelerate`,
-        // after the hand-over.
+        // R2 — the enter (the FORTIETH order, A, and the owner's 2026-12-31
+        // "transitions between pages is slow and laggy"; DESIGN 5.7): the
+        // arriving PLATE is on its seat from its first frame, so its root runs
+        // nothing; its text (the plate's own children) is held at 0 from the
+        // card's first frame, starts as the leaver clears and comes in on
+        // `--deal-in`. Equal to the RESOLVED tokens (§0az), never literals.
+        expect(census.clocks, "R2: no pane wrapper child found").toBeTruthy();
+        log("R2/R3 resolved tokens", [census.leaveTok, census.textTok, census.delayTok]);
+        expect(census.clocks, "R2/R3 the swap's classes carry no clock").toEqual(["none 0s", "none 0s"]);
         // The runs are taken on the card's first frame and read once each has
         // been played, so a loaded runner's sparse frames cannot miss a fade
         // that is over before the next one.
@@ -319,10 +306,22 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
                     held: string[];
                     children: number;
                     legs: Array<{ from: string; to: string; duration: number; delay: number; easing: string } | null>;
+                    root: string[];
+                    leave: Record<string, { duration: number; easing: string }>;
                 }>((done) => {
                     type Leg = { from: string; to: string; duration: number; delay: number; easing: string };
                     const stage = document.querySelector(".pane-wrapper--stage")!;
-                    const out = { held: [] as string[], children: 0, legs: [] as Array<Leg | null> };
+                    const out = {
+                        held: [] as string[],
+                        children: 0,
+                        legs: [] as Array<Leg | null>,
+                        root: [] as string[],
+                        leave: {} as Record<string, { duration: number; easing: string }>,
+                    };
+                    const propsOf = (a: Animation) =>
+                        Object.keys((a.effect as KeyframeEffect).getKeyframes()[0]!).filter(
+                            (k) => !["offset", "easing", "composite", "computedOffset"].includes(k),
+                        );
                     const fadeOf = (k: Element) =>
                         k.getAnimations().find((a) => {
                             const kf = (a.effect as KeyframeEffect | null)?.getKeyframes() ?? [];
@@ -339,6 +338,11 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
                                 out.held = kids.map((k) => getComputedStyle(k).opacity);
                                 out.children = kids.length;
                                 runs = kids.map(fadeOf);
+                                out.root = card!.getAnimations().flatMap(propsOf);
+                                for (const a of stage.querySelector(":scope > .vj-enter-leave-active")?.getAnimations() ?? []) {
+                                    const t = a.effect!.getTiming();
+                                    for (const p of propsOf(a)) out.leave[p] = { duration: Number(t.duration), easing: String(t.easing) };
+                                }
                             }
                         }
                         if (runs !== null && runs.every((r) => r === null || r.playState !== "paused")) {
@@ -362,6 +366,7 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
         await page.evaluate(() => (location.hash = "#/"));
         await page.waitForFunction(homeAtRest, null, { timeout: 30_000 });
         const ms = (css: string) => (css.trim().endsWith("ms") ? parseFloat(css) : parseFloat(css) * 1000);
+        expect(dealt.root, "R2 the arriving plate does not travel").toEqual([]);
         expect(dealt.children, "R2: the arriving plate's text was not found").toBeGreaterThan(0);
         expect(dealt.held, "R2 the text is held at 0 from the card's first frame").toEqual(dealt.held.map(() => "0"));
         expect(dealt.legs.length, "R2 every child of the plate fades in").toBe(dealt.children);
@@ -370,30 +375,23 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
             expect([leg!.from, leg!.to], "R2 text fades in").toEqual(["0", "1"]);
             expect(leg!.duration, "R2 text duration").toBeCloseTo(ms(census.textTok!.duration), 3);
             expect(leg!.easing, "R2 text curve").toBe(census.textTok!.timing);
-            expect(leg!.delay, "R2 the text starts as the leaver clears").toBeCloseTo(ms(handOver), 3);
+            expect(leg!.delay, "R2 the text starts as the leaver clears").toBeCloseTo(ms(census.delayTok!.duration), 3);
         }
-        const textIn = { duration: `${dealt.legs[0]!.duration / 1000}s`, delay: `${dealt.legs[0]!.delay / 1000}s` };
 
-        // R3 — leave: the card slides off its side and its text drops at
-        // once, both on `--duration-control` (the slide on `--ease-in`, never
-        // a spring on an exit). §0az: equal to the RESOLVED tokens.
-        log("R3 leave", census.leave);
-        log("R3 resolved tokens", census.leaveTok);
-        const move = census.leave!["transform"];
-        expect(move?.duration, "R3 transform duration").toBe(census.leaveTok!.duration);
-        expect(move?.timing, "R3 transform curve").toBe(census.leaveTok!.timing);
-        expect(move?.timing, "R3 transform curve").toMatch(/^cubic-bezier\(/);
-        expect(Object.keys(census.leave!).sort(), "R3 the leave is transform + its fade").toEqual(["opacity", "transform"]);
-        expect(census.leave!["opacity"]!.duration, "R3 the fade ends with the slide").toBe(census.leaveTok!.duration);
-        // Gate 5 — the exit law: the leave is over before the enter is.
-        const maxLeave = Math.max(
-            ...Object.values(census.leave!).map(
-                (l) => parseFloat(l.duration) + (parseFloat(l.delay) || 0),
-            ),
-        );
-        expect(maxLeave, "exit law: leave < enter").toBeLessThan(
-            parseFloat(textIn!.duration) + parseFloat(textIn!.delay),
-        );
+        // R3 — leave: the card slides off its side and its text drops at once,
+        // both on `--deal-out` (the slide on `--ease-in`, never a spring on an
+        // exit). §0az: equal to the RESOLVED tokens.
+        expect(Object.keys(dealt.leave).sort(), "R3 the leave is transform + its fade").toEqual(["opacity", "transform"]);
+        const move = dealt.leave["transform"]!;
+        expect(move.duration, "R3 transform duration").toBeCloseTo(ms(census.leaveTok!.duration), 3);
+        expect(move.easing, "R3 transform curve").toBe(census.leaveTok!.timing);
+        expect(move.easing, "R3 transform curve").toMatch(/^cubic-bezier\(/);
+        expect(dealt.leave["opacity"]!.duration, "R3 the fade ends with the slide").toBeCloseTo(move.duration, 3);
+        // Gate 5 — the exit law: the leave is over before the enter is; and the
+        // whole hand-over is over in 200 ms.
+        const enterEnd = dealt.legs[0]!.duration + dealt.legs[0]!.delay;
+        expect(move.duration, "exit law: leave < enter").toBeLessThan(enterEnd);
+        expect(enterEnd, "the hand-over's length").toBeLessThanOrEqual(200);
 
         // R4 — RETIRED 2026-09-23 (COHESION §0az ESC-W5c3-1). The row asserted
         // the producer `cartoon-surface` register (translate/scale @ 0.3s on the
@@ -419,7 +417,8 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
         log("R5 rail-item resolved tokens", census.railTok);
         expect(census.rail!["transform"]?.duration).toBe(census.railTok!.duration);
         expect(census.rail!["transform"]?.timing).toBe(census.railTok!.timing);
-        expect(census.rail!["transform"]?.timing).toMatch(/^linear\(/);
+        // glass 11.4 publishes the press as a bezier (it was a sampled spring).
+        expect(census.rail!["transform"]?.timing).toMatch(/^(linear|cubic-bezier)\(/);
 
         // R8 — the settle family: vj-morph enter transform snappy @ the
         // resolved `--spring-present-duration` (0.44s at glass 7.0.0).
@@ -427,27 +426,33 @@ test("O-16 W5 census — every owned row's computed duration/curve ≡ its liqui
         // ESC-W5c2-1 (COHESION §0ay): equal to the RESOLVED `--spring-present-duration`,
         // read by getComputedStyle on the rule's own element (the census's
         // `vj-morph-enter-active` probe, through the real cascade).
-        expect(census.morph["transform"]?.duration).toBe(
-            await page.evaluate(() => {
-                const el = document.createElement("div");
-                el.className = "vj-morph-enter-active";
-                document.body.appendChild(el);
-                el.style.setProperty("animation-duration", "var(--spring-present-duration)");
-                const resolved = getComputedStyle(el).animationDuration;
-                el.remove();
-                return resolved;
-            }),
-        );
-        expect(census.morph["transform"]?.timing).toMatch(/^linear\(/);
+        // The curve is held to the resolved `--spring-present` the same way: glass
+        // 11.4 publishes it as a bezier, which a `linear(` pattern read as a miss.
+        const present = await page.evaluate(() => {
+            const el = document.createElement("div");
+            el.className = "vj-morph-enter-active";
+            document.body.appendChild(el);
+            el.style.setProperty("animation-duration", "var(--spring-present-duration)");
+            el.style.setProperty("animation-timing-function", "var(--spring-present)");
+            const cs = getComputedStyle(el);
+            const resolved = { duration: cs.animationDuration, timing: cs.animationTimingFunction };
+            el.remove();
+            return resolved;
+        });
+        expect(census.morph["transform"]?.duration).toBe(present.duration);
+        expect(census.morph["transform"]?.timing).toBe(present.timing);
+        expect(present.timing, "the token resolves to a curve of its own").toMatch(/^(linear|cubic-bezier)\(/);
 
-        // R11 — the shell nudge: `--transition-liquid-spatial` @ the RESOLVED
-        // `--spring-present-duration` — the tokens its rule reads (§0az).
+        // R11 — the shell nudge: `--ease-standard` @ the RESOLVED
+        // `calc(var(--duration-fast) * var(--motion-tempo))` — what its rule
+        // reads (§0az): a bezier at a fixed length, never a spring over
+        // another spring's clock (glass 11.1.2).
         expect(census.paneShell, "R11: .pane-shell not found").toBeTruthy();
         log("R11 pane-shell", census.paneShell);
         log("R11 resolved tokens", census.shellTok);
         expect(census.paneShell!["transform"]?.duration).toBe(census.shellTok!.duration);
         expect(census.paneShell!["transform"]?.timing).toBe(census.shellTok!.timing);
-        expect(census.paneShell!["transform"]?.timing).toMatch(/^linear\(/);
+        expect(census.paneShell!["transform"]?.timing).toMatch(/^cubic-bezier\(/);
 
         // R9 — RECORDED, not gated: the row rides W6-2's re-author (T-46).
         log(

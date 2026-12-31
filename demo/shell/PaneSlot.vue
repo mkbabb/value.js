@@ -35,10 +35,16 @@
 // ── THE TEXT HANDS OVER — default mode, and why (owner orders 2026-11-05,
 //    2026-11-09, 2026-11-13, the FORTIETH; demo/DESIGN.md §5.7) ──
 //
+// (Owner, 2026-12-31, "transitions between pages is slow and laggy": the swap
+// runs on the Web Animations API with `:css="false"`. Vue's CSS clock forced a
+// layout per leaving card inside the commit and read computed styles on every
+// card two frames later; the classes below are now stamped once per swap, and
+// a second press turns a swap round from the pose it has reached.)
+//
 // The <Transition> below runs the DEFAULT mode: the leaving card and the
 // arriving card are co-mounted for one gesture. The leaver slides off toward
-// the side the move leaves by (`data-scene-direction`, below) and is gone by
-// the control clock; the arriving card's plate is on its seat from its first
+// the side the move leaves by (`data-scene-direction`, below) and is gone in
+// 100 ms; the arriving card's plate is on its seat from its first
 // frame and its text comes in as the leaver clears. The
 // leaving card is taken OUT OF FLOW (`animations.css`: absolute in the
 // wrapper, inert, under the arriving card), so the region is
@@ -89,6 +95,7 @@ import {
     type PaneRenderProps,
 } from "./usePaneRouter";
 import { VIEW_MAP } from "./viewSchema";
+import { afterPaint } from "./afterPaint";
 
 const {
     component,
@@ -188,40 +195,43 @@ const livePane = computed(() =>
     liveComponent.value === null ? null : resolvedPane(liveComponent.value),
 );
 
-let raf = 0;
 let hold = 0;
 // the commit a later swap supersedes (coalescing) or an unmount retires
 let pending = 0;
-let afterPaintChannel: MessageChannel | null = null;
-const afterPaintRuns: (() => void)[] = [];
-
-/** Runs `run` in a task after the next frame has painted. */
-function afterPaint(run: () => void) {
-    raf = requestAnimationFrame(() => {
-        if (afterPaintChannel === null) {
-            afterPaintChannel = new MessageChannel();
-            afterPaintChannel.port1.onmessage = () => afterPaintRuns.shift()?.();
-        }
-        afterPaintRuns.push(run);
-        afterPaintChannel.port2.postMessage(null);
-    });
-}
+/** A swap has been committed: from here Vue's CSS clock (the first arrival's) is off. */
+const swapped = ref(false);
 
 function commit(key: string) {
+    if (key !== liveKey.value && transitionName) swapped.value = true;
     liveComponent.value = component;
     liveKey.value = key;
     liveProps.value = componentProps;
 }
 
+/** The pane on screen: its root, and the box it was drawn at just before a commit. */
+let root: HTMLElement | null = null;
+let drawn: { el: HTMLElement; box: readonly [number, number, number] } | null = null;
+const boxOf = (el: HTMLElement) => [el.offsetWidth, el.offsetHeight, el.offsetLeft] as const;
+
 function schedule(key: string) {
-    if (!transitionName) {
-        // No enter animation to cover a deferred mount — swap now.
+    if (!transitionName || component === null || liveComponent.value === null) {
+        // No enter animation to cover a deferred mount: swap now. So does a
+        // seat that empties or is taken again (`useRegionSeats`): the row's own
+        // commit has already waited for the paint, and the two land together.
         commit(key);
         return;
     }
     const mine = ++pending;
     afterPaint(() => {
-        if (mine === pending) void flip(() => commit(key));
+        if (mine !== pending) return;
+        // Read here, where the page is still laid out: inside the commit the
+        // other region's card may already have been inserted, and a read there
+        // lays the half-made page out.
+        drawn = root?.isConnected ? { el: root, box: boxOf(root) } : null;
+        if (root?.isConnected) clocks ??= readClocks(root);
+        void flip(() => {
+            if (mine === pending) commit(key);
+        });
     });
 }
 
@@ -235,10 +245,10 @@ function schedule(key: string) {
 watch(
     () => componentKey,
     (key) => {
-        cancelAnimationFrame(raf);
         pending++;
         window.clearTimeout(hold);
-        const loading = component === null ? null : preloadPane(component);
+        const loading =
+            component === null || liveComponent.value === null ? null : preloadPane(component);
         if (loading === null) {
             schedule(key);
             return;
@@ -313,9 +323,11 @@ function settleAppear(el: Element | null) {
 /** The mount report, plus the state-checked settlement arm. */
 function reportMount(instance: TInstance | null) {
     onMount(instance, liveKey.value);
-    if (!appear || settlementReported || instance === null) return;
-    const root = (instance as { $el?: unknown }).$el;
-    const el = root instanceof Element ? root : null;
+    if (instance === null) return;
+    const $el = (instance as { $el?: unknown }).$el;
+    const el = $el instanceof Element ? $el : null;
+    if (el instanceof HTMLElement) root = el;
+    if (!appear || settlementReported) return;
     // One frame past the mount flush, so the appear transition the shell just
     // started is observable through `getAnimations`.
     void nextTick(() => requestAnimationFrame(() => settleAppear(el)));
@@ -335,10 +347,9 @@ function reportMount(instance: TInstance | null) {
 // it. Out of flow it is no longer sized by the row, and a companion that
 // follows the row (About beside the picker, a port over 21 sections) would
 // otherwise unroll to its whole content for the length of its discard. The
-// stamp is cleared on enter with the others. The size is read BEFORE the
-// stamps are written: the commit's layout is still clean here, and a read
-// after an attribute write would force a style and layout of its own inside
-// the commit (the FORTIETH B: one read, one write).
+// stamp is cleared on enter with the others. The size is read before the
+// commit (`schedule`), while the page's layout is still clean (the FORTIETH B:
+// one read, one write).
 //
 // The FORTIETH order, A: the leaver keeps its drawn INLINE size too. A stage
 // whose split changes at the commit (the shared picker leaving for a
@@ -349,20 +360,34 @@ function reportMount(instance: TInstance | null) {
 // the commit, a jump of half the change (346 px out of Atmosphere at 1440), and
 // a full-width leaver into Atmosphere would be centred 267 px off its seat.
 function hideLeaving(el: Element) {
-    const drawn = el instanceof HTMLElement ? [el.offsetWidth, el.offsetHeight, el.offsetLeft] : null;
-    stopDealingText(el);
+    // An emptied seat is out of the row: its leaver is not drawn, so it has no size to keep.
+    const box =
+        !(el instanceof HTMLElement) || liveComponent.value === null
+            ? null
+            : drawn?.el === el
+              ? drawn.box
+              : boxOf(el);
+    el.classList.remove(...ENTERING);
+    el.classList.add(LEAVING);
     el.toggleAttribute("inert", true);
     el.setAttribute("aria-hidden", "true");
     el.setAttribute("data-scene-direction", sceneDirection);
-    if (drawn !== null) {
+    if (box !== null) {
         const style = (el as HTMLElement).style;
-        style.inlineSize = `${drawn[0]}px`;
-        style.blockSize = `${drawn[1]}px`;
-        style.left = `${drawn[2]}px`;
+        style.inlineSize = `${box[0]}px`;
+        style.blockSize = `${box[1]}px`;
+        style.left = `${box[2]}px`;
         style.right = "auto";
         style.marginLeft = "0px";
         style.marginRight = "0px";
     }
+}
+
+/** A dealt card: the first arrival's grammar is the overture's, so only a swap wears the classes. */
+function dealIn(el: Element) {
+    showEntering(el);
+    el.classList.remove(LEAVING);
+    el.classList.add(...ENTERING);
 }
 
 function showEntering(el: Element) {
@@ -402,155 +427,257 @@ watch(
     { flush: "sync" },
 );
 
-// ── Reduced motion: a fade, never a cut (DESIGN.md §5.7 G4) ────────────────
+// ── The swap's motion ───────────────────────────────────────────────────────
 //
-// Under `reduce` the swap keeps its fade and drops its travel. glass's guard
-// zeroes every CSS transition under `reduce` (`transition-duration: 0s
-// !important`), which would make the swap a cut, so the two fades run through
-// the Web Animations API, which the guard does not reach. The two-argument
-// hooks are bound only under `reduce`: a hook that takes `done` tells Vue to
-// wait for it instead of for the CSS transition, which is right for this
-// branch alone. Otherwise the one hook is the arriving text's, which takes
-// the element only, so Vue still times the enter by the CSS clock.
-// The leave keeps its leave classes, so the leaver is out of flow as ever.
+// THE CLASSES ARE STATE, NOT A CLOCK. `vj-enter-leave-active` takes the leaver
+// out of flow (animations.css); `vj-enter-enter-active` marks the card being
+// dealt (flipRegions reads it). Each is written once, inside
+// the commit, and lifted once. Everything that moves runs on the Web
+// Animations API: transform and opacity, on the compositor.
+//
+//   leave — the card slides `--deal-travel` toward the side the move leaves
+//           by, with a slight turn, and fades, over `--deal-out`.
+//   enter — the plate is on its seat from the first frame; its text (the
+//           plate's own children) is held at 0 and fades in over `--deal-in`
+//           after `--deal-text-delay`, played two frames after the commit so
+//           a heavy commit never eats the fade.
+//   turn  — a card that is called back while it leaves, or dropped while it
+//           arrives, runs its own animation backwards from where it is.
+//
+// Under reduced motion both cards fade whole and nothing travels, and they run
+// in turn: the dealt card waits at 0 while a leaver in its region fades out,
+// so the two cards' text is never legible in one place.
+const LEAVING = "vj-enter-leave-active";
+const ENTERING = ["vj-enter-enter-active", "vj-enter-enter-to"] as const;
 const motion = usePreferredReducedMotion();
 
-function token(el: Element, name: string, fallback: number): number {
-    const raw = getComputedStyle(el).getPropertyValue(name).trim();
-    const n = parseFloat(raw);
-    if (!Number.isFinite(n)) return fallback;
-    return raw.endsWith("ms") ? n : n * 1000;
+interface Clocks {
+    out: number;
+    in: number;
+    delay: number;
+    leave: string;
+    fade: string;
+    travel: string;
+    turn: string;
+    /** the reduced fades' own */
+    fadeOut: number;
+    fadeIn: number;
 }
+let clocks: Clocks | null = null;
 
-function fade(el: Element, from: number, to: number, ms: number, done: () => void, delay = 0) {
-    if (typeof (el as HTMLElement).animate !== "function") return done();
-    // The leaver holds its last frame until Vue removes it; the hold is then
-    // cancelled, so a KeepAlive-cached pane never comes back at opacity 0.
-    const run = (el as HTMLElement).animate([{ opacity: from }, { opacity: to }], {
-        duration: ms,
-        delay,
-        easing: "cubic-bezier(0, 0, 0.2, 1)",
-        fill: "both",
-    });
-    const end = () => {
-        done();
-        run.cancel();
+/** The swap's tokens, read once, while the page is laid out (never inside a commit). */
+function readClocks(el: Element): Clocks {
+    const style = getComputedStyle(el);
+    const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
+    const ms = (name: string, fallback: number) => {
+        const raw = read(name, `${fallback}ms`);
+        const n = parseFloat(raw);
+        return !Number.isFinite(n) ? fallback : raw.endsWith("ms") ? n : n * 1000;
     };
-    run.finished.then(end, end);
+    return {
+        out: ms("--deal-out", 100),
+        in: ms("--deal-in", 150),
+        delay: ms("--deal-text-delay", 40),
+        leave: read("--ease-in", "cubic-bezier(0.4, 0, 1, 1)"),
+        fade: read("--ease-decelerate", "cubic-bezier(0, 0, 0.2, 1)"),
+        travel: read("--deal-travel", "min(16%, 5rem)"),
+        turn: read("--deal-turn", "1deg"),
+        fadeOut: ms("--duration-control", 120),
+        fadeIn: ms("--duration-fast", 200),
+    };
 }
 
-// ── The arriving text (animations.css, the deal) ───────────────────────────
-//
-// The dealt card's plate is on its seat from its first frame; its text (the
-// plate's own children) waits at 0 and comes in on the root's declared clock:
-// `--duration-fast` after `--deal-text-delay`, from the frame the enter's
-// classes move (Vue's second frame), on `--ease-decelerate`. It runs on the
-// Web Animations API, held paused at 0 from the mount and played in that
-// frame. As rules on the plate's children keyed on the root's enter classes
-// (`… > .glass-resting > *`), each class change restyled the whole card (a
-// class under a universal subject invalidates every element below it): on
-// Palettes -> Home at 390, About's 1,400 elements at the enter's second frame
-// (71 ms of style on a 4x phone) and again at its end (52 ms).
-// A child the plate renders after the enter hook is held too, up to the play
-// frame (the window the CSS rule this replaced covered): the loading plate's
-// Skeleton bars are an async component, so its Card has no element children
-// when the hook runs and the bars render a moment later, before the first
-// paint. The plate is watched for children until the play frame; the
-// observer's callback runs before the next paint, so no late child is ever
-// drawn whole.
-interface Deal {
+/** Everything in flight on one card. */
+interface Card {
+    /** The card's own runs: its leave, or the reduced fade in. */
     runs: Animation[];
+    /** Its text's runs, while it is being dealt. */
+    text: Animation[];
+    /** Holds a child the plate renders late (below). */
     watch: MutationObserver | null;
+    /** Which way it last went: a run that ends on an earlier way is not this one's end. */
+    turn: number;
 }
-const dealing = new WeakMap<Element, Deal>();
+const cards = new WeakMap<Element, Card>();
 
-function milliseconds(value: string): number {
-    const first = value.split(",")[0]!.trim();
-    const n = parseFloat(first);
-    if (!Number.isFinite(n)) return 0;
-    return first.endsWith("ms") ? n : n * 1000;
-}
-
-function holdText(deal: Deal, child: Element) {
-    if (typeof (child as HTMLElement).animate !== "function") return;
-    const run = (child as HTMLElement).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1, fill: "backwards" });
-    run.pause();
-    deal.runs.push(run);
+function cardOf(el: Element): Card {
+    let card = cards.get(el);
+    if (card === undefined) {
+        card = { runs: [], text: [], watch: null, turn: 0 };
+        cards.set(el, card);
+    }
+    return card;
 }
 
-function dealText(el: Element) {
-    // A card dealt again before its last fade played starts from its text whole.
-    stopDealingText(el);
+/** Start one run; an easing the engine does not take falls back to its default curve. */
+function run(el: Element, frames: Keyframe[], timing: KeyframeAnimationOptions): Animation | null {
+    if (typeof (el as HTMLElement).animate !== "function") return null;
+    try {
+        return (el as HTMLElement).animate(frames, timing);
+    } catch {
+        return (el as HTMLElement).animate(frames, { ...timing, easing: "ease-out" });
+    }
+}
+
+/** Send the card back the way it came, if it is in flight. */
+function turnRound(runs: readonly Animation[]): boolean {
+    const live = runs.filter((a) => a.playState === "running");
+    for (const a of live) a.reverse();
+    return live.length > 0;
+}
+
+/** The same for its text, ended runs included; text still held has no way to turn. */
+function turnText(card: Card) {
+    for (const a of card.text) if (a.playState === "running" || a.playState === "finished") a.reverse();
+}
+
+/** Play the text that is still held at 0. */
+function playText(card: Card, t: Clocks) {
+    for (const text of card.text) {
+        if (text.playState === "running" || text.playState === "finished") continue;
+        const timing = { duration: t.in, delay: t.delay };
+        try {
+            text.effect?.updateTiming({ ...timing, easing: t.fade });
+        } catch {
+            // an easing the engine does not take: the clock still holds
+            text.effect?.updateTiming(timing);
+        }
+        text.play();
+    }
+}
+
+/** Drop every hold on the card, so a KeepAlive-cached pane comes back whole. */
+function clear(card: Card) {
+    card.watch?.disconnect();
+    card.watch = null;
+    for (const a of [...card.runs, ...card.text]) a.cancel();
+    card.runs = [];
+    card.text = [];
+}
+
+/** Report the end of the card's current way, once, unless it has turned since. */
+function whenDone(card: Card, runs: readonly Animation[], done: () => void) {
+    const mine = card.turn;
+    void Promise.allSettled(runs.map((a) => a.finished)).then(() => {
+        if (card.turn !== mine) return;
+        done();
+        clear(card);
+    });
+}
+
+function leave(el: Element, done: () => void) {
+    const card = cardOf(el);
+    card.turn++;
+    // Its text goes back out from the strength it had reached; text still held
+    // at 0 stays there.
+    card.watch?.disconnect();
+    card.watch = null;
+    turnText(card);
+    if (!turnRound(card.runs)) {
+        const t = (clocks ??= readClocks(el));
+        const side = el.getAttribute("data-scene-direction") === "back" ? 1 : -1;
+        const made =
+            motion.value === "reduce"
+                ? [run(el, [{ opacity: 1 }, { opacity: 0 }], { duration: t.fadeOut, easing: t.fade, fill: "both" })]
+                : [
+                      run(
+                          el,
+                          [
+                              { transform: "none" },
+                              {
+                                  transform: `translateX(calc(${side} * ${t.travel})) rotate(calc(${side} * ${t.turn}))`,
+                              },
+                          ],
+                          { duration: t.out, easing: t.leave, fill: "both" },
+                      ),
+                      run(el, [{ opacity: 1 }, { opacity: 0 }], { duration: t.out, easing: t.fade, fill: "both" }),
+                  ];
+        card.runs = made.filter((a) => a !== null);
+    }
+    if (card.runs.length === 0) {
+        done();
+        clear(card);
+        return;
+    }
+    whenDone(card, card.runs, done);
+}
+
+function enter(el: Element, done: () => void) {
+    const card = cardOf(el);
+    card.turn++;
+    // Called back while it was leaving: it returns from where it is.
+    const t = (clocks ??= readClocks(el));
+    if (turnRound(card.runs)) {
+        turnText(card);
+        playText(card, t);
+        whenDone(card, [...card.runs, ...card.text], done);
+        return;
+    }
+    clear(card);
+    if (motion.value === "reduce") {
+        const fade = run(el, [{ opacity: 0 }, { opacity: 1 }], {
+            duration: t.fadeIn,
+            delay: el.parentElement?.querySelector(`:scope > .${LEAVING}`) ? t.fadeOut : 0,
+            easing: t.fade,
+            fill: "both",
+        });
+        if (fade === null) return done();
+        card.runs = [fade];
+        whenDone(card, card.runs, done);
+        return;
+    }
+    dealText(el, card, t, done);
+}
+
+// A child the plate renders after the enter hook is held too, up to the play
+// frame: the loading plate's Skeleton bars are an async component, so its Card
+// has no element children when the hook runs and the bars render a moment
+// later, before the first paint. The plate is watched for children until the
+// play frame; the observer's callback runs before the next paint, so no late
+// child is ever drawn whole.
+function holdText(card: Card, child: Element) {
+    const held = run(child, [{ opacity: 0 }, { opacity: 1 }], { duration: 1, fill: "backwards" });
+    if (held === null) return;
+    held.pause();
+    card.text.push(held);
+}
+
+function dealText(el: Element, card: Card, t: Clocks, done: () => void) {
     const plate = el.classList.contains("glass-resting") ? el : el.querySelector(":scope > .glass-resting");
-    if (plate === null) return;
-    const deal: Deal = { runs: [], watch: null };
-    for (const child of plate.children) holdText(deal, child);
+    if (plate === null) return done();
+    const mine = card.turn;
+    for (const child of plate.children) holdText(card, child);
     const adopt = (records: MutationRecord[]) => {
         for (const record of records)
             for (const node of record.addedNodes)
-                if (node instanceof Element && node.parentElement === plate) holdText(deal, node);
+                if (node instanceof Element && node.parentElement === plate) holdText(card, node);
     };
-    deal.watch = new MutationObserver(adopt);
-    deal.watch.observe(plate, { childList: true });
-    dealing.set(el, deal);
+    const watcher = new MutationObserver(adopt);
+    watcher.observe(plate, { childList: true });
+    card.watch = watcher;
     requestAnimationFrame(() =>
         requestAnimationFrame(() => {
-            if (dealing.get(el) !== deal) return;
-            adopt(deal.watch?.takeRecords() ?? []);
-            deal.watch?.disconnect();
-            deal.watch = null;
-            if (deal.runs.length === 0) return;
-            const style = getComputedStyle(el);
-            const timing = {
-                duration: milliseconds(style.transitionDuration),
-                delay: milliseconds(style.transitionDelay),
-                easing: style.getPropertyValue("--ease-decelerate").trim() || "cubic-bezier(0, 0, 0.2, 1)",
-            };
-            for (const run of deal.runs) {
-                try {
-                    run.effect?.updateTiming(timing);
-                } catch {
-                    // an easing the engine does not take: the clock still holds
-                    run.effect?.updateTiming({ duration: timing.duration, delay: timing.delay });
-                }
-                run.play();
-            }
+            if (card.turn !== mine) return;
+            adopt(watcher.takeRecords());
+            watcher.disconnect();
+            card.watch = null;
+            playText(card, t);
+            whenDone(card, card.text, done);
         }),
     );
 }
 
-/** A card that leaves before its text is in shows its text whole, as a cancelled enter did. */
-function stopDealingText(el: Element) {
-    const deal = dealing.get(el);
-    if (deal === undefined) return;
-    deal.watch?.disconnect();
-    for (const run of deal.runs) run.cancel();
-    dealing.delete(el);
+function dealt(el: Element) {
+    el.classList.remove(...ENTERING);
 }
 
-// The two fades run in turn, never together: the dealt card waits at 0 while
-// a leaver in its region fades out, so the two cards' text is never legible
-// in one place (before, the fades overlapped for the leaver's 120 ms and
-// both titles read at once). A card with no leaver fades in at once.
-const reduceHooks = computed(() =>
-    motion.value === "reduce"
-        ? {
-              onEnter: (el: Element, done: () => void) =>
-                  fade(
-                      el,
-                      0,
-                      1,
-                      token(el, "--duration-fast", 200),
-                      done,
-                      el.parentElement?.querySelector(":scope > .vj-enter-leave-active")
-                          ? token(el, "--duration-control", 120)
-                          : 0,
-                  ),
-              onLeave: (el: Element, done: () => void) =>
-                  fade(el, 1, 0, token(el, "--duration-control", 120), done),
-          }
-        : { onEnter: dealText, onAppear: keepAppear },
-);
+const swapHooks = computed(() => ({
+    // the first arrival runs on the overture's CSS classes.
+    css: !swapped.value,
+    onEnter: enter,
+    onLeave: leave,
+    onAppear: keepAppear,
+}));
 
 // The first mount's appear (the overture, `.overture-appear-*`) is a
 // transform-only reveal: its text is never held. Vue's `<Transition>` runs
@@ -559,9 +686,7 @@ const reduceHooks = computed(() =>
 function keepAppear(_el: Element) {}
 
 onBeforeUnmount(() => {
-    cancelAnimationFrame(raf);
     pending++;
-    afterPaintChannel?.port1.close();
     window.clearTimeout(hold);
 });
 </script>
@@ -570,9 +695,13 @@ onBeforeUnmount(() => {
     <Transition
         v-if="arrived"
         :name="transitionName"
-        v-bind="{ ...appearGrammar, ...reduceHooks }"
-        @before-enter="showEntering"
+        v-bind="{ ...appearGrammar, ...swapHooks }"
+        @before-appear="showEntering"
+        @before-enter="dealIn"
+        @after-enter="dealt"
+        @enter-cancelled="dealt"
         @before-leave="hideLeaving"
+        @after-leave="(el: Element) => el.classList.remove(LEAVING)"
         @after-appear="settleAppear"
     >
         <KeepAlive :max="max" :exclude="PANE_PLATE_PHASE">
@@ -583,7 +712,7 @@ onBeforeUnmount(() => {
                 :ref="(el: unknown) => reportMount(el as TInstance | null)"
                 v-bind="liveProps"
             />
-            <component :is="liveComponent" v-else :key="`${liveKey}:plate`" />
+            <component :is="liveComponent" v-else-if="liveComponent" :key="`${liveKey}:plate`" />
         </KeepAlive>
     </Transition>
     <component :is="liveComponent" v-else-if="liveComponent" :key="`${liveKey}:plate`" />

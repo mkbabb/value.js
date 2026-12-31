@@ -180,9 +180,16 @@ userTest.describe("G13 · library rows", () => {
         // leaves the Export sub-trigger focused with its sub-menu shut (the
         // snapshot: `menuitem "Export" [active]`, no JSON row). ArrowRight is
         // the sub-trigger's own keyboard open (WAI-ARIA menu pattern), and on
-        // an already-open sub-menu it only moves focus into it.
+        // an already-open sub-menu it only moves focus into it. It is pressed in
+        // both cases. A sub-menu the pointer opened keeps focus on its trigger,
+        // and the click's one-step jump to JSON leaves the trigger heading away
+        // from the formats by reka's reading (the menu's first pointer move is
+        // read against x = 0, so rightward; the formats open to the left), so
+        // they close. Until glass 11.1.4 the press still landed on the closing
+        // formats, 190 to 500 ms after they closed; since 11.1.4 a leaving menu
+        // takes no press.
         const json = page.getByRole("menuitem", { name: /JSON/ });
-        if (!(await json.isVisible())) await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("ArrowRight");
         await json.click();
         await expect(page.getByRole("status").filter({ hasText: "This palette has no colors to export." })).toBeVisible();
     });

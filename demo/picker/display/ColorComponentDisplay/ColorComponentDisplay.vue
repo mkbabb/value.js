@@ -39,7 +39,7 @@
                     aria-multiline="false"
                     :aria-label="`${component} component value`"
                     :class="[
-                        'readout-fig',
+                        'readout-fig focus-ring',
                         formatted[component]?.monospace && 'font-mono',
                     ]"
                     @focus="onFocus"
@@ -242,10 +242,8 @@ function figParts(component: string): { int: string; frac: string } {
     }
 }
 
-.readout-fig:focus-visible {
-    /* C5 — the accent-aware house focus register on the editable cells. */
-    outline: none;
-    box-shadow: var(--focus-ring-shadow);
+.readout-fig {
+    /* The corner glass's focus ring follows round the figure. */
     border-radius: var(--radius-sm, 0.25rem);
 }
 
