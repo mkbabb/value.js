@@ -187,12 +187,12 @@ test.describe("Z2 picker cohort — desktop 1440", () => {
             await opt.scrollIntoViewIfNeeded();
             await opt.click();
             await expect
-                .poll(() => page.evaluate(() => {
-                    const about = [...document.querySelectorAll('[data-slot="card"]')]
-                        .find((c) => !c.querySelector(".readout") && /Definition/.test((c as HTMLElement).innerText));
-                    const t = (about as HTMLElement | undefined)?.innerText ?? "";
+                .poll(() => page.evaluate((space) => {
+                    // The card that states this space's facts, by its own id.
+                    const about = document.querySelector(`[data-space-facts="${space}"]`)?.closest<HTMLElement>('[data-slot="card"]');
+                    const t = about?.innerText ?? "";
                     return { found: t.length > 0, cieRgb: /CIE\s*RGB|CIE 1931 RGB|CIE-RGB/i.test(t) };
-                }), { message: `Z-ColorSpaceSelector-1: ${space} has its own About card`, timeout: 8_000 })
+                }, space), { message: `Z-ColorSpaceSelector-1: ${space} has its own About card`, timeout: 8_000 })
                 .toEqual({ found: true, cieRgb: false });
         }
     });

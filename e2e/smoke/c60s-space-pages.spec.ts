@@ -269,13 +269,19 @@ interface Swap {
     swapped: number | null;
     factsAt: number | null;
     companionAt: number | null;
-    frames: { t: number; space: string | null; facts: number; companion: number }[];
+    /** Each frame: the space the body holds, its two parts' strength, and the old body's look over it. */
+    frames: { t: number; space: string | null; facts: number; companion: number; ghost: number }[];
 }
 
 /**
  * Watch About's body across a space change: the moment the facts take the
  * new space and how strong the body stands then (opacity under every
  * ancestor), and each frame's space and strength until the test is done.
+ * c19 round 2: while the old body's look stands over the body (its copy,
+ * `[data-about-ghost]`), that look is what the reader sees of the old space,
+ * and its strength is read with the body's. Each frame is read after
+ * every frame callback and the layout, just before it paints (a resize
+ * observer on a box the frame resizes), so what is read is what it shows.
  */
 function watchSwap() {
     const card = document.querySelector(".about-card")!;
@@ -296,11 +302,50 @@ function watchSwap() {
         rec.companionAt = strength(companion);
     }).observe(facts, { attributes: true, attributeFilter: ["data-space-facts"] });
     const t0 = performance.now();
+    const box = document.body.appendChild(document.createElement("div"));
+    box.style.cssText = "position:fixed;inset:0 auto auto 0;width:1px;height:1px;visibility:hidden";
+    let odd = false;
+    new ResizeObserver(() => {
+        const ghost = card.querySelector("[data-about-ghost]");
+        rec.frames.push({
+            t: Math.round(performance.now() - t0),
+            space: facts.getAttribute("data-space-facts"),
+            facts: strength(facts),
+            companion: strength(companion),
+            ghost: ghost ? strength(ghost) : 0,
+        });
+    }).observe(box);
     const frame = () => {
-        rec.frames.push({ t: Math.round(performance.now() - t0), space: facts.getAttribute("data-space-facts"), facts: strength(facts), companion: strength(companion) });
+        odd = !odd;
+        box.style.width = odd ? "2px" : "1px";
         if (!rec.done) requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
+}
+
+/** Open About's select at a desk, start `watchSwap`, choose Lab, and read every frame until Lab stands whole. */
+async function chooseLab(page: Page, card: Locator): Promise<Swap> {
+    await expect(card.locator("[data-road] .katex").first()).toBeVisible({ timeout: 30_000 });
+    await expect(card.locator("[data-guide-section] .markdown-body")).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(1_500);
+    await card.getByRole("combobox", { name: "Select color space" }).click();
+    const option = page.getByRole("option", { name: "Lab", exact: true });
+    await expect(option).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.evaluate(watchSwap);
+    await option.click();
+    await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "lab");
+    // Until a frame paints the new space whole (this machine's headless
+    // frames can be far apart), then stop recording.
+    await page.waitForFunction(() => {
+        const last = (window as unknown as { __swap: Swap }).__swap.frames.at(-1);
+        return last?.space === "lab" && last.facts === 1 && last.companion === 1 && last.ghost === 0;
+    }, null, { timeout: 20_000 });
+    return page.evaluate(() => {
+        const swap = (window as unknown as { __swap: Swap }).__swap;
+        swap.done = true;
+        return swap;
+    });
 }
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
@@ -312,26 +357,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
             const errors: string[] = [];
             page.on("pageerror", (e) => errors.push(String(e)));
             const card = await about(page, "space=oklch");
-            await expect(card.locator("[data-road] .katex").first()).toBeVisible({ timeout: 30_000 });
-            await page.waitForTimeout(1_500);
-            await card.getByRole("combobox", { name: "Select color space" }).click();
-            const option = page.getByRole("option", { name: "Lab", exact: true });
-            await expect(option).toBeVisible();
-            await page.waitForTimeout(400);
-            await page.evaluate(watchSwap);
-            await option.click();
-            await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "lab");
-            // Until a frame paints the new space whole (this machine's
-            // headless frames can be far apart), then stop recording.
-            await page.waitForFunction(() => {
-                const last = (window as unknown as { __swap: Swap }).__swap.frames.at(-1);
-                return last?.space === "lab" && last.facts === 1 && last.companion === 1;
-            }, null, { timeout: 20_000 });
-            const rec = await page.evaluate(() => {
-                const swap = (window as unknown as { __swap: Swap }).__swap;
-                swap.done = true;
-                return swap;
-            });
+            const rec = await chooseLab(page, card);
             const seen = JSON.stringify(rec);
             expect(rec.swapped, "the facts took the new space").not.toBeNull();
             expect(rec.factsAt, `the facts took the new space while the old stood at ${rec.factsAt}: ${seen}`).toBeLessThanOrEqual(0.05);
@@ -339,7 +365,51 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
             const first = rec.frames.find((f) => f.space === "lab");
             expect(first, `a frame painted the new space: ${seen}`).toBeDefined();
             expect(Math.max(first!.facts, first!.companion), `the new space's first frame comes in from nothing: ${seen}`).toBeLessThanOrEqual(0.1);
+            // c19 round 2: the old body's look and the new body are never
+            // seen together, and the new body's first frame seen is the
+            // start of a fade (no leg lands two fifths of its travel in one
+            // frame, motion canon P0a).
+            const both = rec.frames.filter((f) => f.ghost > 0.05 && Math.max(f.facts, f.companion) > 0.05);
+            expect(both, `frames showing the old space's look over the new body: ${seen}`).toEqual([]);
+            const firstSeen = rec.frames.find((f) => f.space === "lab" && f.ghost === 0 && Math.max(f.facts, f.companion) > 0);
+            expect(firstSeen, `a frame showed the new space: ${seen}`).toBeDefined();
+            expect(Math.max(firstSeen!.facts, firstSeen!.companion), `the new body's first frame seen: ${seen}`).toBeLessThanOrEqual(0.4);
             expect(errors, "page errors across the change").toEqual([]);
+        } finally {
+            await ctx.close();
+        }
+    });
+}
+
+// c19 round 2 (the judge on 4ff5f93aa): between the out and the in the card
+// stood bare. The old body faded out, then one frame laid the whole new space
+// out while the card showed only its ground, then the new body faded in: by
+// About's select at a desk, under a tenth of its strength for a median of
+// 102 ms (six frames), and under reduced motion too. Red on 4ff5f93aa.
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`a space change by About's select never leaves the card bare for more than two frames (desk, ${reducedMotion})`, async ({ browser }) => {
+        const ctx = await browser.newContext({ ...DESK, reducedMotion });
+        try {
+            const page = await ctx.newPage();
+            setupEnvNoise(page);
+            const card = await about(page, "space=oklch");
+            const rec = await chooseLab(page, card);
+            // What the reader sees of the body each frame: the old look while
+            // it stands, else the body itself.
+            const seenAt = rec.frames.map((f) => ({ t: f.t, seen: +Math.max(f.ghost, f.facts, f.companion).toFixed(3) }));
+            const began = seenAt.findIndex((f) => f.seen < 0.98);
+            expect(began, `the body left for the change: ${JSON.stringify(seenAt)}`).toBeGreaterThanOrEqual(0);
+            let longest: typeof seenAt = [];
+            let current: typeof seenAt = [];
+            for (const f of seenAt.slice(began)) {
+                current = f.seen < 0.1 ? [...current, f] : [];
+                if (current.length > longest.length) longest = current;
+            }
+            expect(longest.length, `frames in a row with the card's body under a tenth of its strength: ${JSON.stringify(longest)} of ${JSON.stringify(seenAt.slice(began))}`).toBeLessThanOrEqual(2);
+            // However far apart the frames fall: no frame shows the card with
+            // nothing on it (the old look gone and the new body not yet begun).
+            const bare = seenAt.slice(began).filter((f) => f.seen < 0.02);
+            expect(bare, `frames with nothing on the card: ${JSON.stringify(seenAt.slice(began))}`).toEqual([]);
         } finally {
             await ctx.close();
         }
@@ -430,10 +500,12 @@ function placeReader([sel, at]: readonly [string, number]): Promise<void> {
     });
 }
 
-for (const [cell, context, sel] of [
-    ["390", PHONE, "[data-mix-section]"],
-    ["390", PHONE, "[data-guide-section]"],
-    ["1440", DESK, "[data-code-section]"],
+for (const [cell, context, sel, at] of [
+    ["390", PHONE, "[data-mix-section]", 0.25],
+    ["390", PHONE, "[data-guide-section]", 0.25],
+    ["1440", DESK, "[data-code-section]", 0.25],
+    // The guide's heading over the view's top: the card scrolled to its end.
+    ["1440", DESK, "[data-guide-section]", -1],
 ] as const) {
     test(`a space change by URL keeps the reader's place mid-card · ${cell} · ${sel}`, async ({ browser }) => {
         const ctx = await browser.newContext(context);
@@ -444,12 +516,29 @@ for (const [cell, context, sel] of [
             await expect(card.locator(".about-companion:not([data-veiled])")).toBeAttached({ timeout: 30_000 });
             await expect(card.locator("[data-guide-section] .markdown-body")).toBeVisible({ timeout: 30_000 });
             await page.waitForTimeout(1_000);
-            await page.evaluate(placeReader, [sel, 0.25] as const);
+            await page.evaluate(placeReader, [sel, at] as const);
             await page.evaluate(() => {
+                const w = window as unknown as { __shift: number; __shifted: string[] };
+                w.__shift = 0;
+                w.__shifted = [];
+                const since = performance.now();
+                new PerformanceObserver((list) => {
+                    for (const e of list.getEntries()) {
+                        const shift = e as PerformanceEntry & { value: number; sources: { node: Element | null; previousRect: DOMRect; currentRect: DOMRect }[] };
+                        w.__shift += shift.value;
+                        w.__shifted.push(`${shift.value.toFixed(3)} at ${Math.round(e.startTime - since)} ms: ${shift.sources.map((s) => `${s.node?.getAttributeNames().find((n) => n.startsWith("data-") && !n.startsWith("data-v-")) ?? s.node?.className ?? "gone"} ${Math.round(s.previousRect.y)} to ${Math.round(s.currentRect.y)}`).join(", ")}`);
+                    }
+                }).observe({ type: "layout-shift" });
                 location.hash = "#/?space=kelvin";
             });
             await expect(card.locator("[data-space-facts]")).toHaveAttribute("data-space-facts", "kelvin");
             await page.waitForTimeout(2_000);
+            // A slow machine's frames can be far apart: at least ten are read.
+            await page.waitForFunction(
+                () => (window as unknown as { __place: { space: string | null }[] }).__place.filter((p) => p.space === "kelvin").length >= 10,
+                null,
+                { timeout: 30_000 },
+            );
             const place = await page.evaluate(() => {
                 const w = window as unknown as { __place: { top: number; space: string | null }[]; __placeOn: boolean };
                 w.__placeOn = false;
@@ -462,6 +551,15 @@ for (const [cell, context, sel] of [
             // Under a pixel is the scroll offset's own rounding, not a move.
             const moved = after.filter((p) => Math.abs(p.top - before.top) >= 1);
             expect(moved, `the section under the reader moved from ${before.top}: ${JSON.stringify(moved.slice(0, 6))}`).toEqual([]);
+            // The browser agrees. On ee9e50ea5, 0.098 on a phone with the reader
+            // in the guide (the picker's shorter plate was taken a step late) and
+            // 0.041 at a desk with the card scrolled to its end. The desk's
+            // dock scores 0.005 of its own.
+            const { shift, shifted } = await page.evaluate(() => {
+                const w = window as unknown as { __shift: number; __shifted: string[] };
+                return { shift: w.__shift, shifted: w.__shifted };
+            });
+            expect(shift, `layout shift across the change: ${shifted.join(" | ")}`).toBeLessThan(0.01);
         } finally {
             await ctx.close();
         }

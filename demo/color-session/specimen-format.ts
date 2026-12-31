@@ -16,7 +16,9 @@
  *
  *  1 · ONE GRAMMAR PER ROW, DECLARED. The return carries `form`, so a CSS row
  *      and a channel row are distinguishable data rather than two branches that
- *      look alike. Every `form: "css"` row round-trips the shipped parser.
+ *      look alike. Every `form: "css"` row round-trips the shipped parser. A
+ *      channel row carries the picker's units (`hsv · 210deg · 56% · 80%`,
+ *      `kelvin · 6500K`), never the numbers the space stores.
  *
  *  2 · ONE DIGIT POLICY. Every channel rounds through `CHANNEL_DECIMALS`
  *      (channel-decimals.ts), the same table the hero readout, the meters and
@@ -40,12 +42,15 @@ import {
     serializePickerColor,
     withAlpha,
     withChannel,
+    type ChannelMeta,
     type PickerColor,
+    type PickerSpace,
 } from "./picker-color";
 import { resolveColorSpace, type DisplayColorSpace } from "./color-model";
 import {
     ALPHA_COMPACT_DECIMALS,
     channelDecimals,
+    displayScale,
     roundTo,
     storageDecimals,
 } from "./channel-decimals";
@@ -151,6 +156,21 @@ function holdInGamut(color: PickerColor, space: PickerColor["space"]): PickerCol
     return clipToDomain(convertPickerColor(color, space));
 }
 
+const UNIT_SUFFIX: Readonly<Record<ChannelMeta["unit"], string>> = {
+    "": "",
+    "%": "%",
+    deg: "deg",
+    K: "K",
+};
+
+/** One channel, `compact` register: stored value → display string with its unit. */
+export function formatChannel(space: PickerSpace, key: string, value: number): string {
+    const meta = PICKER_CHANNELS[space].find((m) => m.key === key);
+    if (!meta) throw new RangeError(`No ${space}.${key} channel`);
+    const shown = roundTo(value * displayScale(meta), channelDecimals(space, key));
+    return `${shown}${UNIT_SUFFIX[meta.unit]}`;
+}
+
 /** Round every channel and the alpha through the one digit policy. */
 function budgetDigits(color: PickerColor): PickerColor {
     const metas = PICKER_CHANNELS[color.space];
@@ -188,6 +208,12 @@ export function formatSpecimen(color: PickerColor, space: DisplayColorSpace): Sp
         return { text: serializePickerColor(budgeted), form: "css", outOfGamut };
     }
 
-    const channels = budgeted.channels.map((channel) => String(channel)).join(" · ");
+    // A row CSS cannot spell reads in the picker's own units, as every CSS row
+    // does: HSV's saturation as a percent, never the stored fraction.
+    const channels = budgeted.channels
+        .map((channel, index) =>
+            typeof channel === "number" ? formatChannel(resolved, PICKER_CHANNELS[resolved][index]!.key, channel) : channel,
+        )
+        .join(" · ");
     return { text: `${resolved} · ${channels}${alpha}`, form: "channels", outOfGamut };
 }

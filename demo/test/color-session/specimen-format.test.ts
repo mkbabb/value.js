@@ -10,7 +10,7 @@
  * digit policy, and carries the out-of-gamut mark.
  */
 import { describe, expect, it } from "vitest";
-import { convertColor, lab } from "@mkbabb/value.js/color";
+import { convertColor, hsv, ictcp, jzazbz, kelvin, lab } from "@mkbabb/value.js/color";
 import { parseCssColor } from "@mkbabb/value.js/css";
 import {
     SPECIMEN_CHAR_BUDGET,
@@ -83,5 +83,23 @@ describe("the specimen line, every space, the out-of-gamut seed", () => {
         expect(specimen.form).toBe("css");
         expect(specimen.outOfGamut).toBe(false);
         expect(parseCssColor(specimen.text).ok).toBe(true);
+    });
+
+    // VAL-35: the four rows CSS has no spelling for printed the numbers the
+    // space stores (`hsv · 210 · 0.56 · 0.8`, `kelvin · 6500`) beside CSS rows
+    // that read in percents and degrees.
+    it("the rows CSS cannot spell read in the picker's units", () => {
+        const text = (made: { ok: true; value: Parameters<typeof formatSpecimen>[0] } | { ok: false }, space: DisplayColorSpace) => {
+            if (!made.ok) throw new Error("fixture colour failed to construct");
+            const specimen = formatSpecimen(made.value, space);
+            expect(specimen.form).toBe("channels");
+            return specimen.text;
+        };
+        expect(text(hsv(210, 0.5555, 0.8), "hsv")).toBe("hsv · 210deg · 56% · 80%");
+        expect(text(hsv(210, 0.5555, 0.8, 0.5), "hsv")).toBe("hsv · 210deg · 56% · 80% / 50%");
+        expect(text(kelvin(6500), "kelvin")).toBe("kelvin · 6500K");
+        // ICtCp and Jzazbz have no unit: the picker shows their own numbers.
+        expect(text(ictcp(0.4213, -0.0031, 0.0177), "ictcp")).toBe("ictcp · 0.421 · -0.003 · 0.018");
+        expect(text(jzazbz(0.1613, -0.0031, 0.0177), "jzazbz")).toBe("jzazbz · 0.161 · -0.003 · 0.018");
     });
 });
