@@ -166,3 +166,24 @@ test("a slice opened directly renders and posts nothing", async ({ page, baseURL
     await expect(page.locator(".picker-plate")).toBeVisible();
     expect(errors).toEqual([]);
 });
+
+test("the swatches move without a style write", async ({ page, baseURL }) => {
+    await page.goto(`${baseURL}/embed/#/picker?palette=${encodeURIComponent(HER)}`);
+    const dots = page.locator(".embed-swatches .watercolor-animated");
+    await expect(dots).toHaveCount(8);
+    // Eight dots each wrote a custom property on every frame, and the page
+    // restyled them for as long as it was open.
+    const { writes, turned } = await dots.evaluateAll(async (els) => {
+        let writes = 0;
+        const seen = new MutationObserver((records) => (writes += records.length));
+        for (const el of els) seen.observe(el, { attributes: true, attributeFilter: ["style"], subtree: true });
+        const pose = () => els.map((el) => getComputedStyle(el).transform);
+        const before = pose();
+        const end = performance.now() + 2000;
+        while (performance.now() < end) await new Promise(requestAnimationFrame);
+        const after = pose();
+        return { writes, turned: after.filter((t, i) => t !== before[i]).length };
+    });
+    expect(turned, "dots that moved").toBe(8);
+    expect(writes, "inline style writes in two seconds at rest").toBe(0);
+});
