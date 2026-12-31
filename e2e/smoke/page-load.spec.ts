@@ -128,9 +128,8 @@ for (const width of [1440, 390]) {
  * the plate's root (glass Card drops a consumer `role`); the eye reads glass's
  * Skeleton bars. BEFORE: "Loading the scene…" was
  * a visible paragraph under the bars. The gradient pane's chunk is HELD from
- * before boot until the assertions are done, so neither the idle warm nor the
- * swap's own preload can resolve it, and the plate stays up past
- * `PANE_LOAD_DELAY_MS` on the Home → Gradient swap.
+ * before boot until the assertions are done, so the swap's own preload cannot
+ * resolve it, and the plate stays up past `PANE_LOAD_DELAY_MS` on the Home → Gradient swap.
  */
 test("OD19-V6: the pane-loading plate is wordless and named on its status", async ({ page }) => {
     let release!: () => void;

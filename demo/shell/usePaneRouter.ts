@@ -14,7 +14,6 @@ import {
     defineAsyncComponent,
     defineComponent,
     h,
-    onMounted,
     shallowRef,
     type Component,
     type ComputedRef,
@@ -337,20 +336,6 @@ const AdminPane = lazyPane("admin", () => import("../palettes/admin/AdminPane.vu
 const AuroraPane = lazyPane("aurora", () => import("../scenes/atmosphere/AuroraPane.vue"));
 const BlobPane = lazyPane("blob", () => import("../scenes/blob/BlobPane.vue"));
 
-/** Every lazy pane, in table order — the idle warm's list. */
-const LAZY_PANES: readonly Component[] = [
-    AboutPane,
-    PalettesPane,
-    BrowsePane,
-    ExtractPane,
-    GeneratePane,
-    GradientPane,
-    MixPane,
-    AdminPane,
-    AuroraPane,
-    BlobPane,
-];
-
 /**
  * The one name→component map this module's header promises — now TOTAL over the
  * schema's pane unions.
@@ -402,11 +387,14 @@ function componentFor(pane: PaneId): Component {
  * OD19-V5 (owner docket 2026-10-19: "the loading of the complex routes is VERY
  * slow") — the WARM. `preloadPane` ran only at swap commit (`PaneSlot`'s key
  * watch), so a first visit to /gradient or /mix paid its whole chunk fan-out
- * after the click. Three callers now start a pane's chunk before the commit:
+ * after the click. Two callers now start a pane's chunk before the commit:
  *   · `preloadView` — NOW, for the one option under the pointer or focus;
- *   · `warmViews`   — the view menu's open: every option, through the queue;
- *   · the idle warm — once the page has loaded (after the boot's first paint;
- *                     the boot graph is untouched), every lazy pane.
+ *   · `warmViews`   — the view menu's trigger under the pointer or focus, and
+ *                     its open: every option the menu lists, through the queue.
+ * Nothing is warmed on load. The idle warm that followed every first load
+ * fetched and evaluated all ten lazy panes on whichever page was opened, the
+ * admin console, Atmosphere and Blob among them (none of which the menu lists
+ * for a visitor), just as the page came to hand.
  * The queue loads ONE pane at a time, each in its own idle slice: one chunk
  * graph in flight never lands a burst of module evaluation on the menu or on
  * input. Safari (no rIC) takes a macrotask hop, as `useOverture`'s b4 does; a
@@ -476,15 +464,6 @@ function enqueueWarm(panes: readonly Component[]): void {
 
 export function warmViews(ids: readonly ViewId[]): void {
     enqueueWarm(ids.flatMap((id) => VIEW_MAP[id].regions.map((r) => componentFor(r.pane))));
-}
-
-let warmed = false;
-
-function warmLazyPanes(): void {
-    if (warmed || typeof window === "undefined") return;
-    warmed = true;
-    if (document.readyState === "complete") enqueueWarm(LAZY_PANES);
-    else window.addEventListener("load", () => enqueueWarm(LAZY_PANES), { once: true });
 }
 
 /**
@@ -745,8 +724,6 @@ export function usePaneRouter(
     // (S-1 · X.W8.dc) and the dock injects it, so no caller can hand-carry a
     // second copy down a prop chain.
     useSceneActions(viewManager, deps);
-
-    onMounted(warmLazyPanes);
 
     return { regions, bindPane, commitEdit, cancelEdit };
 }

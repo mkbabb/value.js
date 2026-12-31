@@ -76,12 +76,14 @@ const shownLabel = computed(() => shownEntry.value?.label ?? currentLabel);
 
 const pm = inject(SESSION_PORT_KEY)!;
 
-// OD19-V5 — intent warm: opening the menu queues every option's pane chunks
+// OD19-V5 — intent warm: the trigger under the pointer or focus, and the menu's
+// opening (the hotkeys open it with neither), queue every option's pane chunks
 // (one at a time, in idle slices — `warmViews`), and an option's
 // pointerenter/focus starts its own NOW, so the commit no longer waits on a
-// cold chunk. Both are idempotent per pane.
+// cold chunk. All are idempotent per pane.
+const warmListed = () => warmViews(viewEntries.map((entry) => entry.id));
 watch(open, (isOpen) => {
-    if (isOpen) warmViews(viewEntries.map((entry) => entry.id));
+    if (isOpen) warmListed();
 });
 
 // T.W6 · W6-4 (T-10, the owner overrule of W7-4's color-wheel legend): the
@@ -113,6 +115,8 @@ watch(open, (isOpen) => {
             aria-label="Select view"
             class="view-select-trigger text-small font-display font-normal"
             data-accent-reader
+            @pointerenter="warmListed"
+            @focus="warmListed"
         >
             <!-- The view-select moment (R.W4 Lane B / B3; the FORTIETH K-1):
                  the trigger's glyph is handed over in place, the morph

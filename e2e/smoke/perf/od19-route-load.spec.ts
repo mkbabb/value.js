@@ -29,8 +29,9 @@ import { useRealGpuCell } from "./real-gpu";
  *       H1 is in `<main>`, and the address is still the route (an admin bounce
  *       is not content). The bars are the AFTER runs' worst cell plus headroom
  *       for a loaded shared machine; they are regression bars, not targets.
- *   3 · THE IN-APP HOP. From a settled `#/` (the idle warm has landed the
- *       route's chunk), the hash is set to the route; the hop must reach its
+ *   3 · THE IN-APP HOP. From a settled `#/` (which holds no other route's
+ *       chunk: nothing is warmed on load), the hash is set to the route, whose
+ *       chunk the hop fetches; it must reach its
  *       content, and its time is logged. It carries NO ms bar: the hop is the
  *       out-in leave plus the incoming pane's mount, measured 310-1460 ms on a
  *       quiet machine and 2.2-6.2 s at load 30+, in BEFORE and AFTER alike, so
@@ -221,17 +222,8 @@ test.describe("OD19-ALL route load (built bundle, CPU 4x)", () => {
             await page.goto("/#/", { waitUntil: "commit" });
             expect(await waitContent(page, "", 2, 0, 30_000)).not.toBeNull();
             await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => {});
-            // The idle warm (usePaneRouter) has landed the route's pane graph: the hop
-            // times the in-app swap, not a chunk fetch.
-            if (chunk)
-                await page.waitForFunction(
-                    (c) =>
-                        performance
-                            .getEntriesByType("resource")
-                            .some((e) => (e.name.split("/").pop() ?? "").startsWith(`${c}-`)),
-                    chunk,
-                    { timeout: 30_000 },
-                );
+            // `#/` holds only its own pane graph (nothing is warmed on load), so the
+            // hop carries the route's chunk fetch as well as the in-app swap.
             await page.waitForTimeout(1500);
             const since = await page.evaluate((r) => {
                 const t = performance.now();
