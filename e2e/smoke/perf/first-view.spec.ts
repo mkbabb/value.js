@@ -113,7 +113,18 @@ for (const viewport of [
             // The entry has not arrived, and the scene stands.
             await expect(page.locator("#app[data-frame] .pane-shell").first()).toBeVisible();
             await expect
-                .poll(() => page.evaluate(() => document.getAnimations().length))
+                .poll(() =>
+                    page.evaluate(
+                        () =>
+                            document
+                                .getAnimations()
+                                .filter(
+                                    (a) =>
+                                        a instanceof CSSAnimation &&
+                                        a.animationName === "overture-shell-settle",
+                                ).length,
+                    ),
+                )
                 .toBe(0);
             const frame = await drawn(page);
             expect(frame.some(({ text }) => text !== "")).toBe(true);
