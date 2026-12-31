@@ -148,10 +148,9 @@ export function useImageQuantize(options?: ImageQuantizeOptions) {
         // The worker answers only the latest request, so an earlier one ends here.
         for (const earlier of [...pending.keys()]) settle(earlier, { kind: "superseded" });
 
-        const sent = file === held && worker ? undefined : file;
         const answer = postToWorker({
             id,
-            file: sent,
+            ...(file === held ? {} : { file }),
             options: buildOptions(k, chromaWeight),
         });
         held = file;

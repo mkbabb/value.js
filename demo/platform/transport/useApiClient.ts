@@ -56,7 +56,7 @@ interface ServiceSurface {
     /** Re-loads it when the person presses the toast's Retry. */
     reload: () => unknown;
     /** Whether the surface itself says a failure that comes in now, with its own Retry. */
-    says?: () => boolean;
+    says: () => boolean;
 }
 const surfaces = new Set<ServiceSurface>();
 
@@ -66,7 +66,7 @@ const surfaces = new Set<ServiceSurface>();
  * toast would only say the same thing again over the page.
  * Returns the unregister function (call it on unmount).
  */
-export function onServiceRetry(reload: () => unknown, says?: () => boolean): () => void {
+export function onServiceRetry(reload: () => unknown, says: () => boolean = () => false): () => void {
     const surface = { reload, says };
     surfaces.add(surface);
     return () => {
@@ -107,7 +107,7 @@ function retryService(): void {
  */
 export function reportServiceProblem(problem: ApiProblem): void {
     serviceProblem.value = problem;
-    for (const { says } of surfaces) if (says?.()) return;
+    for (const { says } of surfaces) if (says()) return;
     const options = {
         title: "Couldn't reach the palette service",
         description: problem.summary,

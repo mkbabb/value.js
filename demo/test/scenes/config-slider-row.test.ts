@@ -36,7 +36,7 @@ function mountPane() {
         const instance = s.vm.$ as unknown as { update: () => void };
         const update = instance.update;
         instance.update = () => {
-            patched.push(s.attributes("aria-label") ?? s.props("ariaLabel"));
+            patched.push(s.attributes("aria-label")!);
             update();
         };
     }

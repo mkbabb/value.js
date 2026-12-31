@@ -17,6 +17,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { computed, nextTick } from "vue";
+import { Slider } from "@mkbabb/glass-ui/slider";
 import { INK_AMBIENT_KEY } from "../../color-session/keys";
 import GradientStopRail from "../../workbenches/gradient/GradientVisualizer/GradientStopRail.vue";
 import GradientEasingEditor from "../../workbenches/gradient/GradientVisualizer/GradientEasingEditor.vue";
@@ -210,8 +211,9 @@ describe("the editors read the stops once the hand lets go", () => {
 describe("the easing editor renders for its own inputs only", () => {
     it("an angle drag and a stop drag render it no times; an angle change still reaches the CSS", async () => {
         const { w, bar, first, renders } = await mountVisualizer();
+        const slider = w.findAllComponents(Slider).find((s) => s.attributes("aria-label") === "Gradient direction")!;
         for (const angle of [100, 120, 140]) {
-            w.getComponent('[aria-label="Gradient direction"]').vm.$emit("update:modelValue", [angle]);
+            slider.vm.$emit("update:modelValue", [angle]);
             await nextTick();
         }
         expect(w.get('[role="textbox"]').element.textContent).toContain("140deg");
