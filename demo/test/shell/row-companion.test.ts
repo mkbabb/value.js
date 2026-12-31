@@ -24,7 +24,7 @@ function row(stage: string, inspector: string) {
     const companion = effectScope().run(() => useRowCompanion(() => shown.value, () => routed.value))!;
     const pickerLast = () => {
         const host = document.createElement("div");
-        const attr = companion.value === undefined ? "" : ` data-companion="${companion.value}"`;
+        const attr = companion.value === undefined ? "" : ` data-companion-shown="${companion.value}"`;
         host.innerHTML = `<div class="pane-container"${attr}><div class="pane-wrapper--stage" data-shown="${shown.value.stage}"></div><div class="pane-wrapper--inspector" data-shown="${shown.value.inspector}"></div></div>`;
         return host.querySelector(`${RULE} > .pane-wrapper--stage[data-shown="color-picker"]`) !== null;
     };

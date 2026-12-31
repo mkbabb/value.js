@@ -146,7 +146,7 @@
                  A seat with no region (Atmosphere has no inspector) is an empty
                  hidden element with none of the row's classes: it takes no
                  track, and its slot keeps its cached panes (useRegionSeats). -->
-            <div ref="paneContainer" class="pane-container" :data-stage="stageShown" :data-companion="companion">
+            <div ref="paneContainer" class="pane-container" :data-stage="stageShown" :data-companion-shown="companionShown">
                 <div
                     v-for="{ role, region } in seats"
                     :key="role"
@@ -563,7 +563,7 @@ const stageShown = computed(() => {
     return stage === undefined ? undefined : (shownPane.value.stage ?? stage.key);
 });
 // The companion the row is ordered for in one track (shell.css).
-const companion = useRowCompanion(
+const companionShown = useRowCompanion(
     () => shownPane.value,
     () => regions.value.find((region) => region.role === "inspector")?.key,
 );

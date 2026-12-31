@@ -604,7 +604,7 @@
  * `data-shown` on each region wrapper from that slot's own mount report. The
  * rule is keyed on the stage showing the picker in a row whose companion is
  * other than About (Home is the one picker view whose inspector is About).
- * The companion is the row's `data-companion` (useRowCompanion.ts), so a stage
+ * The companion is the row's `data-companion-shown` (useRowCompanion.ts), so a stage
  * that commits before its companion never takes the leaving one's order.
  *
  * X·§0ht (b) — IN LANDSCAPE THE STACK KEEPS THE ROW'S ORDER. The subject-first
@@ -622,12 +622,12 @@
  * the subject first in either orientation. */
 @container pane-row not (inline-size >= calc(2 * min(25rem, 100svh) + clamp(0.5rem, 1.25vw, 1.618rem))) {
     @media (orientation: portrait) {
-        .pane-container[data-companion]:not([data-companion="about"])
+        .pane-container[data-companion-shown]:not([data-companion-shown="about"])
             > .pane-wrapper--stage[data-shown="color-picker"] {
             order: 1;
         }
     }
-    .pane-container[data-companion="blob"]
+    .pane-container[data-companion-shown="blob"]
         > .pane-wrapper--stage[data-shown="color-picker"] {
         order: 1;
     }
