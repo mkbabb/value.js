@@ -43,7 +43,7 @@
              `display: contents`, so the menu cell (which seats the trigger)
              and the detail band stay the card grid's own cells. The host owns
              `expanded` (selection); the trigger asks it to toggle. -->
-        <Collapsible class="contents" :open="expanded" @update:open="$emit('click')">
+        <Collapsible class="contents" :open="detailOpen" @update:open="$emit('click')">
         <!-- Dropdown menu -->
         <div class="palette-card__menu flex items-center gap-1" @click.stop>
             <CollapsibleTrigger v-if="collapsible" as-child>
@@ -117,10 +117,11 @@
         />
 
         <!-- Expandable detail: color swatches. A host that pins the band open
-             (Extract) seats it without a disclosure. -->
+             (Extract) seats it without a disclosure. A closed card seats none:
+             the band mounts when the card is first opened. -->
         <component
             :is="collapsible ? CollapsibleContent : 'div'"
-            v-if="collapsible || expanded"
+            v-if="detailSeated"
             @animationend="onDetailSettled"
         >
             <PaletteCardSwatches
@@ -171,6 +172,7 @@
 import {
     computed,
     inject,
+    nextTick,
     onActivated,
     onDeactivated,
     onScopeDispose,
@@ -316,11 +318,24 @@ const pressHandlers = {
     },
 };
 
+// reka measures a disclosure's content as it mounts, open or not: a wall of
+// fifty closed cards forced fifty layouts for bands nobody had opened. The band
+// is seated when the card first opens, closed for one tick, so it unfolds from
+// the state every later opening unfolds from.
+const detailSeated = ref(props.expanded === true);
+const detailOpen = ref(props.expanded === true);
+
 // The band's popover never outlives its band; an opened band settles into view.
 watch(
-    () => props.expanded,
-    (open) => {
+    () => props.expanded === true,
+    async (open) => {
         if (!open) closePopover();
+        if (open && !detailSeated.value) {
+            detailSeated.value = true;
+            await nextTick();
+        }
+        detailOpen.value = props.expanded === true;
+        if (!props.collapsible) detailSeated.value = detailOpen.value;
     },
 );
 function onDetailSettled(ev: AnimationEvent) {

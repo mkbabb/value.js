@@ -85,6 +85,7 @@
 
             <PaletteCardGrid
                 v-else
+                ref="wall"
                 key="wall"
                 :empty="displayedBrowse.length === 0"
                 :empty-text="narrowed ? 'No palettes match.' : 'No palettes published yet.'"
@@ -95,7 +96,7 @@
                 "
             >
                 <PaletteInspector
-                    v-for="palette in displayedBrowse"
+                    v-for="palette in mountedBrowse"
                     :ref="(el: any) => el && (cardRefs[palette.slug] = el)"
                     :key="palette.slug"
                     :palette="palette"
@@ -117,6 +118,12 @@
                     @versions="(p) => onVersions(p)"
                     @flag="(p) => onFlag(p)"
                     @edit-tags="(p) => onEditTags(p)"
+                />
+                <!-- The length of the cards still to join (useStagedMount). -->
+                <div
+                    v-if="restBlockSize > 0"
+                    aria-hidden="true"
+                    :style="{ blockSize: `${restBlockSize}px` }"
                 />
                 <!-- X.W12U.s2 · UIA-V-122: a search that matches nothing says
                      so, and offers the way out. -->
@@ -220,7 +227,7 @@
 </template>
 
 <script setup lang="ts">
-import { inject, nextTick, reactive, ref, shallowRef, computed, onMounted, onUnmounted, watch } from "vue";
+import { inject, nextTick, reactive, ref, shallowRef, computed, onMounted, onUnmounted, useTemplateRef, watch } from "vue";
 import {
     Dialog,
     DialogContent,
@@ -246,6 +253,7 @@ import PaneShell from "../shell/PaneShell.vue";
 import { formatNumber, nullableCodec, textCodec, useUrlState, type UrlCodec } from "../shell/urlState";
 import type { Palette, Tag } from "./types";
 import { useDialogBrowseActions } from "./browser/dialog";
+import { useStagedMount } from "./useStagedMount";
 
 const pm = inject(BROWSE_PORT_KEY)!;
 
@@ -654,6 +662,21 @@ const displayedBrowse = computed(() => {
         return oklabColors.some((c) => Math.hypot(c.L - L, c.a - a, c.b - b) <= radius);
     });
 });
+
+// The wall mounts its first screenful, then the rest a few at a time. A fresh
+// load puts the developing plates up in its place, so it starts over.
+const wall = useTemplateRef<{ $el: HTMLElement }>("wall");
+const {
+    shown: mountedBrowse,
+    restBlockSize,
+    restart: restartWall,
+} = useStagedMount(displayedBrowse, computed(() => wall.value?.$el ?? null));
+watch(
+    () => pm.browsing.value,
+    (loading) => {
+        if (loading) restartWall();
+    },
+);
 
 function onColorSearch(L: number, a: number, b: number) {
     colorSearchParams.value = { L, a, b };
