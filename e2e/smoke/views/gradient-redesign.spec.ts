@@ -652,7 +652,18 @@ test("a minted stop's easing interval grows in: the CSS well under the list slid
     const b = await box(bar);
     await page.mouse.click(b.x + b.width / 2, b.y + 6);
     await expect(main.locator(".easing-row")).toHaveCount(2);
-    await page.waitForTimeout(800);
+    // Read until the new row rests at its height, not for a fixed time: its
+    // tween starts on the next frame drawn, which on a loaded machine came as
+    // late as a second after the press.
+    await page.waitForFunction(
+        () => {
+            const row = [...document.querySelectorAll<HTMLElement>(".easing-row")].pop()!;
+            return row.getBoundingClientRect().height > 30 && row.getAnimations().length === 0 && row.style.overflow === "";
+        },
+        undefined,
+        { timeout: 30_000 },
+    );
+    await page.waitForTimeout(200);
     const tops = await page.evaluate(() => {
         const w = window as unknown as { __well: number[]; __wellOn: boolean };
         w.__wellOn = false;

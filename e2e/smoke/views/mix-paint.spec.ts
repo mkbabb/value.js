@@ -749,12 +749,16 @@ test.describe("844x390, touch", () => {
                 };
                 requestAnimationFrame(tick);
             });
-            // The faces' hand-over is slowed on the page's animation clock, so
-            // two faces drawn together (85 ms on master) are read however few
-            // frames are drawn.
-            const cdp = await page.context().newCDPSession(page);
-            await cdp.send("Animation.enable");
-            await cdp.send("Animation.setPlaybackRate", { playbackRate: SLOW });
+            // The faces' clocks are made five times as long, so two faces drawn
+            // together (85 ms on master) are read however few frames are drawn.
+            // By their tokens: Vue takes a face away on the length it reads in
+            // its style. Off the 60 Hz lattice, since for the last thousandth of
+            // the old face's clock neither shows.
+            await page.evaluate(() => {
+                const root = document.documentElement.style;
+                root.setProperty("--duration-instant", "0.508s");
+                root.setProperty("--duration-fast", "1.008s");
+            });
             await mix.tap();
             await page.waitForTimeout(300);
             await page.waitForFunction(
