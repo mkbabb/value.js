@@ -7,8 +7,9 @@
  *     carries a request id; the response echoes it (XW-34a).
  *   - Every run SETTLES to a `QuantizeOutcome` — a worker-reported failure or
  *     an undecodable file is a value, never a floating rejection (XW-34b, EY-10).
- *   - `isProcessing` is armed BEFORE the decode, the one phase that freezes the
- *     main thread (XW-4).
+ *   - `isProcessing` covers the decode as well as the quantize (XW-4). Both run
+ *     in the worker, which keeps the picture's pixels: a picture is sent once,
+ *     and a later change of the options sends only the options.
  *   - Only the LATEST request writes state; a superseded run settles
  *     `superseded` and touches nothing (XW-19's request identity).
  *   - Failure is words, not library enum codes (EC-36).
@@ -48,30 +49,6 @@ export function describeQuantizeFailure(failure: QuantizeFailure): string {
     }
 }
 
-/** Decode an image File/Blob and return its pixel data + dimensions. */
-async function imageFileToPixels(
-    file: File,
-): Promise<{ pixels: Uint8ClampedArray<ArrayBuffer>; width: number; height: number } | null> {
-    let bitmap: ImageBitmap;
-    try {
-        bitmap = await createImageBitmap(file);
-    } catch {
-        // `createImageBitmap` rejects (InvalidStateError) on an undecodable
-        // file; that is the "decode" outcome, carried as a value.
-        return null;
-    }
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-        bitmap.close();
-        return null;
-    }
-    ctx.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    return { pixels: imageData.data, width: canvas.width, height: canvas.height };
-}
-
 export interface ImageQuantizeOptions {
     /**
      * S.W2 W2-4: injectable worker construction. Defaults to the `?worker`
@@ -88,6 +65,8 @@ export function useImageQuantize(options?: ImageQuantizeOptions) {
     const error = ref<string | null>(null);
 
     let worker: Worker | null = null;
+    /** The picture the current worker holds. */
+    let held: File | null = null;
     /** The latest request's id; only it may write state. */
     let latest = 0;
     /** In-flight worker jobs, keyed by request id. */
@@ -120,6 +99,12 @@ export function useImageQuantize(options?: ImageQuantizeOptions) {
         return outcome;
     }
 
+    function dropWorker() {
+        worker?.terminate();
+        worker = null;
+        held = null;
+    }
+
     function getWorker(): Worker {
         if (!worker) {
             worker = workerFactory();
@@ -133,8 +118,7 @@ export function useImageQuantize(options?: ImageQuantizeOptions) {
                 );
             };
             worker.onerror = () => {
-                worker?.terminate();
-                worker = null;
+                dropWorker();
                 failAll();
             };
         }
@@ -144,7 +128,7 @@ export function useImageQuantize(options?: ImageQuantizeOptions) {
     function postToWorker(request: QuantizeWorkerRequest): Promise<QuantizeOutcome> {
         return new Promise<QuantizeOutcome>((resolve) => {
             pending.set(request.id, resolve);
-            getWorker().postMessage(request, [request.pixels]);
+            getWorker().postMessage(request);
         });
     }
 
@@ -161,21 +145,17 @@ export function useImageQuantize(options?: ImageQuantizeOptions) {
         error.value = null;
         isProcessing.value = true;
 
-        const decoded = await imageFileToPixels(file);
-        if (id !== latest) return { kind: "superseded" };
-        if (!decoded) return apply(id, fail("decode"));
+        // The worker answers only the latest request, so an earlier one ends here.
+        for (const earlier of [...pending.keys()]) settle(earlier, { kind: "superseded" });
 
-        const { pixels, width, height } = decoded;
-        // R-30 (X.W7.g3): the decoded buffer is this call's own and discardable,
-        // so it is TRANSFERRED as-is — zero-copy, as the seam's docblocks state.
-        // `ImageData.data` owns its whole buffer (offset 0, exact length).
-        const outcome = await postToWorker({
+        const sent = file === held && worker ? undefined : file;
+        const answer = postToWorker({
             id,
-            pixels: pixels.buffer,
-            width,
-            height,
+            file: sent,
             options: buildOptions(k, chromaWeight),
-        } satisfies QuantizeWorkerRequest);
+        });
+        held = file;
+        const outcome = await answer;
         return apply(id, outcome);
     }
 
@@ -188,8 +168,7 @@ export function useImageQuantize(options?: ImageQuantizeOptions) {
     // X.W7.g3 (EY-12): the quantizer lives at the SESSION's altitude, above any
     // one mount, so the session's holder binds this to its lifecycle.
     function releaseWorker() {
-        worker?.terminate();
-        worker = null;
+        dropWorker();
         for (const id of [...pending.keys()]) settle(id, { kind: "superseded" });
         if (isProcessing.value) {
             latest += 1;

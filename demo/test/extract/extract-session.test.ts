@@ -6,18 +6,18 @@
  *     overlay instead of destroying them.
  *   · EY-23 / R-24 — the preview is an object URL of the user's own File (no
  *     base64 re-encode), revoked when a later file replaces it.
- *   · R-30 — the decoded pixel buffer is TRANSFERRED to the worker, not copied.
+ *   · R-30 — the page never decodes: the picture is sent to the worker once,
+ *     and a later change of the options sends only the options.
  *
- * Stubs sit only at the platform boundary jsdom lacks: the decoder
- * (`createImageBitmap` / `OffscreenCanvas`), the object-URL registry, and the
- * worker (an in-thread echo of the real message contract).
+ * Stubs sit only at the platform boundary jsdom lacks: the object-URL registry
+ * and the worker (an in-thread echo of the real message contract).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 
 const worker = vi.hoisted(() => ({
-    transfers: [] as ArrayBuffer[][],
+    requests: [] as { id: number; file?: Blob; options?: unknown }[],
     /** The result palette the echo returns (null = the one-colour default). */
     palette: null as { color: unknown; population: number }[] | null,
 }));
@@ -26,8 +26,8 @@ vi.mock("../../workbenches/extract/quantize-worker?worker", () => ({
     default: class {
         onmessage: ((e: MessageEvent) => void) | null = null;
         onerror: (() => void) | null = null;
-        postMessage(req: { id: number }, transfer: ArrayBuffer[]) {
-            worker.transfers.push(transfer);
+        postMessage(req: { id: number; file?: Blob; options?: unknown }) {
+            worker.requests.push(req);
             const color = { space: "oklch", channels: [0.6, 0.1, 30], alpha: 1 };
             queueMicrotask(() =>
                 this.onmessage?.({
@@ -39,12 +39,11 @@ vi.mock("../../workbenches/extract/quantize-worker?worker", () => ({
     },
 }));
 
-const decodedBuffers: ArrayBuffer[] = [];
 const urls = { minted: [] as string[], revoked: [] as string[] };
 
 beforeEach(() => {
     vi.resetModules();
-    worker.transfers = [];
+    worker.requests = [];
     worker.palette = null;
     urls.minted = [];
     urls.revoked = [];
@@ -55,27 +54,10 @@ beforeEach(() => {
         return u;
     });
     URL.revokeObjectURL = vi.fn((u: string) => void urls.revoked.push(u));
-    const data = new Uint8ClampedArray(16).fill(200);
-    vi.stubGlobal("createImageBitmap", async () => ({ width: 2, height: 2, close() {} }));
-    vi.stubGlobal(
-        "OffscreenCanvas",
-        class {
-            constructor(
-                public width: number,
-                public height: number,
-            ) {}
-            getContext() {
-                return {
-                    drawImage() {},
-                    getImageData: () => {
-                        const d = new Uint8ClampedArray(data);
-                        decodedBuffers.push(d.buffer);
-                        return { data: d };
-                    },
-                };
-            }
-        },
-    );
+    // The page has no part in the decode.
+    vi.stubGlobal("createImageBitmap", async () => {
+        throw new Error("the page decoded the picture");
+    });
 });
 
 afterEach(() => {
@@ -136,16 +118,24 @@ describe("extract session", () => {
         expect(get().previewUrl.value).toBe(urls.minted[1]);
     });
 
-    it("R-30: the decoded buffer is transferred, never copied first", async () => {
+    it("R-30: a picture is sent once; a slider change sends only its options", async () => {
         const { Host, get } = await holder();
-        mount(Host);
-        await get().onFile(png());
+        const first = mount(Host);
+        const a = png();
+        await get().onFile(a);
+        get().onReset();
         await flushPromises();
-        expect(worker.transfers).toHaveLength(1);
-        const [buffer] = worker.transfers[0]!;
-        // a transferred buffer is the decoder's own: 2×2×4 bytes, the same object
-        expect(buffer!.byteLength).toBe(16);
-        expect(buffer).toBe(decodedBuffers.at(-1));
+        expect(worker.requests.map((r) => r.file)).toEqual([a, undefined]);
+        expect(worker.requests[1]!.options).toEqual({ k: 5, chromaWeight: 0.5 });
+
+        // another picture is sent, and so is the same one to a new worker
+        const b = png();
+        await get().onFile(b);
+        first.unmount();
+        mount(Host);
+        get().onReset();
+        await flushPromises();
+        expect(worker.requests.slice(2).map((r) => r.file)).toEqual([b, b]);
     });
 
     it("EC-10: the k rail paints the returned palette as hard bands, and reads null before a run", async () => {
