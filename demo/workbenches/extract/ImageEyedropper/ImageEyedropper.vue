@@ -20,7 +20,7 @@
            always present, quiet until a pick is held: at the bar's end when the
            dialog is wide, in a foot under the thumb when it is narrow (a phone,
            or a portrait photo on a desk). -->
-    <Dialog :open="open" @update:open="(next) => { if (!next) emit('close'); }">
+    <Dialog :open="open" :origin="opener" @update:open="(next) => { if (!next) emit('close'); }">
         <DialogContent
             surface="glass"
             dismiss="deliberate"
@@ -148,6 +148,7 @@ import { useLoupeCanvas } from "./composables/useLoupeCanvas";
 import { LOUPE_SIZE } from "./constants";
 import { lensPlacement, rollSideFor } from "./lensPlacement";
 import { formatCssCaption } from "../../../color-session/format-color";
+import { useOpener } from "../../../shared/useOpener";
 import { useFrameCoalesce } from "../../../color-session/useAtmosphereFrameCoalesce";
 
 const { open = true, imageUrl, colorSpace = "hex", aspect = null } = defineProps<{
@@ -167,6 +168,8 @@ const emit = defineEmits<{
     pick: [cssColor: string];
     addToPalette: [cssColor: string];
 }>();
+
+const opener = useOpener(() => open);
 
 /** The lens canvas's backing size: 2x the lens, for a crisp reticle field. */
 const LENS_BACKING = LOUPE_SIZE * 2;

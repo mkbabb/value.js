@@ -197,7 +197,7 @@
         <!-- X.W7.e (G14): the tag delete is an unbounded cross-collection write —
              confirmed first. The deliberate rung (Esc · outside, no ✕) is the
              `dismiss="deliberate"` rung (glass 10.1.0, X-W7L). -->
-        <Dialog v-model:open="confirmOpen">
+        <Dialog v-model:open="confirmOpen" :origin="confirmOpener">
             <DialogContent surface="glass" dismiss="deliberate">
                 <DialogHeader>
                     <DialogTitle class="font-display font-medium">Delete tag?</DialogTitle>
@@ -234,6 +234,7 @@ import { Label } from "@mkbabb/glass-ui/label";
 import { Skeleton } from "@mkbabb/glass-ui";
 import { Plus, RefreshCw, Trash2, X } from "@lucide/vue";
 import EmptyState from "../../../shared/ui/EmptyState.vue";
+import { useOpener } from "../../../shared/useOpener";
 import ActionFeedback from "../../../shared/ui/ActionFeedback.vue";
 import { ADMIN_PORT_KEY } from "../../usePalettePorts";
 
@@ -263,6 +264,7 @@ onActivated(() => left && tagsApi.loadTags());
 // the leave transition; the act is held separately, TAKEN (cleared) before it
 // runs, and released on any dismissal — one acceptance, exactly one request.
 const confirmOpen = ref(false);
+const confirmOpener = useOpener(confirmOpen);
 const confirmTag = ref("");
 const confirmAct = shallowRef<(() => void) | null>(null);
 watch(

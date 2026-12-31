@@ -1,5 +1,5 @@
 <template>
-    <Dialog :open="open" @update:open="$emit('update:open', $event)">
+    <Dialog :open="open" :origin="opener" @update:open="$emit('update:open', $event)">
         <!-- X.W12U.s2 · UIA-V-327 · V-328 · V-330: the palette dialogs' confirm
              idiom — the glass surface, one dismiss (Cancel, Esc, outside; no ✕),
              locked while the report is in flight; `scroll` caps it to the
@@ -82,6 +82,7 @@ import {
 import { Button } from "@mkbabb/glass-ui/button";
 import { RadioGroup, RadioGroupItem } from "@mkbabb/glass-ui/radio-group";
 import { Textarea } from "@mkbabb/glass-ui/textarea";
+import { useOpener } from "../../../shared/useOpener";
 
 // UIA-V-580: the dead `paletteSlug` prop is gone — the host owns the request.
 const { open, paletteName, pending = false, error = null } = defineProps<{
@@ -99,6 +100,8 @@ const emit = defineEmits<{
     /** The dialog's leave has finished: its content is gone. */
     closed: [];
 }>();
+
+const opener = useOpener(() => open);
 
 const reasons = [
     { value: "inappropriate", label: "Inappropriate content" },

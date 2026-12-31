@@ -192,7 +192,7 @@
              is confirmed before the command leaves the panel. The deliberate rung
              (Esc · outside, no ✕) is the `dismiss="deliberate"` rung
              (glass 10.1.0, X-W7L). -->
-        <Dialog v-model:open="confirmOpen">
+        <Dialog v-model:open="confirmOpen" :origin="confirmOpener">
             <DialogContent surface="glass" dismiss="deliberate">
                 <DialogHeader>
                     <DialogTitle class="font-display font-medium">{{ confirmRequest?.title }}</DialogTitle>
@@ -233,6 +233,7 @@ import type { ProposedColorName } from "../../../color-session/color-names";
 import { formatCssCaption } from "../../../color-session/format-color";
 import AdminListItem from "./AdminListItem.vue";
 import EmptyState from "../../../shared/ui/EmptyState.vue";
+import { useOpener } from "../../../shared/useOpener";
 import AdminListSkeleton from "./AdminListSkeleton.vue";
 import PaginationBar from "./PaginationBar.vue";
 import type { Pager } from "../../usePager";
@@ -295,6 +296,7 @@ interface ConfirmRequest {
     icon: Component;
 }
 const confirmOpen = ref(false);
+const confirmOpener = useOpener(confirmOpen);
 const confirmRequest = shallowRef<ConfirmRequest | null>(null);
 const confirmAct = shallowRef<(() => void) | null>(null);
 watch(

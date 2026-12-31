@@ -265,7 +265,7 @@
         <!-- Confirmation dialog (Glass 7: ConfirmDialog folded onto the Dialog family).
              X.W7.e (G14 · A-3): the deliberate rung — Esc · outside, no ✕ — the
              `dismiss="deliberate"` rung (glass 10.1.0, X-W7L). -->
-        <Dialog v-model:open="confirmOpen">
+        <Dialog v-model:open="confirmOpen" :origin="confirmOpener">
             <DialogContent surface="glass" dismiss="deliberate">
                 <DialogHeader>
                     <DialogTitle class="font-display font-medium">{{ confirmTitle }}</DialogTitle>
@@ -317,6 +317,7 @@ import { ADMIN_PORT_KEY } from "../../usePalettePorts";
 import PaletteSpecimen from "../../../shared/ui/PaletteSpecimen.vue";
 import ActionFeedback from "../../../shared/ui/ActionFeedback.vue";
 import EmptyState from "../../../shared/ui/EmptyState.vue";
+import { useOpener } from "../../../shared/useOpener";
 import AdminListSkeleton from "./AdminListSkeleton.vue";
 import PaginationBar from "./PaginationBar.vue";
 
@@ -364,6 +365,7 @@ function slugTail(slug: string): string {
 
 // Confirmation dialog state
 const confirmOpen = ref(false);
+const confirmOpener = useOpener(confirmOpen);
 const confirmTitle = ref("");
 const confirmDescription = ref("");
 const confirmSlug = ref<string | null>(null);
