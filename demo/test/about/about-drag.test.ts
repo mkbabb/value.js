@@ -93,6 +93,11 @@ const printed = (css: string) => {
     el.style.color = css;
     return el.style.color;
 };
+/** The label's first lines in sight, everything below them out of it. */
+const labelTop = (label: Element) => {
+    for (const w of [...watched])
+        for (const el of w.targets) w.report([{ isIntersecting: el === label || el.contains(label), target: el }]);
+};
 const ink = (w: Awaited<ReturnType<typeof about>>["wrapper"]) =>
     (w.find('[data-o18="component-name"]').element as HTMLElement).style.color;
 const road = (w: Awaited<ReturnType<typeof about>>["wrapper"]) => w.find("[data-road]").text();
@@ -115,6 +120,17 @@ describe("About · a drag it cannot be seen behind", () => {
         expect(road(wrapper)).not.toBe(before);
         expect(road(wrapper)).toContain("135");
         expect(ink(wrapper)).toBe(printed(pipeline.cssColorOpaque.value));
+        wrapper.unmount();
+    });
+
+    it("the label's first lines in sight do not count for its channels", async () => {
+        const { wrapper, live, step, take } = await about();
+        labelTop(wrapper.find(".nutrition-label").element);
+        live.value = true;
+        await nextTick();
+        take();
+        for (let i = 0; i < 5; i++) await step(i);
+        expect(take().length).toBe(0);
         wrapper.unmount();
     });
 

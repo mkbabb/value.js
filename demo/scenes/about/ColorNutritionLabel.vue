@@ -18,7 +18,7 @@
          and industry lists and the "Conversion graph" are gone: the graph drew
          roads the library never takes, and the roads now come from the
          library itself, in "Step by step" below the label. -->
-    <div ref="root" class="nutrition-label w-full relative" :data-space-facts="space">
+    <div class="nutrition-label w-full relative" :data-space-facts="space">
         <p class="nl-lede nl-read" data-fact="definition">
             <bdi>{{ currentColorSpaceInfo.definition }}</bdi>
         </p>
@@ -41,6 +41,7 @@
             <!-- One column per channel of THIS space (`--channel-count`), never
                  an unconditional three. -->
             <dl
+                ref="channels"
                 class="nl-components nl-read"
                 :style="{ '--channel-count': String(Object.keys(formattedRange).length) }"
             >
@@ -93,8 +94,10 @@ const { space } = defineProps<{ space: DisplayColorSpace }>();
 //   of a drag (o1110 D2).
 //   Out of sight it holds through a drag, as the road below it does: written on
 //   the channel names every frame, it restyled them under the picker of a phone.
-const root = useTemplateRef<HTMLElement>("root");
-const { shown: componentInk } = useHeldOffScreen(inject(SAFE_ACCENT_KEY)!, root, () => space);
+//   Watched on the channels themselves: the label's first lines can stand in
+//   sight under the picker while its channels do not.
+const channels = useTemplateRef<HTMLElement>("channels");
+const { shown: componentInk } = useHeldOffScreen(inject(SAFE_ACCENT_KEY)!, channels, () => space);
 // X.W11.p4c (§0gl.12's law): the ink probes the live surface in the visitor's
 // scheme, so it is written after mount; the hydrated first view reads the
 // plate's certified ink, which is what the prerendered shell painted.
