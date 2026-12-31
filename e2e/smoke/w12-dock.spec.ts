@@ -120,15 +120,12 @@ test.describe("X.W12.e — the dock sits on glass's primitives", () => {
         const readings: PillReading[] = [];
         for (const name of ["Login", "@mbabb"]) {
             const pill = dockButton(page, name);
-            // The pills are read on the open dock, as a user reaches them:
-            // glass folds the unhovered desk dock 3.6 s after mount or after
-            // the pointer leaves it, and a fold landing just after rest hid
-            // Login under the hover below (the hover then waited out the test).
-            // expandDock opens a folded dock and rests the pointer on it; the
-            // rest plate is still read with the pointer away, inside that 3.6 s.
+            // The pills are read on the open dock, as a user reaches them: glass
+            // (11.4) folds a dock 0.4 s after a short visit, so the pointer stays.
+            // expandDock rests it on the dock's own padding, where no control is
+            // hovered, and the rest plate is read there.
             await expandDock(page);
             await expect(pill).toBeVisible();
-            await page.mouse.move(2, 2);
             await page.waitForTimeout(400);
             const base = await readPill(page, pill, name);
             // the dock may still settle its own geometry under the pointer
@@ -272,6 +269,7 @@ test.describe("X.W12.e — the dock sits on glass's primitives", () => {
             // stage opens it and `before` names the actions face the switch
             // leaves and returns to. The switch itself is the input tap.
             stage: async (p) => {
+                await expandDock(p);
                 await dockButton(p, "Toggle action bar").click();
                 await dockButton(p, "Back").waitFor({ timeout: 10_000 });
                 await dockAtRest(p);
@@ -291,7 +289,10 @@ test.describe("X.W12.e — the dock sits on glass's primitives", () => {
             width: 1440,
             height: 900,
             hash: "#/",
-            enter: (p) => dockButton(p, "Toggle action bar").click(),
+            enter: async (p) => {
+                await expandDock(p);
+                await dockButton(p, "Toggle action bar").click();
+            },
             entered: (p) => dockButton(p, "Back"),
             leave: (p) => dockButton(p, "Back").click(),
         },
@@ -300,7 +301,10 @@ test.describe("X.W12.e — the dock sits on glass's primitives", () => {
             width: 1440,
             height: 900,
             hash: "#/",
-            enter: (p) => dockButton(p, "Login").click(),
+            enter: async (p) => {
+                await expandDock(p);
+                await dockButton(p, "Login").click();
+            },
             entered: (p) => dockButton(p, "Cancel"),
             leave: (p) => dockButton(p, "Cancel").click(),
         },

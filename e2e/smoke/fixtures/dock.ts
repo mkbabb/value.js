@@ -137,11 +137,10 @@ export async function expandDock(page: Page): Promise<void> {
         // wait for `[data-morphing]` to clear so the controls inside are at rest.
         await dockSettled(page);
     }
-    // X-W12U .q2 (X-W7L C-DOCK-IDLE, glass 9.0.0+ at X.W7L.m `c8a4959dd`): an
-    // UNHOVERED, unheld desktop dock idles shut `DOCK_COLLAPSE_DELAY_MS`
-    // (3600 ms) after its last release, so an expanded dock could collapse
-    // between this call and the caller's click (r1: o14 ×3 read
-    // "Select view … element is not visible" with the pill collapsed). A
+    // An unheld desk dock folds once the pointer is off it: glass (11.4) waits
+    // half the time the pointer spent there, 0.4 to 6 s, or 6 s where no pointer
+    // has reached it. So an open dock could fold between this call and the
+    // caller's click (o14 read "Select view … element is not visible"). A
     // user reaching for a dock control has the pointer ON the dock, which is
     // what holds it open: rest the pointer on the plate's own inline-start
     // padding (no control sits there, so no control's hover state is armed).

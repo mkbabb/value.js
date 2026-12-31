@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { dockSettled } from "./fixtures/dock";
+import { dockSettled, expandDock } from "./fixtures/dock";
 
 /**
  * O60 E, on a desk (1440, mouse): a key on the colour field is the person
@@ -21,13 +21,9 @@ test.beforeEach(({}, testInfo) => {
 async function openColourField(page: Page) {
     await page.goto("/#/?color=brown", { waitUntil: "load" });
     await expect(page.locator(".glass-dock").first()).toBeVisible({ timeout: 60_000 });
-    await dockSettled(page);
-    // At 1440 the idle dock folds into its seal; a press opens it.
-    const seal = page.locator(".glass-dock.collapsed");
-    if (await seal.count()) {
-        await seal.first().click();
-        await dockSettled(page);
-    }
+    // At 1440 the idle dock folds into its seal; expandDock opens it and rests
+    // the pointer on it, which holds it open.
+    await expandDock(page);
     const open = page.getByRole("button", { name: "Open color input" }).first();
     if (!(await open.isVisible())) {
         await page.getByRole("button", { name: "Toggle action bar" }).first().click();
