@@ -41,11 +41,10 @@ import type { BlobConfig } from "@mkbabb/glass-ui/blob";
 import { BLOB_CONFIG_DEFAULTS } from "@mkbabb/glass-ui/blob-config";
 import { cssToOklch, deriveBlobPalette, oklchStopToHex } from "@mkbabb/glass-ui/color";
 import type { OklchStop } from "@mkbabb/glass-ui/color";
-import { useGlobalDark } from "@mkbabb/glass-ui/dark";
 import { clamp } from "@mkbabb/value.js/math";
 import { COLOR_MODEL_KEY, INK_AMBIENT_KEY } from "../../color-session/keys";
 import { SOFTWARE_RASTER_KEY } from "../../scenes/atmosphere/aurora-atoms";
-import { resolveSurfaceLightnessLive } from "../../color-session/useContrastSafeColor";
+import { resolveSurfaceLightnessLive, useInkScheme } from "../../color-session/useContrastSafeColor";
 
 // Thin consumer of glass-ui's Blob (the demo half of W6-4 — consume/config/
 // placement ONLY; the engine is the producer's, genesis brief §3.0). The
@@ -106,7 +105,7 @@ const heroStops = shallowRef<string[]>([...appBlobConfig.color.paletteStops]);
 // `lightnessFloor` knob replaces this at the W7 adopt (BOOKED — the bracket
 // is its sizing spec).
 const INK_FLOOR = 0.15;
-const { isDark } = useGlobalDark();
+const isDark = useInkScheme();
 const inkAmbient = inject(INK_AMBIENT_KEY, null);
 
 function floorStops(stops: OklchStop[]): OklchStop[] {

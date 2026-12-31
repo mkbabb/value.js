@@ -13,8 +13,9 @@
  *  - each token resolves to its scheme's arm of the cascade's `light-dark()`;
  *  - the destructive ink certifies the cascade's red, whichever token is
  *    asked first;
- *  - a scheme flip (the caller's `dark`, or the root `.dark` class) drops the
- *    memo, so both tokens re-resolve to the other arm;
+ *  - a scheme flip (the caller's `dark`, or the root `.dark` class) re-resolves
+ *    both tokens to the other arm (the inks follow the flip in its own flush,
+ *    once the class is on: `useInkScheme`);
  *  - a token the cascade has not painted yet is never memoised, alone or as
  *    the batched neighbour of another token's read: its own later ask reads
  *    the cascade it then finds;
@@ -25,7 +26,7 @@
  * observed as the colour `certifyAccentInk` is handed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { computed, createApp, defineComponent, h, ref } from "vue";
+import { computed, createApp, defineComponent, h, nextTick, ref } from "vue";
 
 const seen = vi.hoisted(() => ({ certified: [] as string[] }));
 const isDark = ref(false);
@@ -143,10 +144,12 @@ describe("scheme tokens (X.W11.lck, §0gy.8: the .cut read, same values and inva
         expect(m.red()).toBe("#c42020");
         document.documentElement.classList.add("dark");
         isDark.value = true;
+        await nextTick();
         expect(mod.goldIdentityCss(true)).toBe("#e8c547");
         expect(m.red()).toBe("#ff6b6b");
         document.documentElement.classList.remove("dark");
         isDark.value = false;
+        await nextTick();
         expect(m.red()).toBe("#c42020");
         expect(mod.goldIdentityCss(false)).toBe("#a07a10");
         m.unmount();

@@ -1,10 +1,9 @@
-import { useGlobalDark } from "@mkbabb/glass-ui/dark";
 import { computed, inject } from "vue";
 import { convertColor } from "@mkbabb/value.js/color";
 import { parseCssColor } from "@mkbabb/value.js/css";
 import { INK_AMBIENT_KEY } from "../../../../color-session/keys";
 import { certifyAccentInk } from "../../../../color-session/ink";
-import { resolveSurfaceLightnessLive } from "../../../../color-session/useContrastSafeColor";
+import { resolveSurfaceLightnessLive, useInkScheme } from "../../../../color-session/useContrastSafeColor";
 
 /**
  * Computes CSS custom properties for heading colors derived from the given CSS color.
@@ -15,7 +14,7 @@ export function useMarkdownColors(cssColor: () => string | undefined) {
     // instance App.vue constructs). S.W4-8 retired this composable's private
     // vueuse useDark: parallel stores raced the initial scheme resolution
     // (design-docs-about P2-5's observed wrong-theme paint).
-    const { isDark } = useGlobalDark();
+    const isDark = useInkScheme();
 
     // D6 (T.W3-5 / h-wave-w2-w3 S1): this composable carried a local
     // BG_LIGHTNESS shadow-duplicate of the retired constants — the "every

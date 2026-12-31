@@ -40,7 +40,6 @@
 
 import { computed, watch } from "vue";
 import type { ComputedRef, Ref } from "vue";
-import { useGlobalDark } from "@mkbabb/glass-ui/dark";
 
 import type { PaneConfig } from "../../../shell/viewSchema";
 import {
@@ -52,6 +51,7 @@ import {
     bumpProbeEpochOnMount,
     goldIdentityCss,
     resolveSurfaceLightnessLive,
+    useInkScheme,
 } from "../../../color-session/useContrastSafeColor";
 import {
     certifyAccentInk,
@@ -98,7 +98,7 @@ export function useViewAccents(options: UseViewAccentsOptions) {
         derivedLightness,
         certifyInks = (start) => start(),
     } = options;
-    const { isDark } = useGlobalDark();
+    const isDark = useInkScheme();
 
     // T.W8 · WR-8 — the ramp writer folds the ink.ts LIVE surface probe into
     // its own computeds (the ConsoleRail idiom, `useContrastSafeColor` doc):

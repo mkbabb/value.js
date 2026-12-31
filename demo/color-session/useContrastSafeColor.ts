@@ -1,9 +1,13 @@
 import {
     computed,
+    effectScope,
     getCurrentInstance,
+    getCurrentScope,
     inject,
     onMounted,
+    onScopeDispose,
     ref,
+    watch,
     type ComputedRef,
     type Ref,
 } from "vue";
@@ -109,6 +113,56 @@ export function bumpProbeEpochOnMount(): void {
             probeMissed = false;
             probeEpoch.value++;
         });
+}
+
+// --- THE SCHEME THE INKS READ -----------------------------------------------
+//
+// `isDark` turns before the root's `.dark` class does (the class is written
+// after the renders the flip starts). An ink certified in between was solved for
+// the new scheme on the old scheme's plates, and each later read landed after
+// other inks' root writes, so a flip restyled the whole document several times
+// in one task (506 of 529 ms on a throttled phone). `inkScheme` turns once the
+// class is on and every ground the inks stand on has been read, in one pass
+// with no write between the reads; the inks then certify and write together,
+// still before the flip's first paint.
+
+/** Reads a mounted ground for the scheme now on the root (the dock band's). */
+const groundReaders = new Set<(dark: boolean) => void>();
+
+/** Every ground the inks stand on, read in one pass. */
+function readGrounds(dark: boolean): void {
+    const veilAsked = [...liveTintCache.keys()].some((key) => key.startsWith("veil|"));
+    readTokenTiers();
+    if (veilAsked) resolveLiveTintCached("veil");
+    schemeTokenCss(SCHEME_TOKENS[0]!, dark, "");
+    for (const read of groundReaders) read(dark);
+}
+
+let inkScheme: Readonly<Ref<boolean>> | null = null;
+/** The colour scheme as the painted grounds have it: what an ink certifies in. */
+export function useInkScheme(): Readonly<Ref<boolean>> {
+    if (inkScheme) return inkScheme;
+    const { isDark } = useGlobalDark();
+    const settled = ref(isDark.value);
+    // Detached: the first caller may be a pane that leaves.
+    effectScope(true).run(() => {
+        watch(
+            isDark,
+            (dark) => {
+                readGrounds(dark);
+                settled.value = dark;
+            },
+            { flush: "post" },
+        );
+    });
+    // A setting that repaints the plates themselves re-drives every live read.
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+        for (const query of ["(prefers-contrast: more)", "(prefers-reduced-transparency: reduce)"]) {
+            window.matchMedia(query).addEventListener?.("change", () => probeEpoch.value++);
+        }
+    }
+    inkScheme = settled;
+    return settled;
 }
 
 /**
@@ -303,56 +357,58 @@ function resolveVeilTint(): SurfaceTint | undefined {
  * the boot writer's per-frame root `setProperty` writes — a forced style
  * recalc EVERY drag frame (the §6.2 frame budgets are the gate this
  * protects). Validity is stamped from DOM truth (the root `.dark` class at
- * probe time), so a probe that raced a scheme flip self-corrects on the next
- * reactive recompute — same self-healing as the uncached read, ~zero cost.
+ * probe time), and each scheme keeps its own entry: a flip back to a scheme
+ * already measured reads nothing, so it restyles the document once.
  */
 interface TintCacheEntry {
-    darkClass: boolean;
     epoch: number;
     tint: SurfaceTint | undefined;
     /** The entry was filled for a sibling tier and no caller has read it yet. */
     unread?: boolean;
 }
-const liveTintCache = new Map<LiveLayer, TintCacheEntry>();
-function resolveLiveTintCached(surface: LiveLayer): SurfaceTint | undefined {
-    if (typeof document === "undefined" || surface === "page") return undefined;
-    const darkClass = document.documentElement.classList.contains("dark");
+/** Keyed by `tintKey`: the layer, and the scheme class it was read under. */
+const liveTintCache = new Map<string, TintCacheEntry>();
+const tintKey = (surface: LiveLayer) =>
+    `${surface}|${document.documentElement.classList.contains("dark")}`;
+
+/** Read every token tier not yet measured under this scheme, in one pass. */
+function readTokenTiers(): void {
+    if (typeof document === "undefined") return;
     const epoch = probeEpoch.value;
-    const hit = liveTintCache.get(surface);
-    if (hit && hit.darkClass === darkClass && hit.epoch === epoch) {
-        if (hit.unread) {
-            hit.unread = false;
-            if (hit.tint === undefined) probeMissed = true;
-        }
-        return hit.tint;
-    }
-    if (surface === "veil") {
-        const tint = resolveVeilTint();
-        if (tint === undefined) probeMissed = true;
-        liveTintCache.set(surface, { darkClass, epoch, tint });
-        return tint;
-    }
-    // X.W11.p4e N-I1 (COHESION §0gt.2): ONE live referent read per ink region.
-    // A region certifies a run of inks across the token tiers (the root inks:
-    // resting, floating, modal over its scrim), and stamps a root token
-    // between each, so a tier read on first use landed after the previous
-    // ink's write and forced a whole-document style recalc of its own (the
-    // `.p4d` profile: 102 of the region's 189 ms). The first miss now reads
-    // every token tier in one pass, with no write between the reads, and
-    // caches them together under the same scheme/epoch stamp: one recalc per
-    // region. A sibling tier's entry counts as a miss on its first read when
-    // it measured nothing, exactly as its own read would have.
+    const due = TOKEN_TIERS.filter((tier) => liveTintCache.get(tintKey(tier))?.epoch !== epoch);
     // Every probe exists before the first read: a probe inserted between two
     // reads would dirty the style the first one resolved.
-    for (const tier of TOKEN_TIERS) tokenProbeEl(TIER_BG_TOKEN[tier]!);
-    let tint: SurfaceTint | undefined;
-    for (const tier of TOKEN_TIERS) {
-        const read = resolveTokenTint(tier);
-        if (tier === surface) tint = read;
-        liveTintCache.set(tier, { darkClass, epoch, tint: read, unread: tier !== surface });
+    for (const tier of due) tokenProbeEl(TIER_BG_TOKEN[tier]!);
+    for (const tier of due) {
+        liveTintCache.set(tintKey(tier), { epoch, tint: resolveTokenTint(tier), unread: true });
     }
-    if (tint === undefined) probeMissed = true;
-    return tint;
+}
+
+function resolveLiveTintCached(surface: LiveLayer): SurfaceTint | undefined {
+    if (typeof document === "undefined" || surface === "page") return undefined;
+    const epoch = probeEpoch.value;
+    const key = tintKey(surface);
+    if (liveTintCache.get(key)?.epoch !== epoch) {
+        if (surface === "veil") {
+            liveTintCache.set(key, { epoch, tint: resolveVeilTint(), unread: true });
+        } else {
+            // X.W11.p4e N-I1 (COHESION §0gt.2): ONE live referent read per ink
+            // region. A region certifies a run of inks across the token tiers
+            // (the root inks: resting, floating, modal over its scrim), and
+            // stamps a root token between each, so a tier read on first use
+            // landed after the previous ink's write and forced a whole-document
+            // style recalc of its own (the `.p4d` profile: 102 of the region's
+            // 189 ms). The first miss reads every token tier together.
+            readTokenTiers();
+        }
+    }
+    const entry = liveTintCache.get(key)!;
+    // A layer that measured nothing is a miss on its own first read.
+    if (entry.unread) {
+        entry.unread = false;
+        if (entry.tint === undefined) probeMissed = true;
+    }
+    return entry.tint;
 }
 
 /**
@@ -472,7 +528,7 @@ export function useContrastSafeColor(
     plateReferent: ComputedRef<number> = ambientLightness,
     colourLive: Readonly<Ref<boolean>> = ref(false),
 ) {
-    const { isDark } = useGlobalDark();
+    const isDark = useInkScheme();
     bumpProbeEpochOnMount();
     // X.W11.n2 (COHESION §0gy.5, SS8-0363): `prefers-contrast: more` certifies
     // the neutral plate pairs (resting, floating, modal) at the guard's
@@ -674,8 +730,8 @@ export function goldIdentityCss(dark: boolean): string {
  *  computeds, so an unmemoised read ran `getComputedStyle` once per colour
  *  frame, after that frame's root `setProperty` writes, forcing a full style
  *  recalc (839 ms of `getPropertyValue` over one drag). The cascade is read
- *  once per token per scheme, the tint cache's idiom above: the memo is
- *  dropped when the scheme flips, stamped from DOM truth (the root `.dark`
+ *  once per token per scheme, the tint cache's idiom above: each scheme
+ *  keeps its own reads, stamped from DOM truth (the root `.dark`
  *  class) as well as the caller's `dark`, so a read that raced the class flip
  *  self-corrects, and by the probe epoch, so a pre-mount read re-drives. An
  *  empty read (no cascade mounted yet) is not memoised. */
@@ -687,22 +743,22 @@ const schemeTokenMemo = new Map<string, string>();
  *  (26 ms at 4×, `close/evidence/browser/cut-2026-10-30/`). One read serves both,
  *  with the same values and the same invalidation. */
 const SCHEME_TOKENS = ["--color-gold", "--destructive"];
-let schemeTokenStamp = "";
+let schemeTokenEpoch = -1;
 function schemeTokenCss(token: string, dark: boolean, fallback: string): string {
     if (typeof document === "undefined") return fallback;
-    const stamp = `${dark}|${document.documentElement.classList.contains("dark")}|${probeEpoch.value}`;
-    if (stamp !== schemeTokenStamp) {
+    if (schemeTokenEpoch !== probeEpoch.value) {
         schemeTokenMemo.clear();
-        schemeTokenStamp = stamp;
+        schemeTokenEpoch = probeEpoch.value;
     }
-    let live = schemeTokenMemo.get(token);
+    const scheme = `${dark}|${document.documentElement.classList.contains("dark")}|`;
+    let live = schemeTokenMemo.get(scheme + token);
     if (live === undefined) {
         const root = getComputedStyle(document.documentElement);
         for (const name of [token, ...SCHEME_TOKENS]) {
             const read = root.getPropertyValue(name).trim();
-            if (read) schemeTokenMemo.set(name, read);
+            if (read) schemeTokenMemo.set(scheme + name, read);
         }
-        live = schemeTokenMemo.get(token) ?? "";
+        live = schemeTokenMemo.get(scheme + token) ?? "";
         if (!live) probeMissed = true;
     }
     return lightDarkArm(live, dark) || fallback;
@@ -737,7 +793,7 @@ function lightDarkArm(css: string, dark: boolean): string {
  * by the boot writer); a missing provider is a wiring defect, surfaced loudly.
  */
 export function useSafeAccentFn(surface: InkSurface = "page") {
-    const { isDark } = useGlobalDark();
+    const isDark = useInkScheme();
     const ambient = inject(INK_AMBIENT_KEY)!;
     // §0gz.1: the resting rung's accent walks the hue-bounded maximin between
     // the ambient and the plate referent. A host with no atmosphere has only the ambient.
@@ -778,21 +834,29 @@ export function useSafeAccentFn(surface: InkSurface = "page") {
  * cache above).
  */
 export function useChromeAccentFn(host: Readonly<Ref<Element | null>>) {
-    const { isDark } = useGlobalDark();
+    const isDark = useInkScheme();
     const ambient = inject(INK_AMBIENT_KEY)!;
     // §0gx.2: the band's voice certifies on the field's maximin referent; the
     // identity hue keeps the ambient. A host with no atmosphere has only the ambient.
     const referent = inject(INK_PLATE_REFERENT_KEY, ambient);
     bumpProbeEpochOnMount();
 
-    let cached: { el: Element; dark: boolean; epoch: number; tint: SurfaceTint } | undefined;
+    const cached = new Map<boolean, { el: Element; epoch: number; tint: SurfaceTint }>();
     function bandTint(el: Element, dark: boolean): SurfaceTint {
         const epoch = probeEpoch.value;
-        if (cached?.el !== el || cached.dark !== dark || cached.epoch !== epoch) {
-            cached = { el, dark, epoch, tint: resolveDockPlateTint(el) };
+        let entry = cached.get(dark);
+        if (entry?.el !== el || entry.epoch !== epoch) {
+            entry = { el, epoch, tint: resolveDockPlateTint(el) };
+            cached.set(dark, entry);
         }
-        return cached.tint;
+        return entry.tint;
     }
+    // A flip reads this band with the inks' other grounds (`readGrounds`).
+    const readBand = (dark: boolean) => {
+        if (cached.size > 0 && host.value) bandTint(host.value, dark);
+    };
+    groundReaders.add(readBand);
+    if (getCurrentScope()) onScopeDispose(() => groundReaders.delete(readBand));
 
     function safeCss(css: string, floor?: number): string | undefined {
         const el = host.value;

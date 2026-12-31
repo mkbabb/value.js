@@ -26,8 +26,7 @@ import { usePopupMutex } from "../../shared/usePopupMutex";
 import { useDockAdminMode } from "./composables/useDockAdminMode";
 import { injectDockCommands } from "../useSceneActions";
 import { writeClipboard } from "@mkbabb/glass-ui/dom";
-import { useGlobalDark } from "@mkbabb/glass-ui/dark";
-import { goldIdentityCss, useChromeAccentFn } from "../../color-session/useContrastSafeColor";
+import { goldIdentityCss, useChromeAccentFn, useInkScheme } from "../../color-session/useContrastSafeColor";
 import { GRAPHICS_CONTRAST_FLOOR, seatInkFor, TEXT_CONTRAST_FLOOR } from "../../color-session/ink";
 import type { EditTarget } from "../../color-session/color-model";
 
@@ -179,7 +178,7 @@ const {
     identityCss: bandIdentityCss,
     plateCss: bandPlateCss,
 } = useChromeAccentFn(dockPlate);
-const { isDark } = useGlobalDark();
+const isDark = useInkScheme();
 // o1105-r2 perf: true while a drag drives the colour. The band's inks hold
 // through it (the band's ground is the field the drag moves; its referent
 // already holds, OD19-V3), so the controls' colour transitions are not

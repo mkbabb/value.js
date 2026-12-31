@@ -108,7 +108,6 @@ import {
     TooltipTrigger,
 } from "@mkbabb/glass-ui/tooltip";
 import { WatercolorDot } from "../../../shared/ui/watercolor-dot";
-import { useGlobalDark } from "@mkbabb/glass-ui/dark";
 import { contrastInkFor, resolveMutedInk } from "../../../color-session/ink";
 import {
     bumpProbeEpochOnMount,
@@ -116,6 +115,7 @@ import {
     resolveFloatingPairOver,
     resolvePaintCss,
     resolveSurfaceLightnessLive,
+    useInkScheme,
 } from "../../../color-session/useContrastSafeColor";
 import { colorSpaceInfo } from "../../../color-session/colorSpaceInfo";
 import type { DisplayColorSpace } from "../../../color-session/color-model";
@@ -144,7 +144,7 @@ const { currentColorSpace, currentColorRanges, cssColorOpaque, componentsSliders
 // the veil rung's live-probed quiet-α recipe composited over the resting
 // plate); hover/active lift to full ink. Hue keeps living where it is
 // honest — the ramps and the active dot.
-const { isDark } = useGlobalDark();
+const isDark = useInkScheme();
 const inkAmbient = inject(INK_AMBIENT_KEY, null);
 // The live-instrument consumer contract (T.W6.5-P): the rail folds the
 // surface referent into its own computed, so IT must register the mount-

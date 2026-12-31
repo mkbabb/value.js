@@ -55,7 +55,7 @@ import { useGlobalDark } from "@mkbabb/glass-ui/dark";
 import { plateInkDeparts } from "../../../color-session/ink";
 import { INK_AMBIENT_KEY, INK_PLATE_REFERENT_KEY, SAFE_ACCENT_KEY } from "../../../color-session/keys";
 import type { PaneConfig } from "../../../shell/useViewManager";
-import { useContrastSafeColor } from "../../../color-session/useContrastSafeColor";
+import { useContrastSafeColor, useInkScheme } from "../../../color-session/useContrastSafeColor";
 import { useHeldWhileLive, useSettle } from "../../../color-session/useAtmosphereFrameCoalesce";
 import { useViewAccents } from "./useViewAccents";
 import { useAtmosphere } from "./useAtmosphere";
@@ -215,7 +215,13 @@ export function useAtmosphereBoot(
         heldLightness.value = liveLightness.value;
         heldPlateReferent.value = livePlateReferent.value;
     };
+    // A scheme flip publishes with the inks' scheme, once the new plates have
+    // been read (`useInkScheme`), so no ink is certified, or written, twice.
+    const { isDark } = useGlobalDark();
+    const inkDark = useInkScheme();
+    watch(inkDark, () => settle(publishInkAmbient, true), { flush: "sync" });
     watch([liveLightness, livePlateReferent, atmosphereColor], (_, old) => {
+        if (isDark.value !== inkDark.value) return;
         const now = !old || atmosphereColor.value === old[2];
         // o1105-r2 perf: a pause inside a drag is not a settle.
         if (now || !colourLive.value) settle(publishInkAmbient, now);
@@ -261,7 +267,6 @@ export function useAtmosphereBoot(
         plateReferent,
         colourLive,
     );
-    const { isDark } = useGlobalDark();
     provide(SAFE_ACCENT_KEY, safeAccentCss);
     provide(INK_AMBIENT_KEY, derivedLightness);
     provide(INK_PLATE_REFERENT_KEY, plateReferent);
@@ -277,7 +282,7 @@ export function useAtmosphereBoot(
         // COHESION §0gv.6: the polarity that ink certified, which steers the
         // `--well-bg` lift (`foundation.css`) away from a departed ink.
         watch(
-            [plateInkCss, isDark],
+            [plateInkCss, inkDark],
             ([css, dark]) => {
                 document.documentElement.dataset.plateInk =
                     plateInkDeparts(css, dark) ? "departed" : "default";
