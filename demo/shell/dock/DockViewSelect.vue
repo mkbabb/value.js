@@ -8,6 +8,7 @@ import { computed, inject, shallowRef, watch } from "vue";
 import { SESSION_PORT_KEY } from "../../palettes";
 import { preloadView, warmViews } from "../usePaneRouter";
 import { afterPaint } from "../afterPaint";
+import { holdGround } from "../stillGround";
 import type { ViewEntry } from "./composables/useDockAdminMode";
 
 const {
@@ -79,8 +80,10 @@ const pm = inject(SESSION_PORT_KEY)!;
 // OD19-V5 — intent warm: opening the menu queues every option's pane chunks
 // (one at a time, in idle slices — `warmViews`), and an option's
 // pointerenter/focus starts its own NOW, so the commit no longer waits on a
-// cold chunk. Both are idempotent per pane.
+// cold chunk. Both are idempotent per pane. The background rests from here, so
+// it is still by the time a page is chosen (stillGround.ts).
 watch(open, (isOpen) => {
+    holdGround(isOpen ? null : undefined);
     if (isOpen) warmViews(viewEntries.map((entry) => entry.id));
 });
 

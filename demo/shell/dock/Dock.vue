@@ -19,6 +19,7 @@ import ApiStatusChip from "../../shared/ui/api-status/ApiStatusChip.vue";
 import { useMediaQuery } from "@vueuse/core";
 import { VIEW_MANAGER_KEY } from "../useViewManager";
 import { afterPaint } from "../afterPaint";
+import { preloadView } from "../usePaneRouter";
 import { SESSION_PORT_KEY } from "../../palettes";
 import { COLOR_MODEL_KEY, CSS_COLOR_KEY, SAFE_ACCENT_KEY } from "../../color-session/keys";
 import { useHeldWhileLive } from "../../color-session/useAtmosphereFrameCoalesce";
@@ -364,6 +365,7 @@ watch(
                         class="dock-home shrink-0"
                         aria-label="Home"
                         :aria-current="onHome ? 'page' : undefined"
+                        @pointerenter="preloadView('picker')"
                         @click="goHome"
                     >
                         <Home class="w-6 h-6" />

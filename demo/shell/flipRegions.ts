@@ -23,28 +23,33 @@
 // where it now lies, and its leaver is flung from where it was drawn (`pin`
 // below). The picker is the one card in motion; it paints above the deck
 // (`.pane-wrapper--stage` holds z 1, shell.css), so it slides off the new card
-// and uncovers it. The move takes the panel's 0.45 s times the tempo on a
-// symmetric ease (its own length, not `--spring-panel-settle`, which has read
-// 0.67 s, past OD19's window, in some glass releases): it starts and lands at rest
+// and uncovers it. The move takes 0.28 s times the tempo on a symmetric ease
+// (its own length, never a glass spring's settle): it starts and lands at rest
 // with no overshoot (a spring's overshoot carried a ~600 px reorder ~24 px into
 // the dock band, o1109c), and its peak speed is ~1.6x its mean (o1110 D3).
+//
+// ONE PASS PER PAGE CHANGE (owner, 2026-12-31: "transitions between pages is
+// slow and laggy"). A page change commits up to three times: the stage's pane,
+// the companion's, and the row's region set, which follows the stage. Each ran
+// its own pair of reads, so the page was laid out once per commit. Commits
+// that arrive before the read that ends the pass join it: the page is read
+// once before the first and once after the last.
 import { nextTick } from "vue";
 
-// the sine ease-in-out: peak speed pi/2 of the mean, so ~21 % of the travel in
-// any 60 ms of the panel clock (the move still lands inside OD19's 450 ms window)
+// the sine ease-in-out: peak speed pi/2 of the mean
 const EASE = "cubic-bezier(0.37, 0, 0.63, 1)";
 // A leaver that is swapped out mid-leave never reports its own end; past the
-// move (0.45 s) and any leave its pin is released regardless.
-const SETTLED_MS = 700;
+// move and any leave its pin is released regardless.
+const SETTLED_MS = 500;
 
 const travels = new WeakMap<HTMLElement, Animation>();
 const pins = new WeakMap<HTMLElement, { n: number; cards: HTMLElement[] }>();
 
 /** The move's length before the tempo. */
-const MOVE_MS = 450;
+const MOVE_MS = 280;
 
 let panelMs = 0;
-/** The move's clock in ms: 0.45 s times glass's tempo, read once. */
+/** The move's clock in ms: `MOVE_MS` times glass's tempo, read once. */
 function panelClock(el: Element): number {
     if (panelMs > 0) return panelMs;
     const tempo = parseFloat(getComputedStyle(el).getPropertyValue("--motion-tempo"));
@@ -78,11 +83,54 @@ function unpin(w: HTMLElement): void {
     for (const card of held.cards) card.style.removeProperty("translate");
 }
 
+/** The pass under way: what joins it is applied before its last read. */
+interface Pass {
+    container: HTMLElement;
+    join: (mutate: () => unknown) => void;
+    ended: Promise<void>;
+}
+let pass: Pass | null = null;
+
 export async function flipRegions(container: HTMLElement | null, mutate: () => unknown): Promise<void> {
     if (container === null || matchMedia("(prefers-reduced-motion: reduce)").matches) {
         await mutate();
         return;
     }
+    if (pass?.container === container) {
+        pass.join(mutate);
+        return pass.ended;
+    }
+    let applying = false;
+    let commits: (() => unknown)[] = [mutate];
+    let applied: unknown[] = [];
+    const mine: Pass = {
+        container,
+        join: (m) => void (applying ? applied.push(m()) : commits.push(m)),
+        ended: Promise.resolve(),
+    };
+    pass = mine;
+    mine.ended = travel(container, async () => {
+        try {
+            // a turn of the microtask queue: the other region's commit, called
+            // in this same task, joins before anything is written
+            await Promise.resolve();
+            applying = true;
+            applied.push(...commits.map((m) => m()));
+            commits = [];
+            while (applied.length > 0) {
+                const due = applied;
+                applied = [];
+                await Promise.all(due);
+                await nextTick();
+            }
+        } finally {
+            if (pass === mine) pass = null;
+        }
+    });
+    return mine.ended;
+}
+
+async function travel(container: HTMLElement, mutate: () => Promise<void>): Promise<void> {
     const regions = () => [...container.querySelectorAll<HTMLElement>(":scope > .pane-wrapper")];
 
     // READ, before the commit: each region as drawn, a travel in flight included.
@@ -91,7 +139,6 @@ export async function flipRegions(container: HTMLElement | null, mutate: () => u
     const first = new Map(regions().map((w) => [w, w.getBoundingClientRect()] as const));
 
     await mutate();
-    await nextTick();
 
     // Lift what the last commit left in flight, so the read below is each
     // region's own seat. Nothing is drawn between this and the new travel.
@@ -129,14 +176,14 @@ export async function flipRegions(container: HTMLElement | null, mutate: () => u
             pin(w, dx, dy);
             continue;
         }
-        const travel = w.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }], {
+        const move = w.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }], {
             duration: clock,
             easing: EASE,
         });
-        travels.set(w, travel);
+        travels.set(w, move);
         const done = () => {
-            if (travels.get(w) === travel) travels.delete(w);
+            if (travels.get(w) === move) travels.delete(w);
         };
-        travel.finished.then(done, done);
+        move.finished.then(done, done);
     }
 }
