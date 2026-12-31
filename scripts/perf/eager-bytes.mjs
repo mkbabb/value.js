@@ -182,6 +182,14 @@ export function collectEagerBytes(distDir = DEFAULT_DIST) {
         }
     }
 
+    // The prerendered `/` also waits for the sheets of the lazy chunks it draws.
+    // No static tag links them: the document writes them for the view it opens
+    // on, off its first-view table (scripts/build/first-view.ts).
+    const views = /<script type="application\/json" id="vjs-views">([\s\S]*?)<\/script>/.exec(html);
+    if (views)
+        for (const href of JSON.parse(views[1])["/"].files)
+            if (href.endsWith(".css")) blockingCss.push({ href, media: null });
+
     // The browser fetches one URL once; a repeated href is one resource. Kept
     // visible rather than silently folded — a genuine double-link is a finding.
     const duplicateRefs = [];

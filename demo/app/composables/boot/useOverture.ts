@@ -294,9 +294,10 @@ export function useOverture(fieldArmed: ComputedRef<boolean>): OvertureBeats {
 
     // X.W11.p4c (COHESION §0go.2(a)) — THE SHELL SETTLE RETIRES. The first
     // document load's panes settle from the first frame (overture.css,
-    // `overture-shell-settle`), keyed on `data-first-view="shell"`, which
-    // stays stamped for the session. `data-shell-settled` retires the rule
-    // once every settle has finished (the inspector's included: it is in the
+    // `overture-shell-settle`), keyed on `data-first-view="shell"` or, over a
+    // drawn frame, `"frame"` (whose content also fades in, `overture-frame-fill`
+    // and `-ink`); either stays stamped for the session. `data-shell-settled`
+    // retires the rule once every settle has finished (the inspector's included: it is in the
     // DOM from the first frame, hydrated or not), or at once when the first
     // route change begins, whichever is first: a KeepAlive return re-inserts
     // a pane, the browser restarts every CSS animation on a re-inserted
@@ -307,7 +308,8 @@ export function useOverture(fieldArmed: ComputedRef<boolean>): OvertureBeats {
         const route = useRoute();
         watch(() => route.name, retireShellSettle, { flush: "sync" });
         onMounted(() => {
-            if (root.dataset.firstView !== "shell") return;
+            const drawn = root.dataset.firstView;
+            if (drawn !== "shell" && drawn !== "frame") return;
             // X.W11.cut (COHESION §0gx.3): two frames past the mount, on the
             // style that frame already resolved. `document.getAnimations()`
             // flushes style, and inside the mount task that flush cost 25 ms
@@ -320,7 +322,7 @@ export function useOverture(fieldArmed: ComputedRef<boolean>): OvertureBeats {
                         .filter(
                             (a) =>
                                 a instanceof CSSAnimation &&
-                                a.animationName === "overture-shell-settle",
+                                /^overture-(shell-settle|frame-fill|frame-ink)$/.test(a.animationName),
                         );
                     void Promise.allSettled(settling.map((a) => a.finished)).then(
                         retireShellSettle,

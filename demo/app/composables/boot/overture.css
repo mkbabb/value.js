@@ -134,6 +134,76 @@
     }
 }
 
+/* ── B1 · THE DRAWN FRAME (`data-first-view="frame"`; scripts/build/first-view/):
+ * a link to a scene, or a return to `/` with a colour, paints the scene's
+ * plates and titles from the HTML, at the size the scene takes. `[data-frame]`
+ * is the root while the frame stands: the rest of each plate keeps its place
+ * and is not shown, so nothing is offered that could not answer a press. */
+#app[data-frame] .pane-wrapper [data-slot="card"] > *,
+#app[data-frame] [data-slot="disclosure-chevron"] {
+    visibility: hidden;
+}
+#app[data-frame] .pane-header-title,
+#app[data-frame] .picker-header [aria-label="Select color space"] > span {
+    visibility: visible;
+}
+/* The space title's accent and the palette ramp are certified against the
+ * colour once the app has it. Until then the words stand in the plate's ink. */
+#app[data-frame] :is([aria-label="Select color space"], .palettes-ramp-text) {
+    color: var(--foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+    /* The frame's plates settle as the shell's do. The mounted plates take the
+     * settle up from where the frame's stands (`--overture-frame-elapsed`,
+     * main.ts), in place of the landing a client view gives a plate that was
+     * not there. */
+    html[data-first-view="frame"]:not([data-shell-settled]) .pane-wrapper > * {
+        animation: overture-shell-settle var(--overture-plate-land)
+            var(--spring-panel)
+            calc(
+                var(--overture-appear-delay, 0ms) -
+                    var(--overture-frame-elapsed, 0ms)
+            )
+            backwards;
+    }
+    /* The plate has cast its shadow and landed, so its beats start at once. */
+    html[data-first-view="frame"] {
+        --overture-stagger-base: 0ms;
+    }
+    html[data-first-view="frame"] .pane-shell[data-arrival="boot"] > :first-child {
+        animation: none;
+    }
+    /* What the frame left out fades in on the plate. Not from nothing: an
+     * element that first paints fully clear is never a contentful paint. */
+    @keyframes overture-frame-fill {
+        from {
+            opacity: 0.05;
+        }
+    }
+    html[data-first-view="frame"]:not([data-shell-settled])
+        :is(
+            .pane-shell__card > :not(.pane-header),
+            .picker-scroll-host > .card-content,
+            .picker-header :is(.readout-line, .picker-color-name),
+            [data-slot="disclosure-chevron"]
+        ) {
+        animation: overture-frame-fill 200ms var(--ease-decelerate) backwards;
+    }
+    /* The words the frame drew in plain ink take their own colour. */
+    @keyframes overture-frame-ink {
+        from {
+            color: var(--foreground);
+        }
+    }
+    html[data-first-view="frame"]:not([data-shell-settled])
+        :is(
+            .pane-header-title .palettes-ramp-text,
+            .pane-wrapper [aria-label="Select color space"]
+        ) {
+        animation: overture-frame-ink 300ms var(--ease-standard) backwards;
+    }
+}
+
 /* ── B1 · the dock voice (the M-14 booked-interim): veiled while the
  * producer nub→pill mount-morph runs (the morph is no longer a visible
  * actor), then lands AS the pill through the same family at +0ms. The dock

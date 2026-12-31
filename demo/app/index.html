@@ -297,7 +297,9 @@
                 // ground keys above), and motion allowed (under reduced motion
                 // the dock is first-paint state the shell does not carry).
                 // Anything else stamps `client`: the rule below hides the shell
-                // before paint and main.ts client-renders from an emptied root.
+                // before paint and main.ts client-renders. In the build, a view
+                // with a drawn frame is then stamped `frame`
+                // (scripts/build/first-view/head.js).
                 var shell = false;
                 try {
                     var hash = location.hash;
@@ -349,21 +351,18 @@
              plugins/vite-defer-glass-fonts.ts) rides the same template; its
              metric-compatible fallback faces are in the critical sheet. This is
              the decision, read from the head's first-view stamp:
-             - `client`: the tags are written here, parser-inserted, so the
-               entry keeps a static module script's deferred timing.
              - `shell`: the painted shell needs no script to be contentful, so
                the tags go in after the document is parsed and its first
                contentful paint has landed (the paint-timing entry, then a
                task). A hidden document paints nothing, so it starts at once.
+             - any other view: the head has written them already, ahead of the
+               stylesheet (scripts/build/first-view/head.js).
              The dev server serves the static entry and no template. -->
         <script>
             (function () {
                 var graph = document.getElementById("vjs-after-paint");
                 if (!graph) return;
-                if (document.documentElement.getAttribute("data-first-view") !== "shell") {
-                    document.write(graph.innerHTML);
-                    return;
-                }
+                if (document.documentElement.getAttribute("data-first-view") !== "shell") return;
                 function start() {
                     var tags = graph.content.children;
                     for (var i = 0; i < tags.length; i++) {

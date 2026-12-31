@@ -1,10 +1,10 @@
 /**
- * The child process that renders the first-view shell (X.W11.p3). It owns the
+ * The child process that renders the first views (X.W11.p3). It owns the
  * DOM globals the demo's browser-only modules read at import time (the hash
  * router reads `location`; stores read `localStorage`), so the build process
  * itself is never polluted with them. The document is a fresh first visit to
- * the deployed origin at `/`: no stored seed, no URL seed, motion allowed — the
- * exact condition index.html's fouc-guard requires before the client hydrates.
+ * the deployed origin: no stored seed, no URL seed, motion allowed — the exact
+ * condition index.html's fouc-guard requires before the client hydrates `/`.
  *
  * Usage: node scripts/build/render-shell.mjs <ssr bundle> → JSON on stdout.
  */
@@ -41,7 +41,7 @@ for (const key of Object.getOwnPropertyNames(window)) {
     });
 }
 
-const { renderShell } = await import(pathToFileURL(process.argv[2]).href);
-const rendered = await renderShell();
+const { renderViews } = await import(pathToFileURL(process.argv[2]).href);
+const rendered = await renderViews();
 process.stdout.write(JSON.stringify(rendered));
 window.close();

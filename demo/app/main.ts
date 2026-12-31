@@ -146,6 +146,13 @@ if (!import.meta.env.SSR) {
         root.removeAttribute("data-prerendered");
         root.replaceChildren();
     }
+    /** How far the frame's plates have settled; past their rest once it is over. */
+    const settled = () =>
+        root
+            .querySelector(".pane-wrapper > *")
+            ?.getAnimations()
+            .find((a) => a instanceof CSSAnimation && a.animationName === "overture-shell-settle")
+            ?.currentTime ?? 1000;
     const app = createVjsApp(hydrate);
 
     void (async () => {
@@ -154,6 +161,13 @@ if (!import.meta.env.SSR) {
             if (!hydrate && isViewId(view)) await viewLoaded(view);
         });
         await Promise.all([linkedScene, prefersInstantDock() && loadDock()]);
+        if (root.hasAttribute("data-frame")) {
+            document.documentElement.style.setProperty(
+                "--overture-frame-elapsed",
+                `${String(settled())}ms`,
+            );
+            root.removeAttribute("data-frame");
+        }
         app.mount(root);
     })();
 }
