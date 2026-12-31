@@ -114,7 +114,10 @@ function contentHeight(el: HTMLElement): number {
     return el.clientTop + last.offsetTop + last.offsetHeight + parseFloat(style.paddingBlockEnd) + parseFloat(style.borderBlockEndWidth);
 }
 let seatRun: Animation | null = null;
+/** The faces have swapped and the seat's re-aim is on its way (two frames). */
+let aiming = false;
 function tween(from: number, gap: number) {
+    aiming = false;
     const el = seat.value;
     const inner = plate.value;
     if (!el || !inner) {
@@ -127,10 +130,11 @@ function tween(from: number, gap: number) {
         gap = -(parseFloat(getComputedStyle(el).marginBlockStart) || 0);
         seatRun.cancel();
     }
+    const to = contentHeight(inner);
     const run = el.animate(
         [
             { blockSize: `${from}px`, marginBlockStart: `${-gap}px` },
-            { blockSize: `${contentHeight(inner)}px`, marginBlockStart: "0px" },
+            { blockSize: `${to}px`, marginBlockStart: "0px" },
         ],
         { duration: SEAT_MS, easing: SEAT_EASE },
     );
@@ -156,7 +160,10 @@ function tween(from: number, gap: number) {
     hold.value = clipping;
     const done = () => {
         if (seatRun === run) seatRun = null;
-        if (hold.value === clipping) hold.value = undefined;
+        if (hold.value !== clipping) return;
+        // Landed between the faces' swap and the re-aim: the seat stands where
+        // it landed until the re-aim takes it on, never at the new face's height.
+        hold.value = aiming ? { blockSize: `${to}px`, overflow: "clip" } : undefined;
     };
     run.finished.then(done, done);
 }
@@ -201,7 +208,9 @@ watch(
         heightBefore = held ? parseFloat(held) : (el?.offsetHeight ?? 0);
         if (!now) inkHandsOver.value = inkedLeaving > 0;
         // A tween on its way holds the seat itself; it is re-aimed after the patch.
-        if (!el || !heightBefore || still() || seatRun) return;
+        if (!el || !heightBefore || still()) return;
+        aiming = true;
+        if (seatRun) return;
         const at = { blockSize: `${heightBefore}px`, overflow: "clip" };
         Object.assign(el.style, at);
         hold.value = at;
@@ -213,11 +222,11 @@ watch(
     ghosted,
     () => {
         if (!seat.value || !heightBefore || still()) return;
-        const from = heightBefore;
         const aim = ++seatAim;
         requestAnimationFrame(() =>
             requestAnimationFrame(() => {
-                if (aim === seatAim) tween(from, 0);
+                // From where the seat stands: the tween it was on may have moved it since the swap.
+                if (aim === seatAim) tween(seat.value?.offsetHeight ?? 0, 0);
             }),
         );
     },

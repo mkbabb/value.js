@@ -749,12 +749,26 @@ test.describe("844x390, touch", () => {
                 };
                 requestAnimationFrame(tick);
             });
+            // The faces' hand-over is slowed on the page's animation clock, so
+            // two faces drawn together (85 ms on master) are read however few
+            // frames are drawn.
+            const cdp = await page.context().newCDPSession(page);
+            await cdp.send("Animation.enable");
+            await cdp.send("Animation.setPlaybackRate", { playbackRate: SLOW });
             await mix.tap();
             await page.waitForTimeout(300);
-            await page.waitForFunction(() => {
-                const plate = [...document.querySelectorAll("main")].pop()!.querySelector(".mix-plate");
-                return !!plate && [plate, plate.parentElement!].every((el) => el.getAnimations().length === 0);
-            });
+            await page.waitForFunction(
+                () => {
+                    const plate = [...document.querySelectorAll("main")].pop()!.querySelector(".mix-plate");
+                    return (
+                        !!plate &&
+                        plate.querySelectorAll(".mix-plate__inked, .mix-plate__well").length === 1 &&
+                        [plate, plate.parentElement!, ...plate.querySelectorAll(".mix-plate__inked")].every((el) => el.getAnimations().length === 0)
+                    );
+                },
+                undefined,
+                { timeout: SLOWED_END_MS },
+            );
             await page.waitForTimeout(200);
             const { frames, pressed } = await page.evaluate(() => {
                 const w = window as unknown as { __f: Frame[]; __on: boolean; __pressed: number };

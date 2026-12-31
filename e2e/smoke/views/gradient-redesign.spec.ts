@@ -446,11 +446,14 @@ async function recordAngleName(page: Page) {
 }
 
 async function angleNameFrames(page: Page): Promise<NameFrame[]> {
-    return page.evaluate(() => {
-        const w = window as unknown as { __name: NameFrame[]; __nameOn: boolean };
+    const frames = await page.evaluate(() => {
+        const w = window as unknown as { __name?: NameFrame[]; __nameOn: boolean };
         w.__nameOn = false;
-        return w.__name;
+        return w.__name ?? null;
     });
+    // The recorder lives in the page: a page that loaded again lost it.
+    expect(frames, "the page did not reload while its frames were read").not.toBeNull();
+    return frames!;
 }
 
 /** The angle row and its name are at rest: no animation on the row or under it. */
@@ -574,7 +577,7 @@ for (const motion of ["no-preference", "reduce"] as const) {
             // them (software GL under load): a dozen frames after the press at
             // least, the row at rest by then.
             await page.waitForFunction(
-                (n) => (window as unknown as { __name: NameFrame[] }).__name.length >= n,
+                (n) => ((window as unknown as { __name?: NameFrame[] }).__name?.length ?? Infinity) >= n,
                 pressed[1]!.frame + 12,
                 { timeout: 60_000 },
             );
