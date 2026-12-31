@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { formatFixed } from "../color-session/channel-decimals";
 // ConfigSliderPane — generic slider-pane component parameterised by
 // { config, sections, defaults, title, extraControls? }.
 // Merges the near-identical AuroraPane.vue and BlobPane.vue (Ae-6).
 //
 // HARDEN-4 §5.1: glass-ui already ships `./configurator` with ConfiguratorRow
-// + useConfiguratorState. This component uses ConfiguratorRow for each labeled
+// + useConfiguratorState. ConfigSliderRow uses ConfiguratorRow for each labeled
 // row so the demo composes the existing glass-ui surface rather than rebuilding
 // the row primitive. The section-group wrapper and the copy/reset footer row
 // remain demo-local (they are thin structural shells, not the row primitive).
@@ -15,23 +14,12 @@ import { formatFixed } from "../color-session/channel-decimals";
 // Select rows (harmony / arrangement / medium / motion) above the sliders.
 
 import { Button } from "@mkbabb/glass-ui/button";
-import { Slider } from "@mkbabb/glass-ui/slider";
 import { Check, Copy, RotateCcw } from "@lucide/vue";
-import { ConfiguratorRow } from "@mkbabb/glass-ui/configurator";
+import ConfigSliderRow, { type SliderDef } from "./ConfigSliderRow.vue";
 import PaneShell from "../shell/PaneShell.vue";
 import { useClipboard } from "@mkbabb/glass-ui/dom";
 import { onBeforeUnmount, ref, useTemplateRef } from "vue";
 import { useResizeObserver } from "@vueuse/core";
-
-/** A single slider definition inside a section. `key` may be a dot-path
- *  (e.g. `geometry.bodyRadius`) addressing a nested config atom. */
-export interface SliderDef {
-    key: string;
-    label: string;
-    min: number;
-    max: number;
-    step: number;
-}
 
 /** A named group of sliders. */
 export interface SliderSection {
@@ -49,43 +37,6 @@ const { config, sections, defaults, title } = defineProps<{
     /** Pane title shown in PaneHeader. */
     title: string;
 }>();
-
-// Dot-path access so the same generic pane drives both a flat config and a
-// nested-atom config (e.g. the blob's 8-atom `geometry.bodyRadius`). A plain
-// key with no `.` reads/writes the top level exactly as before.
-function readPath(obj: Record<string, unknown>, path: string): unknown {
-    let cur: unknown = obj;
-    for (const seg of path.split(".")) {
-        if (cur == null || typeof cur !== "object") return undefined;
-        cur = (cur as Record<string, unknown>)[seg];
-    }
-    return cur;
-}
-
-function writePath(obj: Record<string, unknown>, path: string, value: unknown) {
-    const segs = path.split(".");
-    let cur = obj;
-    for (let i = 0; i < segs.length - 1; i++) {
-        cur = cur[segs[i]!] as Record<string, unknown>;
-    }
-    cur[segs[segs.length - 1]!] = value;
-}
-
-/** Read a slider value by dot-path — exposed to the template. */
-function read(key: string): number {
-    return readPath(config, key) as number;
-}
-
-function update(key: string, value: number) {
-    writePath(config, key, value);
-}
-
-/** A knob reads at its own step's precision, trailing zeros dropped, through
- *  the one number formatter. */
-function fmt(v: number, step: number): string {
-    const decimals = Number.isInteger(step) ? 0 : (String(step).split(".")[1]?.length ?? 0);
-    return formatFixed(v, decimals);
-}
 
 // X.W12.u2 (UIA-V-391, the copy half): the copy confirms itself on glass's
 // scope-owned clipboard status — the label swaps to "Copied" for a beat.
@@ -191,39 +142,12 @@ onBeforeUnmount(() => cancelAnimationFrame(snapFrame));
                              them a second time is gone. -->
                         <h3 class="config-section-title font-display text-subheading">{{ section.title }}</h3>
 
-                        <!-- ONE label per row (ConfiguratorRow's `label`), with the
-                             live readout paired to it via the row's `name` slot — the
-                             glass-ui ConfiguratorRow label API (L14), no demo fork.
-                             The slot carries only the Slider; the prior in-slot
-                             sans+mono label pair (the doubled row) is gone (W6-6). -->
-                        <ConfiguratorRow
+                        <ConfigSliderRow
                             v-for="def in section.defs"
                             :key="def.key"
-                            :label="def.label"
-                            :name="fmt(read(def.key), def.step)"
-                            class="gap-1 py-1"
-                        >
-                            <!-- X-DS value pass 9 (V9C-02): `gap-1`, the Tools
-                                 rows' label-to-band gap, so a console row and a
-                                 workbench row share the scalar row's one rhythm
-                                 (the band itself is the `sm` rung's). -->
-                            <!-- X-DS pass 1 (V1-05): glass's `sm` rung — a
-                                 track with no colour data is a rail, not a
-                                 24px slab. V1C-06: and glass's DEFAULT range
-                                 variant, not `spectrum` (the colour-track
-                                 variant has no fill): the filled length IS the
-                                 value, in the certified ink; the unfilled
-                                 track stays glass's quiet tone. -->
-                            <Slider
-                                :aria-label="def.label"
-                                size="sm"
-                                :model-value="[read(def.key)]"
-                                :min="def.min"
-                                :max="def.max"
-                                :step="def.step"
-                                @update:model-value="(v: number[] | undefined) => v && update(def.key, v[0]!)"
-                            />
-                        </ConfiguratorRow>
+                            :config="config"
+                            :def="def"
+                        />
                     </div>
                     </div>
                 </div>
