@@ -237,7 +237,8 @@ watch(open, (isOpen) => {
  * only — the icon + ring inherit the one animating computed value, so the
  * navigation still SWEEPS to the new view's hue, while the root token snaps
  * (no per-frame whole-document inherited-property invalidation — the P1-7
- * tax is dead). PRM: neutralised by the global guard like any transition. */
+ * tax is dead). Under reduced motion the sweep stays: it is a colour fade and
+ * moves nothing. */
 /* owner-1112 hover law — the sweep EXTENDS glass's trigger list instead of
  * replacing it: replaced, the hover fill and ink (glass's background-color and
  * color legs) cut in and out, and the press lost its scale spring. Glass's

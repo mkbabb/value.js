@@ -256,6 +256,14 @@
      * reflow-free landing face). */
     --font-stack-display: "Fraunces", "Fraunces Fallback", serif;
 
+    /* ── The corners ──
+     * glass 11.4.0 squared its three corner roles (control 6 px, surface 10 px,
+     * mark 4 px). The site keeps round controls and soft plates: every button,
+     * select, tab, field, card, sheet and menu derives from these three. */
+    --radius-control: var(--radius-stadium);
+    --radius-surface: 20px;
+    --radius-mark: 8px;
+
     /* ── The accent axis (R.W3 Lane A / A2 — the app's chromatic voice) ──
      * `--accent-live` is the contrast-guarded LIVE picked color, written by
      * App.vue from the library `safeAccentColor` path (the same SAFE_ACCENT_KEY
@@ -496,6 +504,10 @@
  * slider paints its own ramp. */
 .glass-slider:not([data-variant="spectrum"]) {
     --glass-slider-track-background: var(--muted-medium);
+    /* The marks take the plate's quiet ink. glass 11.4.0 draws them in the full
+     * ink, the strongest thing on the Direction and Colors rows; the quiet ink
+     * still stands clear of the track. */
+    --value-mark-color: var(--muted-foreground);
 }
 
 :root {
@@ -1019,7 +1031,7 @@
 
     /* glass paints every slider track `Canvas` here; a spectrum track is its ramp. */
     .glass-slider[data-variant="spectrum"] .slider-track {
-        background: var(--slider-ground);
+        background: var(--glass-slider-track-background);
     }
 
     /* SS-8 B24 · SS8-0678 (MP-4): a GHOST dot is a placeholder affordance,

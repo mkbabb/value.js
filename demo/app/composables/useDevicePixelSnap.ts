@@ -29,12 +29,6 @@
 import { onBeforeUnmount, onMounted } from "vue";
 import type { Ref } from "vue";
 
-/** A page change in progress: a card dealt or leaving (PaneSlot's classes). */
-const SWAPPING =
-    ":scope > .pane-wrapper > .vj-enter-enter-active, :scope > .pane-wrapper > .vj-enter-leave-active";
-/** How long a sync that found one waits before it looks again. */
-const SWAP_RETRY_MS = 100;
-
 const EPSILON = 0.01; // px — below this the correction is churn, not cure
 
 /**
@@ -69,7 +63,6 @@ function movesTheBox(animation: Animation): boolean {
 export function useDevicePixelSnap(container: Ref<HTMLElement | null>) {
     const applied = new WeakMap<HTMLElement, number>();
     let rafId: number | null = null;
-    let retry: ReturnType<typeof setTimeout> | undefined;
     let ro: ResizeObserver | null = null;
     let mo: MutationObserver | null = null;
 
@@ -77,14 +70,6 @@ export function useDevicePixelSnap(container: Ref<HTMLElement | null>) {
         rafId = null;
         const host = container.value;
         if (!host) return;
-        // Nothing is read during a page change: each read here laid the page
-        // out in the frame after the commit, up to five times a change, for
-        // cards that were still arriving. One look once they have.
-        if (host.querySelector(SWAPPING) !== null) {
-            clearTimeout(retry);
-            retry = setTimeout(schedule, SWAP_RETRY_MS);
-            return;
-        }
         const dpr = window.devicePixelRatio || 1;
 
         for (const wrapper of host.querySelectorAll<HTMLElement>(".pane-wrapper")) {
@@ -171,7 +156,6 @@ export function useDevicePixelSnap(container: Ref<HTMLElement | null>) {
 
     onBeforeUnmount(() => {
         if (rafId !== null) cancelAnimationFrame(rafId);
-        clearTimeout(retry);
         ro?.disconnect();
         mo?.disconnect();
         window.removeEventListener("resize", schedule);
