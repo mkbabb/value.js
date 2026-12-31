@@ -189,8 +189,8 @@ describe("SS8-0575 · the empty-call class returns verdicts, never throws", () =
     }
 });
 
-describe("R-14 (SS8-0590) · a closed easing row mounts no specimen strip", () => {
-    it("12 stops, all rows closed: zero strips; one row open: exactly one strip", async () => {
+describe("R-14 (SS8-0590) · a closed easing row mounts no specimen strip, an open one no picker until it is asked for", () => {
+    it("12 stops, all rows closed: zero strips; one row open: exactly one strip, and the curve editor on its own press", async () => {
         // jsdom ships no CSS.escape; the open row's authoring stage queries by label with it.
         vi.stubGlobal("CSS", { ...globalThis.CSS, escape: (s: string) => s.replace(/["\\]/g, "\\$&") });
         vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -198,7 +198,7 @@ describe("R-14 (SS8-0590) · a closed easing row mounts no specimen strip", () =
         for (let i = 0; i < 10; i++) model.mintStop((i + 1) / 11 * 100);
         expect(model.stops.value.length).toBe(12);
         const w = mount(GradientEasingEditor, {
-            props: { stops: model.stops.value, modelState: model.modelState.value },
+            props: { source: model.modelState.value },
             global: { provide: { [INK_AMBIENT_KEY as symbol]: computed(() => 0.5) } },
             attachTo: document.body,
         });
@@ -208,6 +208,16 @@ describe("R-14 (SS8-0590) · a closed easing row mounts no specimen strip", () =
         (document.querySelector(".interval-head") as HTMLElement).click();
         await flushPromises();
         expect(document.querySelectorAll(".specimen-strip").length).toBe(1);
+        // The stage stays once built: closing it hides it, it is not torn down.
+        const pickers = () => document.querySelectorAll('[data-slot="easing-picker"]').length;
+        expect(pickers()).toBe(0);
+        const tune = () => document.querySelector('[aria-label="Author a custom curve"]') as HTMLElement;
+        tune().click();
+        await flushPromises();
+        expect(pickers()).toBe(1);
+        tune().click();
+        await flushPromises();
+        expect(pickers()).toBe(1);
         w.unmount();
     });
 });

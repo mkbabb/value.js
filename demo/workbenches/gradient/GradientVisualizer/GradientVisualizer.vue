@@ -12,8 +12,8 @@ import GradientCodeEditor from "./GradientCodeEditor.vue";
 import GradientEasingEditor from "./GradientEasingEditor.vue";
 import { seededStops, useGradientModel } from "../composables/useGradientModel";
 import { useGradientCSS } from "../composables/useGradientCSS";
-import type { GradientModelState, GradientStop, GradientType } from "../model/types";
-import { useSettle } from "../../../color-session/useAtmosphereFrameCoalesce";
+import type { GradientModelState, GradientSampleSource, GradientStop, GradientType } from "../model/types";
+import { afterPaint } from "../../../shell/afterPaint";
 import InterpolationFields from "../../../shared/ui/InterpolationFields.vue";
 import { LIBRARY_PORT_KEY } from "../../../palettes";
 import { useReducedFade } from "../../../shell/reducedFade";
@@ -65,25 +65,36 @@ useUrlState(["gradient"], [
     { key: "gh", state: hueMethod, codec: hueMethodCodec, fallback: () => "shorter", history: "push" },
 ]);
 
-// o1105 U4 — THE EDITORS READ THE STOPS ONCE A DRAG SETTLES. A stop drag
-// writes once per frame, and the rail and the render tile follow it live; the
-// code well (a re-highlight), the easing editor and the inspector are not
-// what the hand is watching, so they read a snapshot of the stops taken once
-// the drag settles. Every other edit (a mint, a removal, an easing, a parse,
-// a keyboard step, the inspector's own entry) reaches them at once.
+// THE EDITORS READ THE STOPS ONCE THE HAND LETS GO. A stop drag writes once
+// per frame, and the rail and the render tile follow it live; the code well (a
+// re-highlight), the easing editor and the inspector are not what the hand is
+// watching, so they keep the stops the drag started from until the pointer is
+// released, and take the new ones after the release's own frame has painted.
+// A timer cannot stand for the release: on a phone two drag frames can lie
+// further apart than any quiet interval, so it fired in the middle of the drag.
+// Every other edit (a mint, a removal, an easing, a parse, a keyboard step, the
+// inspector's own entry) reaches them at once.
 const railDragging = ref(false);
-const settle = useSettle();
 const editorStops = shallowRef<GradientStop[]>(stops.value);
-watch(stops, () => {
-    settle(() => {
-        editorStops.value = stops.value;
-    }, !railDragging.value);
+const readStops = () => {
+    if (!railDragging.value) editorStops.value = stops.value;
+};
+watch(stops, readStops);
+watch(railDragging, (live) => {
+    if (!live) afterPaint(readStops);
 });
-const editorState = computed<GradientModelState>(() => ({
-    ...modelState.value,
+const { simpleCSS } = useGradientCSS(
+    computed<GradientModelState>(() => ({ ...modelState.value, stops: editorStops.value })),
+);
+// What the easing editor samples: the settled stops, the space and the hue
+// method, and nothing else. It read the whole live model before, so each frame
+// of a stop or an angle drag handed it a new object, re-rendered every closed
+// row, and had its TransitionGroup measure them all.
+const easingSource = computed<GradientSampleSource>(() => ({
     stops: editorStops.value,
+    interpolationSpace: interpolationSpace.value,
+    hueMethod: hueMethod.value,
 }));
-const { simpleCSS } = useGradientCSS(editorState);
 const editorStop = (id: string | undefined) =>
     editorStops.value.find((s) => s.id === id) ?? null;
 
@@ -365,8 +376,7 @@ defineExpose({ resetGradient, copyCSS, seedFromPalette });
         <template v-if="stops.length >= 2">
             <h3 class="font-display text-subheading">Easing</h3>
             <GradientEasingEditor
-                :stops="editorStops"
-                :model-state="editorState"
+                :source="easingSource"
                 @update-easing="setStopEasing"
             />
         </template>

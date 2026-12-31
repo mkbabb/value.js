@@ -16,8 +16,7 @@ import { formatColorLiteral } from "../../composables/useGradientCSS";
 import { glyphPath, specimenNameFor, tileIdFor } from "./easingCatalogue";
 import type {
     GradientInterval,
-    GradientModelState,
-    GradientStop,
+    GradientSampleSource,
 } from "../../model/types";
 
 export interface SpecimenRow {
@@ -33,17 +32,16 @@ export interface SpecimenRow {
 }
 
 export function useSpecimenRows(
-    stops: () => GradientStop[],
+    source: () => GradientSampleSource,
     intervals: () => GradientInterval[],
-    modelState: () => GradientModelState,
 ): ComputedRef<SpecimenRow[]> {
     const { safeCss } = useSafeAccentFn("resting");
 
     return computed<SpecimenRow[]>(() => {
         const rows: SpecimenRow[] = [];
-        const stopList = stops();
+        const model = source();
+        const stopList = model.stops;
         const intervalList = intervals();
-        const model = modelState();
         for (let i = 0; i < intervalList.length; i++) {
             const s0 = stopList[i];
             const s1 = stopList[i + 1];

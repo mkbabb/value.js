@@ -9,14 +9,17 @@
  * After: the rail coalesces its pointer writes to one per animation frame
  * (latest wins), lands the pending write on release, and a cancelled drag
  * commits nothing pending (GRADSTOP-A §12). The code well, the easing editor
- * and the inspector read a snapshot of the stops taken once the drag settles;
- * the rail ramp and the render tile stay live. Keyboard steps stay immediate.
+ * and the inspector keep the stops the drag started from until the pointer is
+ * released, however far apart the drag's frames lie, and take the new ones
+ * after the release's own frame has painted; the rail ramp and the render tile
+ * stay live. Keyboard steps stay immediate.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { computed, nextTick } from "vue";
 import { INK_AMBIENT_KEY } from "../../color-session/keys";
 import GradientStopRail from "../../workbenches/gradient/GradientVisualizer/GradientStopRail.vue";
+import GradientEasingEditor from "../../workbenches/gradient/GradientVisualizer/GradientEasingEditor.vue";
 import GradientVisualizer from "../../workbenches/gradient/GradientVisualizer/GradientVisualizer.vue";
 import { useGradientModel } from "../../workbenches/gradient/composables/useGradientModel";
 
@@ -122,25 +125,48 @@ describe("o1105 U4 — the rail writes a stop's position once per frame", () => 
     });
 });
 
-describe("o1105 U4 — the editors read the stops once the drag settles", () => {
-    it("mid-drag the code well and the inspector hold; the ramp and the tile move; release and settle land them", async () => {
-        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-        const w = mount(GradientVisualizer, {
-            attachTo: document.body,
-            global: { provide: { [INK_AMBIENT_KEY]: computed(() => 0.5) } },
-        });
-        await nextTick();
-        const bar = w.get('[data-testid="gradient-stop-bar"]').element as HTMLElement;
-        layOut(bar);
-        const first = w.get("[data-stop-id]").element as HTMLElement;
-        first.getBoundingClientRect = () => ({ left: xAt(0) - 12, width: 24, top: 0, height: 24 }) as DOMRect;
+/** The task afterPaint posts from a frame. */
+const task = () => new Promise<void>((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+        port1.close();
+        resolve();
+    };
+    port2.postMessage(null);
+});
 
+async function mountVisualizer() {
+    const w = mount(GradientVisualizer, {
+        attachTo: document.body,
+        global: { provide: { [INK_AMBIENT_KEY]: computed(() => 0.5) } },
+    });
+    await nextTick();
+    const bar = w.get('[data-testid="gradient-stop-bar"]').element as HTMLElement;
+    layOut(bar);
+    const first = w.get("[data-stop-id]").element as HTMLElement;
+    first.getBoundingClientRect = () => ({ left: xAt(0) - 12, width: 24, top: 0, height: 24 }) as DOMRect;
+    const editor = w.getComponent(GradientEasingEditor);
+    let renders = 0;
+    const update = (editor.vm.$ as unknown as { update: () => void }).update;
+    (editor.vm.$ as unknown as { update: () => void }).update = () => {
+        renders++;
+        update();
+    };
+    return { w, bar, first, editor, renders: () => renders };
+}
+
+describe("the editors read the stops once the hand lets go", () => {
+    it("through a drag with slow frames the code well, the inspector and the easing editor hold; the ramp and the tile move; the release lands them after its frame", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const { w, bar, first, editor } = await mountVisualizer();
         const well = () => w.get('[role="textbox"]').element.textContent;
         const tile = () => (w.get('[data-testid="gradient-render-tile"]').element as HTMLElement).style.getPropertyValue("--tile-render");
         const ramp = () => bar.style.getPropertyValue("--rail-ramp");
+        const position = () => (w.get('[data-testid="gradient-stop-position"]').element as HTMLInputElement).value;
         const css0 = well();
         const tile0 = tile();
         const ramp0 = ramp();
+        const source0 = editor.props("source");
         expect(css0).toContain(" 0%");
 
         pointer(first, "pointerdown", xAt(0));
@@ -149,20 +175,54 @@ describe("o1105 U4 — the editors read the stops once the drag settles", () => 
             pointer(bar, "pointermove", xAt(p));
             runFrame();
             await nextTick();
-            vi.advanceTimersByTime(16);
+            // A phone's drag frame: longer than any quiet interval.
+            vi.advanceTimersByTime(400);
+            await nextTick();
         }
-        // The live readers moved; the editors hold the pre-drag snapshot.
         expect(tile()).not.toBe(tile0);
         expect(ramp()).not.toBe(ramp0);
         expect(well()).toBe(css0);
-        expect((w.get('[data-testid="gradient-stop-position"]').element as HTMLInputElement).value).toBe("0");
+        expect(position()).toBe("0");
+        expect(editor.props("source")).toBe(source0);
 
         pointer(bar, "pointerup", xAt(30));
         await nextTick();
-        vi.runAllTimers();
+        expect(well()).toBe(css0);
+        runFrame();
+        await task();
         await nextTick();
         expect(well()).toContain(" 30%");
-        expect((w.get('[data-testid="gradient-stop-position"]').element as HTMLInputElement).value).toBe("30");
+        expect(position()).toBe("30");
+        expect(editor.props("source")).not.toBe(source0);
+        w.unmount();
+    });
+
+    it("a keyboard step reaches them at once", async () => {
+        const { w, first } = await mountVisualizer();
+        first.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        await nextTick();
+        await nextTick();
+        expect(w.get('[role="textbox"]').element.textContent).toContain(" 1%");
+        w.unmount();
+    });
+});
+
+describe("the easing editor renders for its own inputs only", () => {
+    it("an angle drag and a stop drag render it no times; an angle change still reaches the CSS", async () => {
+        const { w, bar, first, renders } = await mountVisualizer();
+        for (const angle of [100, 120, 140]) {
+            w.getComponent('[aria-label="Gradient direction"]').vm.$emit("update:modelValue", [angle]);
+            await nextTick();
+        }
+        expect(w.get('[role="textbox"]').element.textContent).toContain("140deg");
+        pointer(first, "pointerdown", xAt(0));
+        await nextTick();
+        for (const p of [10, 20]) {
+            pointer(bar, "pointermove", xAt(p));
+            runFrame();
+            await nextTick();
+        }
+        expect(renders()).toBe(0);
         w.unmount();
     });
 });

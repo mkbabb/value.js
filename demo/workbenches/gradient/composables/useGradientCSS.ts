@@ -260,7 +260,7 @@ function railRampGradient(source: GradientSampleSource): string | null {
  * strip shows the interval exactly as the gradient will render it.
  */
 export function serializeIntervalRamp(
-    model: GradientModelState,
+    model: GradientSampleSource,
     index: number,
 ): string | null {
     const s0 = model.stops[index];
@@ -269,9 +269,7 @@ export function serializeIntervalRamp(
 
     // `s0` carries the interval's own curve, so the sub-model is complete by
     // construction — the former index-keyed lookup and its throw are gone.
-    const sub: GradientModelState = {
-        type: "linear",
-        direction: 90,
+    const sub: GradientSampleSource = {
         stops: [
             { ...s0, position: 0 },
             { ...s1, position: 100 },

@@ -13,7 +13,7 @@
  * Each row strokes the interval's OWN ink — `--motion-accent` = the
  * certified eased ramp midpoint (§8: one ink per specimen).
  *
- * Picker instances stay ALIVE (v-show, never v-if) and consume the complete
+ * A picker, once asked for, stays ALIVE (v-show) and consumes the complete
  * interval through Glass's two-way model. Tile selection and direct authoring
  * therefore share one state path with no remount/echo discipline.
  *
@@ -35,14 +35,11 @@ import EasingSpecimenStrip from "./easing/EasingSpecimenStrip.vue";
 import type { SpecimenTile } from "./easing/easingCatalogue";
 import { useSpecimenRows } from "./easing/useSpecimenRows";
 import { useRowGrow } from "../composables/useRowGrow";
-import type {
-    GradientModelState,
-    GradientStop,
-} from "../model/types";
+import type { GradientSampleSource } from "../model/types";
 
-const { stops, modelState } = defineProps<{
-    stops: GradientStop[];
-    modelState: GradientModelState;
+const { source } = defineProps<{
+    /** The stops, the space and the hue method; one object until one changes. */
+    source: GradientSampleSource;
 }>();
 
 const emit = defineEmits<{
@@ -53,15 +50,14 @@ const emit = defineEmits<{
 // to keep in step; they are the PROJECTION of the stops that open them. Row i
 // is the interval `stops[i] → stops[i+1]`, so its curve is `stops[i].easing`
 // and an edit is addressed to that stop's ID, never to an ordinal index.
-const openers = computed(() => stops.slice(0, -1));
+const openers = computed(() => source.stops.slice(0, -1));
 const intervals = computed(() => openers.value.map((s) => s.easing));
 
 // ── The specimen rows (identity derived from the interval, the truth;
 // per-row ink = the certified eased ramp midpoint — useSpecimenRows) ──
 const specimenRows = useSpecimenRows(
-    () => stops,
+    () => source,
     () => intervals.value,
-    () => modelState,
 );
 
 const { rowGrowHooks } = useRowGrow();
@@ -75,7 +71,7 @@ const openInterval = ref<number | null>(null);
 const openIntervalRamp = computed<string | null>(() =>
     openInterval.value === null
         ? null
-        : serializeIntervalRamp(modelState, openInterval.value),
+        : serializeIntervalRamp(source, openInterval.value),
 );
 
 /** The Accordion's single-mode model: the open interval's index as its item
@@ -102,8 +98,12 @@ function onPickerAuthored(index: number, v: EasingPickerValue | undefined) {
 
 // ── The authoring disclosure (the strip selects; the canvas authors) ──
 const tuneOpen = ref<Record<number, boolean>>({});
+// A row's stage is built the first time it is asked for, and stays from then
+// on. It was built, hidden, inside every press that opened a row.
+const tuneBuilt = ref<Record<number, boolean>>({});
 
 function toggleTune(index: number) {
+    tuneBuilt.value = { ...tuneBuilt.value, [index]: true };
     tuneOpen.value = { ...tuneOpen.value, [index]: !tuneOpen.value[index] };
 }
 
@@ -245,15 +245,15 @@ async function copyLiteral(index: number, css: string) {
                     </button>
                 </div>
 
-                <!-- The authoring stage (disclosed; alive via v-show): the
-                     producer <EasingPicker> seated as a flat well — the kf
+                <!-- The authoring stage (disclosed; built once, then kept via
+                     v-show): the producer <EasingPicker> seated as a flat well — the kf
                      BG-8 division's editor half. -->
                 <div
                     v-show="tuneOpen[row.index]"
                     :id="`easing-authoring-${row.index}`"
                 >
                     <EasingAuthoringStage
-                        v-if="openers[row.index]"
+                        v-if="tuneBuilt[row.index] && openers[row.index]"
                         :value="openers[row.index]!.easing"
                         :label="`Easing curve ${row.label}`"
                         @authored="(v) => onPickerAuthored(row.index, v)"
