@@ -23,28 +23,31 @@
          landing target is a screen-reader landing, not a control, so it draws
          no square UA outline around the region (UIA-V-455); the Try-again
          button keeps glass's focus ring. -->
-    <Card
-        v-if="caught"
-        tier="resting"
-        class="w-full h-full min-w-0 min-h-0 flex flex-col justify-center px-6"
-    >
-        <EmptyState
-            ref="plateRef"
-            variant="error"
-            class="vj-error-boundary w-full min-h-0 outline-none"
-            aria-live="assertive"
-            tabindex="-1"
-            :message="message"
-            :detail="detail ?? undefined"
+    <!-- `.pane-plate`: a pane's root is the box its card's blur is seated on
+         (shell.css), and this plate stands where a pane does. -->
+    <div v-if="caught" class="pane-plate relative w-full h-full min-w-0 min-h-0">
+        <Card
+            tier="resting"
+            class="w-full h-full min-w-0 min-h-0 flex flex-col justify-center px-6"
         >
-            <template #action>
-                <Button size="sm" class="mt-1" @click="reset">
-                    <RotateCcw class="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
-                    {{ retryLabel }}
-                </Button>
-            </template>
-        </EmptyState>
-    </Card>
+            <EmptyState
+                ref="plateRef"
+                variant="error"
+                class="vj-error-boundary w-full min-h-0 outline-none"
+                aria-live="assertive"
+                tabindex="-1"
+                :message="message"
+                :detail="detail ?? undefined"
+            >
+                <template #action>
+                    <Button size="sm" class="mt-1" @click="reset">
+                        <RotateCcw class="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+                        {{ retryLabel }}
+                    </Button>
+                </template>
+            </EmptyState>
+        </Card>
+    </div>
     <slot v-else />
 </template>
 

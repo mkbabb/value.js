@@ -152,24 +152,27 @@ const bodyClass = computed(() => [
  * out as shell.css does). Below it the wrapper is a plain column and the pane
  * keeps its content height, so the fill changes no box a phone paints.
  *
+ * The scene is named by the pane the stage displays (`data-stage`, App.vue): the
+ * admin consoles are the panes that pass `bounded`.
+ *
  * Unscoped because every selector keys on the shell's layout classes
  * (`.pane-container`, `.pane-wrapper`) around this component's root; it is
  * colocated with the owner it bounds, as PaneHeader colocates
  * `.pane-scroll-fade`. */
-.pane-container:has(> .pane-wrapper > .pane-shell--bounded) {
+.pane-container[data-stage^="admin-"] {
     flex: 1 1 auto;
 }
-.pane-wrapper:has(> .pane-shell--bounded) {
+.pane-container[data-stage^="admin-"] > .pane-wrapper--stage {
     display: flex;
     flex-direction: column;
 }
-.pane-wrapper:has(> .pane-shell--bounded) > .pane-shell--bounded {
+.pane-container[data-stage^="admin-"] > .pane-wrapper--stage > .pane-shell--bounded {
     block-size: auto;
     flex: 0 1 auto;
     min-block-size: 0;
 }
 @container pane-row (inline-size >= calc(2 * min(25rem, 100svh) + clamp(0.5rem, 1.25vw, 1.618rem))) {
-    .pane-wrapper:has(> .pane-shell--bounded) {
+    .pane-container[data-stage^="admin-"] > .pane-wrapper--stage {
         contain: size layout;
     }
 }

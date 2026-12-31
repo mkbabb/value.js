@@ -117,12 +117,12 @@
 }
 
 /* X-DS pass 2 (V2C-13) — ONE DASH PER AFFORDANCE. A well that holds the
- * dashed add-slot (Mix's "Selected", the current-palette editor) draws a plain
+ * dashed add-slot (the current-palette editor) draws a plain
  * hairline: the add-slot's own dashed silhouette is the empty-slot sign, and a
  * dashed well around it made two dashed outlines for one affordance. A well
  * with no add-slot inside (Extract's empty drop zone) keeps the dashed edge,
  * because there the edge IS the affordance. */
-.dashed-well:has(.add-slot-ghost) {
+.dashed-well.current-palette-well {
     border: 1px solid var(--card-edge);
 }
 

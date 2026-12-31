@@ -146,7 +146,13 @@
                  A seat with no region (Atmosphere has no inspector) is an empty
                  hidden element with none of the row's classes: it takes no
                  track, and its slot keeps its cached panes (useRegionSeats). -->
-            <div ref="paneContainer" class="pane-container" :data-stage="stageShown">
+            <div
+                ref="paneContainer"
+                class="pane-container"
+                :data-stage="stageShown"
+                :data-companion="companion?.key"
+                :data-companion-shown="companion?.shown"
+            >
                 <div
                     v-for="{ role, region } in seats"
                     :key="role"
@@ -564,6 +570,14 @@ watch(
 const stageShown = computed(() => {
     const stage = rowRegions.value.find((region) => region.role === "stage");
     return stage === undefined ? undefined : (shownPane.value.stage ?? stage.key);
+});
+// The region beside the stage, by its route key and by the pane it displays: the
+// row's rules read both off the container (shell.css). They asked the row for
+// them with `:has()`, which the engine checks again, and restyles the row for,
+// as the row's own regions and panes change.
+const companion = computed(() => {
+    const region = rowRegions.value.find(({ role }) => role === "inspector");
+    return region && { key: region.key, shown: shownPane.value.inspector ?? region.key };
 });
 // X.W11.o1 — a region that leaves the scene drops its `data-shown` stamp
 // (`shownPane`, above), so a later return reads its route key again.
