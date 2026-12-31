@@ -1,24 +1,24 @@
 <template>
     <main ref="sliceRoot" class="embed-slice" :data-slice="route.slice ?? 'none'">
-        <EmbedPicker
+        <component
+            :is="slice"
             v-if="route.slice === 'picker' && stops"
             :stops="stops"
-            @color="(css) => bridge.post({ type: 'color', css })"
+            @color="(css: string) => bridge.post({ type: 'color', css })"
         />
-        <EmbedGradient v-else-if="route.slice === 'gradient' && stops" :stops="stops" />
+        <component :is="slice" v-else-if="route.slice === 'gradient' && stops" :stops="stops" />
     </main>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onScopeDispose, provide, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, onScopeDispose, provide, shallowRef, useTemplateRef, watch, type Component } from "vue";
 import { useGlobalDark } from "@mkbabb/glass-ui/dark";
 import { INK_AMBIENT_KEY, INK_PLATE_REFERENT_KEY } from "../../color-session/keys";
 import { createEmbedBridge, type Scheme } from "./bridge";
-import { parseSliceRoute, type SliceStop } from "./params";
-import EmbedPicker from "./EmbedPicker.vue";
-import EmbedGradient from "./EmbedGradient.vue";
+import type { SliceRoute, SliceStop } from "./params";
 
-const route = parseSliceRoute(window.location.hash);
+/** The address's slice, and its component, both read by `./main.ts` before the mount. */
+const { route, slice } = defineProps<{ route: SliceRoute; slice: Component | null }>();
 const bridge = createEmbedBridge(window);
 onScopeDispose(() => bridge.dispose());
 

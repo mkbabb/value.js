@@ -12,6 +12,7 @@ import Markdown from "unplugin-vue-markdown/vite";
 
 import { sourceExportPlugin } from "./plugins/vite-source-export";
 import { deferGlassFonts } from "./plugins/vite-defer-glass-fonts";
+import { embedSlices } from "./plugins/vite-embed-slices";
 import { groundTokensPlugin } from "./plugins/vite-ground-tokens";
 import { prerenderShell } from "./scripts/build/prerender-shell";
 
@@ -433,7 +434,7 @@ export default defineConfig((mode) => {
                 minify: true,
                 sourcemap: false,
             },
-            plugins: [...defaultPlugins, deferGlassFonts()],
+            plugins: [...defaultPlugins, deferGlassFonts(), embedSlices()],
         };
     } else {
         // Dev mode: serve the demo app with HMR

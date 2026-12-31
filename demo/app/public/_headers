@@ -71,3 +71,10 @@
 # keep it for a year without asking again.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The embed's hashed files too. Pages would join this value to the `/embed/*`
+# one, so that one is detached first: `no-transform` is for the embed's document,
+# and on its scripts and sheet it kept the edge from compressing them.
+/embed/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
