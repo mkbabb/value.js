@@ -18,7 +18,7 @@
          and industry lists and the "Conversion graph" are gone: the graph drew
          roads the library never takes, and the roads now come from the
          library itself, in "Step by step" below the label. -->
-    <div class="nutrition-label w-full relative" :data-space-facts="space">
+    <div ref="root" class="nutrition-label w-full relative" :data-space-facts="space">
         <p class="nl-lede nl-read" data-fact="definition">
             <bdi>{{ currentColorSpaceInfo.definition }}</bdi>
         </p>
@@ -66,11 +66,12 @@
     </div>
 </template>
 <script setup lang="ts">
-import { computed, inject } from "vue";
+import { computed, inject, useTemplateRef } from "vue";
 import { useMounted } from "@vueuse/core";
 import { SAFE_ACCENT_KEY } from "../../color-session/keys";
 import type { DisplayColorSpace } from "../../color-session/color-model";
 import { SPACE_CATALOG } from "../../color-session/space-catalog";
+import { useHeldOffScreen } from "./useHeldOffScreen";
 
 // BC-CNL-16: the label reads ONE fact — the space — as a prop. A two-way
 // binding of the whole model fanned every colour tick out to this subtree.
@@ -90,7 +91,10 @@ const { space } = defineProps<{ space: DisplayColorSpace }>();
 //   question on the frame clock, asked once. Asking it again here on the
 //   synchronous colour repeated the referent bisection on every colour event
 //   of a drag (o1110 D2).
-const componentInk = inject(SAFE_ACCENT_KEY)!;
+//   Out of sight it holds through a drag, as the road below it does: written on
+//   the channel names every frame, it restyled them under the picker of a phone.
+const root = useTemplateRef<HTMLElement>("root");
+const { shown: componentInk } = useHeldOffScreen(inject(SAFE_ACCENT_KEY)!, root, () => space);
 // X.W11.p4c (§0gl.12's law): the ink probes the live surface in the visitor's
 // scheme, so it is written after mount; the hydrated first view reads the
 // plate's certified ink, which is what the prerendered shell painted.

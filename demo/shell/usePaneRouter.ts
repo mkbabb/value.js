@@ -86,13 +86,6 @@ type AdminSlotProps = Required<
     Pick<PropsOf<typeof import("../palettes/admin/AdminPane.vue").default>, "subView">
 >;
 
-type AboutSlotProps = Required<
-    Pick<
-        PropsOf<typeof import("../scenes/about/AboutPane.vue").default>,
-        "modelValue" | "onUpdate:modelValue" | "cssColor"
-    >
->;
-
 type PalettesSlotProps = Required<
     Pick<
         PropsOf<typeof import("../palettes/PalettesPane.vue").default>,
@@ -106,7 +99,6 @@ export type PaneRenderProps =
     | PickerSlotProps
     | ExtractSlotProps
     | AdminSlotProps
-    | AboutSlotProps
     | PalettesSlotProps;
 
 /**
@@ -525,7 +517,6 @@ export function readPaneInstanceHandle(instance: unknown): PaneInstanceHandle | 
 }
 
 export interface PaneRouterDeps {
-    cssColor: () => string;
     savedColorStrings: () => string[];
     /** The color scene's target — the picker's own exposed contract, or null. */
     colorSceneTarget: () => ColorSceneTarget | null;
@@ -540,7 +531,6 @@ export interface PaneRouterDeps {
     onPaneMount: (role: RegionRole, instance: unknown, key: string) => void;
     onEditTargetChange: (et: EditTarget | null) => void;
     resetToDefaults: () => void;
-    updateModel: (v: ColorModel) => void;
 }
 
 export function usePaneRouter(
@@ -637,7 +627,7 @@ export function usePaneRouter(
     // the empty one.
 
     /** S.W2 · W2-1: the picker takes no model prop — it injects the ONE
-     *  pipeline (COLOR_MODEL_KEY) App provides. Its edit/reset emits are all
+     *  pipeline (COLOR_MODEL_KEY) App provides, as About does. Its edit/reset emits are all
      *  that is wired here. */
     function pickerProps(): PickerSlotProps {
         return {
@@ -653,14 +643,6 @@ export function usePaneRouter(
 
     function adminProps(subView: AdminSlotProps["subView"]): AdminSlotProps {
         return { subView };
-    }
-
-    function aboutProps(): AboutSlotProps {
-        return {
-            modelValue: model.value,
-            "onUpdate:modelValue": (v: ColorModel) => deps.updateModel(v),
-            cssColor: deps.cssColor(),
-        };
     }
 
     function palettesProps(): PalettesSlotProps {
@@ -691,8 +673,6 @@ export function usePaneRouter(
                 return pickerProps();
             case "extract":
                 return extractProps();
-            case "about":
-                return aboutProps();
             case "palettes":
                 return palettesProps();
             case "admin-users":
@@ -701,6 +681,7 @@ export function usePaneRouter(
             case "admin-flagged":
             case "admin-tags":
                 return adminProps(pane);
+            case "about":
             case "browse":
             case "generate":
             case "gradient":

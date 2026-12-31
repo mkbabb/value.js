@@ -517,16 +517,12 @@ const { regions, bindPane, commitEdit, cancelEdit } = usePaneRouter(
     viewManager,
     model,
     {
-        cssColor: () => cssColor.value,
         savedColorStrings: () => savedColorStrings.value,
         colorSceneTarget: () => colorPickerRef.value?.sceneActionTarget ?? null,
         scenePanes: () => scenePanes.value,
         onPaneMount,
         onEditTargetChange,
         resetToDefaults,
-        updateModel: (v: ColorModel) => {
-            model.value = v;
-        },
     },
 );
 // The FORTIETH order, A and B-2: THE ROW CHANGES AT THE STAGE'S COMMIT. The

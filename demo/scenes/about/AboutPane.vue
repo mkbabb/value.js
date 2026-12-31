@@ -40,14 +40,10 @@
                  member rides the sentence's display-1 rung + compositor
                  shrink by construction; weight is trigger-owned (F2). -->
             <ColorSpaceSelector
-                :model-value="model.selectedColorSpace"
+                :model-value="selectedSpace"
                 v-model:open="aboutSelectOpen"
                 inline
-                @update:model-value="
-                    (colorSpace) => {
-                        model = { ...model, selectedColorSpace: colorSpace };
-                    }
-                "
+                @update:model-value="pickSpace"
             />
         </template>
 
@@ -96,7 +92,7 @@
                         :space="shownSpace"
                         :color="spaceColor"
                         :label="activeSpace.label"
-                        :css-color="cssColor"
+                        :css-color="shown.css"
                     />
                 </CardContent>
 
@@ -143,7 +139,7 @@
                         v-if="activeSpace.doc"
                         :key="activeSpace.id"
                         :module="activeSpace.doc"
-                        :cssColor="cssColor"
+                        :cssColor="shown.css"
                         @ready="guideFloor = null"
                     />
                     <p v-else class="text-small text-muted-foreground" data-guide-empty-state>
@@ -158,6 +154,7 @@
 
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, type Component } from "vue";
+import { useIntersectionObserver } from "@vueuse/core";
 import { Separator } from "@mkbabb/glass-ui/separator";
 import { CardContent } from "@mkbabb/glass-ui/card";
 import PaneShell from "../../shell/PaneShell.vue";
@@ -173,12 +170,15 @@ import { useReaderPlace } from "./useReaderPlace";
 import type { Partner } from "./space-code";
 import type { prepareSpace } from "./prepare";
 import { convertColor, type AnyColor, type HueInterpolationMethod } from "@mkbabb/value.js/color";
-const model = defineModel<ColorModel>({ required: true });
-const aboutSelectOpen = ref(false);
 
-defineProps<{
-    cssColor: string;
-}>();
+// The pane reads the one pipeline itself, as the picker does. Handed down as
+// props, each step of a drag rendered the shell's row, the slot and this pane.
+const { model, cssColor, colourLive } = inject(COLOR_MODEL_KEY)!;
+const aboutSelectOpen = ref(false);
+const selectedSpace = computed(() => model.value.selectedColorSpace);
+function pickSpace(selectedColorSpace: DisplayColorSpace) {
+    model.value = { ...model.value, selectedColorSpace };
+}
 
 /**
  * c19 repair (the judge on 72e75034a): what the card's body draws, its space
@@ -189,10 +189,12 @@ defineProps<{
  * redrew all of it for that: 129 ms at a desk, mostly a Kelvin mixing ramp);
  * then it takes the model's whole, in one patch (below).
  */
-const shown = shallowRef<{ space: DisplayColorSpace; color: AnyColor }>({
-    space: model.value.selectedColorSpace,
-    color: model.value.color,
+const drawing = (m: ColorModel): { space: DisplayColorSpace; color: AnyColor; css: string } => ({
+    space: m.selectedColorSpace,
+    color: m.color,
+    css: cssColor.value,
 });
+const shown = shallowRef(drawing(model.value));
 const shownSpace = computed(() => shown.value.space);
 
 /**
@@ -304,24 +306,35 @@ onBeforeUnmount(() => clearTimeout(floorTimer));
 let changing = false;
 
 /**
- * The colour model itself, where the app provides it: a change is taken as
- * the model takes the new space, before any pane is patched for it. By the
- * time this pane's own `model` prop changes, the picker beside or above the
- * card has been patched in the same pass (its rows set the card's height at
- * a desk, and its own height on a phone), and the change's first reads (the
- * reader's place, where the body stands) measured that half-made page: a
- * 30 ms layout, and a third of a taller view than the reader's.
+ * A change is taken as the model takes the new space, before any pane is
+ * patched for it (`flush: "sync"`). A reader that waits for the render finds
+ * the picker beside or above the card already patched (its rows set the
+ * card's height at a desk, and its own height on a phone), and the change's
+ * first reads (the reader's place, where the body stands) measured that
+ * half-made page: a 30 ms layout, and a third of a taller view than the
+ * reader's.
  */
-const source = inject(COLOR_MODEL_KEY, null)?.model;
-const latest = (): ColorModel => source?.value ?? model.value;
-/** At rest, the body follows the colour. */
+const latest = (): ColorModel => model.value;
+
+/**
+ * Out of sight, the body holds through a drag and takes the settled colour
+ * when the drag ends, or as it stands when it comes into sight. On a phone
+ * About lies under the picker for the whole of one.
+ */
+const inSight = ref(false);
+useIntersectionObserver(companionEl, (entries) => {
+    const last = entries[entries.length - 1];
+    if (last) inSight.value = last.isIntersecting;
+});
+const holding = computed(() => colourLive.value && !inSight.value);
+
+/** At rest, and in sight, the body follows the colour. */
 function follow(m: ColorModel) {
-    if (m.selectedColorSpace === shown.value.space && m.color !== shown.value.color) {
-        shown.value = { space: m.selectedColorSpace, color: m.color };
-    }
+    if (holding.value) return;
+    if (m.selectedColorSpace === shown.value.space && m.color !== shown.value.color) shown.value = drawing(m);
 }
 watch(
-    source ?? model,
+    model,
     (m) => {
         if (changing) return;
         if (m.selectedColorSpace !== shown.value.space) void change();
@@ -329,6 +342,9 @@ watch(
     },
     { flush: "sync" },
 );
+watch(holding, () => {
+    if (!changing) follow(latest());
+});
 
 async function change() {
     changing = true;
@@ -364,7 +380,7 @@ async function change() {
         guideFloor.value = guideHeight && SPACE_CATALOG[m.selectedColorSpace].doc !== null ? guideHeight : null;
         clearTimeout(floorTimer);
         floorTimer = setTimeout(() => (guideFloor.value = null), GUIDE_FLOOR_MS);
-        shown.value = { space: m.selectedColorSpace, color: m.color };
+        shown.value = drawing(m);
         await nextTick();
         place.keep();
         if (leaving.length && facts && body) {
