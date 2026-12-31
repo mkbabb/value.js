@@ -220,7 +220,7 @@
 </template>
 
 <script setup lang="ts">
-import { inject, nextTick, reactive, ref, shallowRef, computed, onMounted, onUnmounted, watch } from "vue";
+import { inject, nextTick, reactive, ref, shallowRef, computed, onActivated, onDeactivated, onMounted, onUnmounted, watch } from "vue";
 import {
     Dialog,
     DialogContent,
@@ -251,8 +251,16 @@ const pm = inject(BROWSE_PORT_KEY)!;
 
 // X.W11.api (§0eh limb (a)): the palette-service failure in effect words the
 // error plate, and the failure toast's Retry re-loads this wall while it stands.
+// With no card on the wall the plate says the failure and carries its own Retry,
+// so no toast is raised over it.
 const { serviceProblem, onServiceRetry } = useApiClient();
-const offServiceRetry = onServiceRetry(() => pm.retryRemotePalettes());
+let inView = true;
+onActivated(() => (inView = true));
+onDeactivated(() => (inView = false));
+const offServiceRetry = onServiceRetry(
+    () => pm.retryRemotePalettes(),
+    () => inView && displayedBrowse.value.length === 0 && (pm.browsing.value || pm.browseError.value !== null),
+);
 onUnmounted(offServiceRetry);
 const errorHeadline = computed(() =>
     serviceProblem.value ? "Couldn't reach the palette service." : "Couldn't load palettes.",

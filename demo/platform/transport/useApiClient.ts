@@ -51,18 +51,39 @@ const SERVICE_TOAST_MS = 10_000;
 /** The toast of the current burst: later failures inside it update, never stack. */
 let burst: { handle: ToastHandle; until: number } | null = null;
 
-/** Surfaces that re-load their remote data when the person presses Retry. */
-const retryHandlers = new Set<() => unknown>();
+/** A surface that shows remote data. */
+interface ServiceSurface {
+    /** Re-loads it when the person presses the toast's Retry. */
+    reload: () => unknown;
+    /** Whether the surface itself says a failure that comes in now, with its own Retry. */
+    says?: () => boolean;
+}
+const surfaces = new Set<ServiceSurface>();
 
 /**
- * Register a reload for the toast's Retry while a surface shows remote data.
+ * Register a reload for the toast's Retry while a surface shows remote data,
+ * and, where the surface has a failure plate of its own, when it stands: the
+ * toast would only say the same thing again over the page.
  * Returns the unregister function (call it on unmount).
  */
-export function onServiceRetry(reload: () => unknown): () => void {
-    retryHandlers.add(reload);
+export function onServiceRetry(reload: () => unknown, says?: () => boolean): () => void {
+    const surface = { reload, says };
+    surfaces.add(surface);
     return () => {
-        retryHandlers.delete(reload);
+        surfaces.delete(surface);
     };
+}
+
+/**
+ * reka holds a toast open while focus is inside it, and a tap or a click on the
+ * toast puts focus there with nothing to take it away again: one touch kept the
+ * notice up for good. A focus the keyboard did not bring is let go once reka has
+ * seen it, so the toast's clock runs on; a keyboard user's still holds it.
+ */
+function releasePointerFocus(event: FocusEvent): void {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || target.matches(":focus-visible")) return;
+    setTimeout(() => target.blur());
 }
 
 /**
@@ -75,21 +96,24 @@ function retryService(): void {
     burst?.handle.dismiss();
     burst = null;
     admitRecoveryProbe();
-    for (const reload of retryHandlers) reload();
+    for (const { reload } of surfaces) reload();
 }
 
 /**
  * Report a palette-service failure: one glass toast per burst, naming the
  * failure, with a Retry action. Reports inside a standing toast's window
- * update that toast's line instead of stacking another.
+ * update that toast's line instead of stacking another. No toast where the page
+ * already says it.
  */
 export function reportServiceProblem(problem: ApiProblem): void {
     serviceProblem.value = problem;
+    for (const { says } of surfaces) if (says?.()) return;
     const options = {
         title: "Couldn't reach the palette service",
         description: problem.summary,
         tone: "destructive" as const,
         duration: SERVICE_TOAST_MS,
+        onFocusin: releasePointerFocus,
         action: h(
             ToastAction,
             { altText: "Retry the palette service", onClick: retryService },

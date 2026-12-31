@@ -10,22 +10,27 @@ import { mainPane } from "../fixtures/dock";
  * fails — the route ABORTED (what a dead network or a refused certificate looks
  * like to `fetch`), a 503, or a body that is not the palette list — must:
  *
- *   1. raise ONE glass toast that names the failure and carries a Retry action,
- *      however many requests fail in the burst;
- *   2. leave the Browse wall on a plate that says the palette service couldn't
- *      be reached — never the "No palettes published yet." of a true empty;
- *   3. recover through the toast's Retry once the service answers.
+ *   1. leave an empty Browse wall on a plate that says the palette service
+ *      couldn't be reached, with its own Retry — never the "No palettes
+ *      published yet." of a true empty — and raise no toast over it (on a phone
+ *      the toast covered controls to say what the page already said);
+ *   2. where no plate says it (a wall that already holds palettes), raise ONE
+ *      glass toast that names the failure and carries a Retry action, however
+ *      many requests fail in the burst;
+ *   3. recover through either Retry once the service answers.
  */
 
-const PALETTE = {
-    slug: "after-the-outage",
-    name: "After The Outage",
+const palette = (slug: string, name: string) => ({
+    slug,
+    name,
     colors: [{ css: "#2563eb" }, { css: "#e11d48" }],
     userSlug: "gallery",
     voteCount: 0,
     voted: false,
     isLocal: false,
-};
+});
+const BEFORE = palette("before-the-outage", "Before The Outage");
+const AFTER = palette("after-the-outage", "After The Outage");
 
 type Failure = (route: Route) => Promise<void>;
 
@@ -64,55 +69,76 @@ function toasts(page: Page) {
         .getByRole("listitem");
 }
 
-for (const { name, fail, names } of FAILURES) {
-    test(`palette API ${name}: one toast with Retry, and the wall says the service couldn't be reached`, async ({
-        page,
-    }) => {
-        let healthy = false;
-        let failed = 0;
-        await page.route("**/palettes?**", (route) => {
-            if (healthy) {
-                return route.fulfill({
-                    status: 200,
-                    contentType: "application/json",
-                    body: JSON.stringify({ data: [PALETTE], nextCursor: null, hasMore: false }),
-                });
-            }
-            failed++;
-            return fail(route);
-        });
+/** The palette list, healthy or failing by turns. */
+async function serve(page: Page, fail: Failure, first: (typeof BEFORE)[] | null) {
+    const service = { list: first, failed: 0 };
+    await page.route("**/palettes?**", (route) => {
+        if (service.list) {
+            return route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                // One card and more behind it, so the wall offers its next page.
+                body: JSON.stringify({ data: service.list, nextCursor: "next", hasMore: true }),
+            });
+        }
+        service.failed++;
+        return fail(route);
+    });
+    return service;
+}
 
+for (const { name, fail, names } of FAILURES) {
+    test(`palette API ${name}, an empty wall: the plate says it with Retry, and no toast repeats it`, async ({ page }) => {
+        const service = await serve(page, fail, null);
         await page.goto("/#/browse");
         const main = mainPane(page);
         await expect(main).toBeVisible();
 
-        // (2) The wall's plate names the service, distinct from a true empty.
         const plate = main.getByRole("alert");
         await expect(plate).toContainText("Couldn't reach the palette service.");
+        await expect(plate).toContainText(names);
         await expect(main).not.toContainText("No palettes published yet.");
+        await expect(toasts(page)).toHaveCount(0);
 
-        // (1) One toast naming the failure, with a Retry action.
-        const toast = toasts(page);
-        await expect(toast).toHaveCount(1);
-        await expect(toast).toContainText("Couldn't reach the palette service");
-        await expect(toast).toContainText(names);
-        await expect(toast.getByRole("button", { name: "Retry" })).toBeVisible();
-
-        // A burst: the plate's Retry fails twice more — still one toast. Each
-        // press lands on the settled plate (the wall swaps it out and back in).
+        // Each press lands on the settled plate (the wall swaps it out and back in).
         for (const atLeast of [2, 3]) {
             await expect(async () => {
                 await plate.getByRole("button", { name: "Retry" }).click({ timeout: 2_000 });
-                expect(failed).toBeGreaterThanOrEqual(atLeast);
+                expect(service.failed).toBeGreaterThanOrEqual(atLeast);
             }).toPass();
             await expect(plate).toContainText("Couldn't reach the palette service.");
         }
-        await expect(toast).toHaveCount(1);
+        await expect(toasts(page)).toHaveCount(0);
 
-        // (3) The service answers again: the toast's Retry restores the wall.
-        healthy = true;
-        await toast.getByRole("button", { name: "Retry" }).click();
-        await expect(main.getByRole("article", { name: `Palette: ${PALETTE.name}` })).toBeVisible();
+        service.list = [AFTER];
+        await plate.getByRole("button", { name: "Retry" }).click();
+        await expect(main.getByRole("article", { name: `Palette: ${AFTER.name}` })).toBeVisible();
         await expect(main).not.toContainText("Couldn't reach the palette service.");
+    });
+
+    test(`palette API ${name}, a wall that stands: one toast with Retry`, async ({ page }) => {
+        const service = await serve(page, fail, [BEFORE]);
+        await page.goto("/#/browse");
+        const main = mainPane(page);
+        const card = main.getByRole("article", { name: `Palette: ${BEFORE.name}` });
+        await expect(card).toBeVisible();
+
+        // The next page is asked for twice, and the service has gone.
+        service.list = null;
+        const more = main.getByRole("button", { name: "Load more" });
+        const toast = toasts(page);
+        for (let press = 0; press < 2; press++) {
+            await more.click();
+            await expect(main.getByText(/More palettes could not load/)).toBeVisible();
+            await expect(toast).toHaveCount(1);
+            await expect(card).toBeVisible();
+        }
+        await expect(toast).toContainText("Couldn't reach the palette service");
+        await expect(toast).toContainText(names);
+
+        service.list = [BEFORE, AFTER];
+        await toast.getByRole("button", { name: "Retry" }).click();
+        await expect(main.getByRole("article", { name: `Palette: ${AFTER.name}` })).toBeVisible();
+        await expect(toast).toHaveCount(0);
     });
 }
