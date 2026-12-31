@@ -169,9 +169,10 @@ export function useColorPipeline(model: ShallowRef<ColorModel>) {
         canProposeName,
     } = useColorNameResolution({ model, currentPhysicalColor, currentColorSpace });
     // --- Saved colors (canonical: the picker's per-space formatted twin) ---
-    const savedColorStrings = computed(() =>
-        model.value.savedColors.map(serializePickerColor),
-    );
+    // Through the list alone: a colour step keeps the list, so the strings (and
+    // every row that shows them) stand until the list itself changes.
+    const savedColors = computed(() => model.value.savedColors);
+    const savedColorStrings = computed(() => savedColors.value.map(serializePickerColor));
     // --- Component / space mutation ---
     const updateToColorSpace = (to: PickerSpace) => {
         const color = convertPickerColor(model.value.color, to);

@@ -167,7 +167,7 @@ describe("G16 — import census: the 29 OM-14 sites read through the facility", 
         ["A16", MSS, ":title=\"`${formatCssCaption(sc.css)} (${sc.source})`\"", 1],
         ["A17·A18", ANP, "{{ formatCssCaption(item.css) }}", 2],
         // §2.B — ARIA (10; B9 retired at X.W12.u1)
-        ["B1", CPE, "`Add current color ${formatCssCaption(cssColorOpaque)} to palette`", 1],
+        ["B1", "palettes/browser/card/AddColorSlot.vue", "`Add current color ${formatCssCaption(cssColorOpaque)} to palette`", 1],
         ["B2", CPE, "`Edit color ${formatCssCaption(color)}`", 1],
         ["B3", CPE, "`Copy color ${formatCssCaption(color)}`", 1],
         ["B4", CPE, "`Remove color ${formatCssCaption(color)} from palette`", 1],

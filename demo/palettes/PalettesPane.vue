@@ -113,7 +113,6 @@
                 <div class="flex flex-col gap-3 grow">
                     <CurrentPaletteEditor
                         :saved-color-strings="savedColorStrings"
-                        :css-color-opaque="cssColorOpaque"
                         :saved-palette-count="pm.savedPalettes.value.length"
                         :saved-palettes="pm.savedPalettes.value"
                         @apply="(colors) => colorTarget.emitApply(colors)"
@@ -242,7 +241,6 @@ import { Search, Trash2 } from "@lucide/vue";
 import { useSortable, insertNodeAt, removeNode } from "@vueuse/integrations/useSortable";
 import { LIBRARY_PORT_KEY, COLOR_TARGET_PORT_KEY } from "./usePalettePorts";
 import { myPaletteKey, type MyPaletteVerdict } from "./useOwnedPalettes";
-import { CSS_COLOR_KEY } from "../color-session/keys";
 import {
     CurrentPaletteEditor,
     PaletteCardGrid,
@@ -269,7 +267,6 @@ const emit = defineEmits<{
     cancelEdit: [];
 }>();
 
-const cssColorOpaque = inject(CSS_COLOR_KEY)!;
 const pm = inject(LIBRARY_PORT_KEY)!;
 /** A non-empty query over a non-empty library: the list is filtered, not empty. */
 const searchNarrows = computed(

@@ -78,7 +78,7 @@
                                      seeded dashed silhouette (A3, U22) — not an outline fork. -->
                                 <WatercolorDot :color="color" variant="ghost" class="w-11 h-11 sm:w-12 sm:h-12 shrink-0" :seed="'edit-from-' + i" />
                                 <span class="text-muted-foreground text-caption">&rarr;</span>
-                                <WatercolorDot :color="cssColorOpaque" class="w-11 h-11 sm:w-12 sm:h-12 shrink-0" :seed="'edit-to-' + i" />
+                                <LiveColorDot class="w-11 h-11 sm:w-12 sm:h-12 shrink-0" :seed="'edit-to-' + i" />
                             </div>
                             <div class="flex gap-2 mt-2 self-center">
                                 <!-- W5-a11y: title is tooltip-only; add aria-label so AT reads it -->
@@ -99,44 +99,10 @@
                     </Transition>
                 </template>
             </SwatchHoverMenu>
-            <!-- Add current color button — wrapped in div for TransitionGroup compatibility -->
-            <div key="__add__">
-                <TooltipProvider :delay-duration="200">
-                    <Tooltip>
-                        <TooltipTrigger as-child>
-                            <!-- W5-a11y: tooltip provides name but aria-label ensures AT reads it -->
-                            <!-- R.W4 Lane A / A3 (U18): the add-slot is the shipped
-                                 WatercolorDot ghost — the seeded dashed silhouette the
-                                 committed swatch will fill — seeded by the LIVE color.
-                                 X.W12.u1 (G-2 sweep · UIA-V-24): glass 7.0.0's
-                                 WatercolorDot is a visual primitive (inheritAttrs:false,
-                                 no `tag`, no slot) — it forwards only class/style, so the
-                                 command lives on glass's Button (text emphasis, icon-only;
-                                 UIA-V-24 fix shape) and the dot paints inside it. -->
-                            <Button
-                                emphasis="text"
-                                icon-only
-                                size="lg"
-                                class="add-slot-ghost shrink-0 cursor-pointer"
-                                data-accent-reader
-                                :aria-label="`Add current color ${formatCssCaption(cssColorOpaque)} to palette`"
-                                @click="addCurrentColor"
-                            >
-                                <WatercolorDot
-                                    :color="cssColorOpaque"
-                                    variant="ghost"
-                                    seed="add-current-slot"
-                                    class="w-full h-full"
-                                />
-                                <Plus class="absolute w-5 h-5 text-primary/60 pointer-events-none" aria-hidden="true" />
-                            </Button>
-                        </TooltipTrigger>
-                        <TooltipContent class="text-mono-small">
-                            Add current color
-                        </TooltipContent>
-                    </Tooltip>
-                </TooltipProvider>
-            </div>
+            <!-- The slot reads the live colour itself. Read in here, it rendered this
+                 group on every step of a drag, and a group that renders measures
+                 every child twice for moves. -->
+            <AddColorSlot key="__add__" @add="addCurrentColor" />
         </TransitionGroup>
         <!-- X.W7.c (fold N-11): the swatch copy verb's verdict — the same
              feedback chip the palette card uses, bound to the CopyResult. -->
@@ -195,19 +161,12 @@
 
 <script setup lang="ts">
 import { inject, ref, toRef, TransitionGroup } from "vue";
-import { SAFE_ACCENT_KEY } from "../../../color-session/keys";
+import { CSS_COLOR_KEY, SAFE_ACCENT_KEY } from "../../../color-session/keys";
 import { formatCount, formatCssCaption } from "../../../color-session/format-color";
 import "../../../shared/ui/swatch-band.css";
 import { Input } from "@mkbabb/glass-ui/input";
 import { Button } from "@mkbabb/glass-ui/button";
 import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from "@mkbabb/glass-ui/tooltip";
-import {
-    Plus,
     Pencil,
     Copy,
     Trash2,
@@ -219,12 +178,13 @@ import { WatercolorDot } from "../../../shared/ui/watercolor-dot";
 import SwatchHoverMenu from "../../../shared/ui/SwatchHoverMenu.vue";
 import ActionFeedback from "../../../shared/ui/ActionFeedback.vue";
 import ApiStatusChip from "../../../shared/ui/api-status/ApiStatusChip.vue";
+import AddColorSlot from "./AddColorSlot.vue";
+import LiveColorDot from "./LiveColorDot.vue";
 import { useSwatchActions } from "./composables/useSwatchActions";
 
-const { savedColorStrings, cssColorOpaque, savedPaletteCount, savedPalettes } =
+const { savedColorStrings, savedPaletteCount, savedPalettes } =
     defineProps<{
         savedColorStrings: string[];
-        cssColorOpaque: string;
         savedPaletteCount: number;
         savedPalettes: Palette[];
     }>();
@@ -241,6 +201,8 @@ const emit = defineEmits<{
 }>();
 
 const safeAccent = inject(SAFE_ACCENT_KEY)!;
+// Read on a press only: the template never reads it (AddColorSlot, LiveColorDot).
+const cssColorOpaque = inject(CSS_COLOR_KEY)!;
 
 // --- Swatch interaction state & actions ---
 const {
@@ -255,7 +217,7 @@ const {
     onCurrentSwatchRemove,
 } = useSwatchActions({
     savedColorStrings: toRef(() => savedColorStrings),
-    cssColorOpaque: toRef(() => cssColorOpaque),
+    cssColorOpaque,
     emit,
 });
 
@@ -305,9 +267,6 @@ function confirmUpdatePalette() {
  * overlay's FROM slot now consume the WatercolorDot ghost variant (relocated from glass-ui into value.js at glass 8.0.0)
  * (the seeded dashed silhouette; one shape source, `shared/ui/watercolor-dot`). */
 
-/* The add-slot host Button fills with the ghost dot (the dot's own inline style
- * pins position:relative, so it sizes by w/h, never by inset); the Plus glyph is
- * the absolutely placed child, centred at its flex static position. */
 /* A2-VA-L3-4: the empty well reads as one line — caption leading, the add
  * slot trailing. Only the caption row and the swatch row (holding the slot
  * alone) are mounted then, so the column becomes a row. */
@@ -315,13 +274,6 @@ function confirmUpdatePalette() {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-}
-
-.add-slot-ghost {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
 }
 
 /* Edit overlay — anchored so the FROM swatch aligns exactly over the original.
