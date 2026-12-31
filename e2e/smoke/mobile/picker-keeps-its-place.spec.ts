@@ -5,15 +5,18 @@ import { test, expect } from "@playwright/test";
  * Palettes, the picker arrives before About's code does, and the row kept its
  * order by the pane still showing: the picker was drawn under the outgoing
  * Palettes card, then jumped up when About came. About's code is held back
- * here, so the wait is long enough to see on any machine.
+ * here until the picker has stood for half a second, whichever asks for it first,
+ * the change or the page's own warm-up.
  */
 
 test.use({ viewport: { width: 390, height: 844 } });
 
 for (const from of ["gradient", "generate"]) {
     test(`from ${from} to Home, the picker comes in at its own place`, async ({ page }) => {
+        let release = () => {};
+        const held = new Promise<void>((done) => (release = done));
         await page.route(/AboutPane[^/]*\.(?:js|vue)(?:\?|$)/, async (route) => {
-            await new Promise((done) => setTimeout(done, 1200));
+            await held;
             await route.continue();
         });
         await page.goto(`/#/${from}`);
@@ -29,6 +32,10 @@ for (const from of ["gradient", "generate"]) {
             read();
             location.hash = "#/";
         });
+        await page.locator('.pane-wrapper--stage[data-shown="color-picker"]').waitFor();
+        await page.waitForTimeout(500);
+        expect(await page.locator('.pane-wrapper--inspector[data-shown="about"]').count(), "About is still on its way").toBe(0);
+        release();
         await page.locator('.pane-wrapper--inspector[data-shown="about"]').waitFor();
         await page.waitForTimeout(600);
         const tops = await page.evaluate(() => [...(window as unknown as { __tops: Set<number> }).__tops]);
