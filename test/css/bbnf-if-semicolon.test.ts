@@ -52,7 +52,8 @@ describe("a `;` anywhere else in an if() is still refused, naming the `;` (`.sem
     it.each([
         ["if(;else: a)", 3],
         ["if(else: f(a;b))", 12],
-        ["if(else: a;;)", 10],
+        // The first `;` ends the branch, as in the valid `if(else: a;)`; the second is the stray one.
+        ["if(else: a;;)", 11],
         ["rotate(0;1deg)", 8],
     ] as const)("parseCssValue(%j) names the `;` at %i", (source, start) => {
         const parsed = parseCssValue(source);

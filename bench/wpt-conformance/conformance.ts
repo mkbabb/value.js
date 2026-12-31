@@ -20,14 +20,19 @@ import { isDeepStrictEqual } from "node:util";
 import { convertColor } from "../../src/color/index";
 import { parseCssColor, parseCssValue, parseTimingFunction, serializeCssColor, serializeCssValue } from "../../src/css/index";
 
-export const CASES_FILE = "cases-2026-11-04-r1.json";
+/** The dated case files, in order: a later one holds files re-pinned alone, whose cases replace the earlier ones. */
+const CASES_FILES = ["cases-2026-11-04-r1.json", "cases-2026-12-30.json"];
 
 type Case = Readonly<{ module: string; file: string; kind: "valid" | "invalid" | "computed" | "used"; property: string; input: string; expected?: readonly string[]; fold?: "upper" | "lower"; epsilon?: number }>;
 type Ruled = Readonly<{ file: string; kind: string; property: string; input: string; class: string; reason: string; spec: string }>;
 type Miss = Readonly<{ c: Case; why: "refused" | "serialize-error" | "serialization" | "accepted"; actual?: string }>;
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
-const corpus = JSON.parse(readFileSync(path.join(HERE, "../../test/css/wpt-values", CASES_FILE), "utf8")) as { wptCommit: string; count: number; cases: Case[] };
+const corpora = CASES_FILES.map((name) => JSON.parse(readFileSync(path.join(HERE, "../../test/css/wpt-values", name), "utf8")) as { wptCommit: string; cases: Case[] });
+const cases = corpora.reduce<Case[]>((held, { cases: later }) => {
+    const files = new Set(later.map((c) => c.file));
+    return [...held.filter((c) => !files.has(c.file)), ...later];
+}, []);
 const ruledRows = (JSON.parse(readFileSync(path.join(HERE, "ruled.json"), "utf8")) as { rows: Ruled[] }).rows;
 
 const key = (r: { file: string; kind: string; property: string; input: string }) => JSON.stringify([r.file, r.kind, r.property, r.input]);
@@ -118,7 +123,7 @@ type Row = { cases: number; pass: number; ruled: number; refused: number; serial
 const table = new Map<string, Row>();
 const unruled: Miss[] = [];
 const hit = new Set<string>();
-for (const c of corpus.cases) {
+for (const c of cases) {
     const row = table.get(c.module) ?? { cases: 0, pass: 0, ruled: 0, refused: 0, serialization: 0, "serialize-error": 0, accepted: 0 };
     table.set(c.module, row);
     row.cases++;
@@ -142,7 +147,7 @@ for (const [module, r] of [...table].sort(([a], [b]) => a.localeCompare(b))) {
 lines.push(["TOTAL", ...(["cases", "pass", "ruled", "refused", "serialization", "serialize-error", "accepted"] as const).map((k) => String(total[k])), String(unruled.length)]);
 const width = cols.map((h, i) => Math.max(h.length, ...lines.map((l) => l[i]!.length)));
 const fmt = (l: readonly string[]) => l.map((v, i) => (i === 0 ? v.padEnd(width[i]!) : v.padStart(width[i]!))).join("  ");
-console.log(`V-C · WPT ${corpus.wptCommit.slice(0, 12)} · ${CASES_FILE} · ${corpus.count} cases · ${ruledRows.length} ruled rows · census ${censusFiles.length} files (${censusFiles.length - ruledFiles.length} extracted, ${ruledFiles.length} ruled)`);
+console.log(`V-C · WPT ${corpora.map((c) => c.wptCommit.slice(0, 12)).join(" + ")} · ${cases.length} cases · ${ruledRows.length} ruled rows · census ${censusFiles.length} files (${censusFiles.length - ruledFiles.length} extracted, ${ruledFiles.length} ruled)`);
 console.log(fmt(cols));
 for (const l of lines) console.log(fmt(l));
 

@@ -91,13 +91,8 @@ export function serializeCssValue(value: CssValue): Result<string, ColorIssue> {
         parts.push(part.value);
     }
     if (value.kind === "call") return ok(`${value.name}(${parts.join(", ")})`);
-    const separator = value.separator === "comma" ? ", " : value.separator === "slash" ? " / " : " ";
-    const joined = parts.join(separator);
-    // A space-separated list is how `if(supports(color: red): red; else: blue)`
-    // parses — `:` and `;` arrive as their own keyword tokens, and a plain
-    // space join would emit `color : red` and lose the source. This is the ONE
-    // place the two serializers disagree (G15): keyframes' fork has no such
-    // step, so it mangles every `if()` condition it is handed. Measured, with
-    // the witness, in `evidence/W9/serialize-differential.txt`.
-    return ok(value.separator === "space" ? joined.replace(/\s+([:;])/g, "$1") : joined);
+    if (value.separator !== "space") return ok(parts.join(value.separator === "comma" ? ", " : " / "));
+    // `if(supports(color: red): red; else: blue)` parses as space lists whose `:` and `;` are keyword
+    // tokens of their own: each stands directly against the item before it.
+    return ok(parts.map((part, i) => (i === 0 || part === ":" || part === ";" ? part : ` ${part}`)).join(""));
 }

@@ -1,6 +1,9 @@
 {
   "commit": "5a5b2b591b39c59d5bca77819db305474dcfd18a",
   "license": "5fac07febb0e2a97fb0d7b0def149ec08b642e1ba4b9c345283ab1cbd2af6570",
+  "moved": {
+    "css/css-color/parsing/color-computed-relative-color.html": "f317ab9ac4481629fff609650a78dc15b77c609b"
+  },
   "files": {
     "css/css-values/acos-asin-atan-atan2-invalid.html": "38fcec6a61c058125d79c03c799c5de547759fc7d72333186ab5a8e1bf7fd1eb",
     "css/css-values/calc-invalid-parsing.html": "57259302a680ac052b1e27a78be9d79789126a6dbb62c84b2e2737add4a23318",
@@ -167,7 +170,7 @@
     "css/css-variables/url-token-serialization.html": "8b292976a2183211b8668829d18a7e7d29feea7712bcc424ebabb611c9e16540",
     "css/css-variables/var-parsing.html": "0d0399e71df2139ba0bf1114227982be1cb2c523e5f58a45a77d8bd4322bf02f",
     "css/css-color/parsing/color-valid-relative-color.html": "a438a83af554e9fba1f7306605112e3b6112b5c6c0388d0c55715c42f765da3c",
-    "css/css-color/parsing/color-computed-relative-color.html": "3ace9d29cd3dac1ab0641e6dc40b07334ceddefe51572156096ed9c88884bb6e",
+    "css/css-color/parsing/color-computed-relative-color.html": "14c114d8e2404e1153cc7fa3b7af19621c5e900521809e75bc434b1865df63a3",
     "css/css-color/parsing/color-valid-color-mix-function.html": "c63d31ca4b0974eb4aa0df19b1ab1861cb684f8c8ddf8a23397b6db59a35fb4c",
     "css/css-color/parsing/color-computed-color-mix-function.html": "1debdd503c4f993513d5bb69a06e0ec60b604689de5e14c4ab4e38ab68f6e9ac",
     "css/css-color/parsing/color-computed-contrast-color-function.html": "26f85d031d95b9a55ef00ffb296157845b2c7e732e625c161d8b1d791682f333",
